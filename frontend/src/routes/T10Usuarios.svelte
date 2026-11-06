@@ -57,7 +57,7 @@
   }
 </script>
 
-<PageHeader titulo="Usuários" descricao="Somente o administrador cria usuários e define o perfil de cada um. Nenhum registro é excluído." migalhas={[{ rotulo: 'Painel', caminho: '/painel' }, { rotulo: 'Usuários' }]}>
+<PageHeader titulo="Usuários">
   {#snippet acoes()}<Button icone="plus" onclick={abrir}>Novo usuário</Button>{/snippet}
 </PageHeader>
 

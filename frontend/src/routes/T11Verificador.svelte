@@ -126,7 +126,7 @@
 </script>
 
 {#if !params.id}
-  <PageHeader titulo="Verificador" descricao="Escolha um vestígio para ver a linha do tempo e recalcular a integridade." migalhas={[{ rotulo: 'Painel', caminho: '/painel' }, { rotulo: 'Verificador' }]} />
+  <PageHeader titulo="Verificador" />
   <Card titulo="Vestígios">
     {#if lista.status === 'carregando'}
       <Skeleton linhas={5} />
@@ -150,17 +150,16 @@
     {/if}
   </Card>
 {:else if status === 'carregando'}
-  <PageHeader titulo="Verificador" migalhas={[{ rotulo: 'Painel', caminho: '/painel' }, { rotulo: 'Verificador', caminho: '/verificador' }, { rotulo: 'Carregando' }]} />
+  <PageHeader titulo="Verificador" />
   <div class="space-y-4"><Card><Skeleton linhas={4} /></Card><Card><Skeleton linhas={4} /></Card></div>
 {:else if status === 'erro'}
-  <PageHeader titulo="Verificador" migalhas={[{ rotulo: 'Painel', caminho: '/painel' }, { rotulo: 'Verificador', caminho: '/verificador' }]} />
+  <PageHeader titulo="Verificador" />
   <Card><ErrorState mensagem={erro} ontentar={() => carregarDetalhe(params.id)} /></Card>
 {:else}
   {@const { vestigio, eventos, integridade, nomeDe, pseudonimoDe } = detalhe}
   <PageHeader
     titulo={vestigio.rotuloRE}
     descricao={`${vestigio.tipo} · ${pseudonimoDe(vestigio.processoId)}`}
-    migalhas={[{ rotulo: 'Painel', caminho: '/painel' }, { rotulo: 'Verificador', caminho: '/verificador' }, { rotulo: vestigio.rotuloRE }]}
   >
     {#snippet acoes()}{#if vestigio.simulado}<SimuladoBadge />{/if}<StatusBadge estado={vestigio.estado} />{/snippet}
   </PageHeader>

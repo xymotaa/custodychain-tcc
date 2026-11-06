@@ -77,11 +77,7 @@
   }
 </script>
 
-<PageHeader
-  titulo="Recebimento"
-  descricao="Confira o lacre de cada item em trânsito. Recusar exige justificativa e devolve o item ao estado anterior."
-  migalhas={[{ rotulo: 'Painel', caminho: '/painel' }, { rotulo: 'Recebimento' }]}
-/>
+<PageHeader titulo="Recebimento" />
 
 <div class="space-y-4">
   {#if resultado}

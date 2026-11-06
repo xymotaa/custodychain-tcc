@@ -104,11 +104,7 @@
   }
 </script>
 
-<PageHeader
-  titulo="Cadastrar vestígio"
-  descricao="Registre o vestígio. A impressão digital (SHA-256) é calculada neste navegador antes da gravação."
-  migalhas={[{ rotulo: 'Painel', caminho: '/painel' }, { rotulo: 'Cadastrar vestígio' }]}
-/>
+<PageHeader titulo="Cadastrar vestígio" />
 
 {#if registrado}
   {@const { vestigio, eventos } = registrado}

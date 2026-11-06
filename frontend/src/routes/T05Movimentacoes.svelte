@@ -66,11 +66,7 @@
   }
 </script>
 
-<PageHeader
-  titulo="Movimentações"
-  descricao="Transfira a custódia de um vestígio. A transferência só se conclui quando o destinatário confere o lacre."
-  migalhas={[{ rotulo: 'Painel', caminho: '/painel' }, { rotulo: 'Movimentações' }]}
-/>
+<PageHeader titulo="Movimentações" />
 
 {#if carga.status === 'carregando'}
   <Card><Skeleton linhas={5} /></Card>
