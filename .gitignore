@@ -1,0 +1,13 @@
+# Autoria: Lucas Barros Mota (2026)
+# Segredos e dados de execução: nunca versionar.
+.env
+.env.*
+!.env.example
+!.env.demo
+backend/wallet/data/
+backend/**/anexos/
+backend/**/storage/
+*.sql.gz
+*.dump
+backups/
+node_modules/

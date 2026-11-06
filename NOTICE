@@ -18,3 +18,9 @@ Componentes de terceiros:
   - Hyperledger Fabric samples (fabric-samples), licenciados sob Apache License
     2.0. Os cabeçalhos de licença originais dos arquivos em backend/ devem ser
     mantidos e nenhum deles foi removido nesta etapa.
+
+Código portado do projeto anterior do autor:
+  Parte do código de backend/chaincode-custodychain, backend/wallet, backend/gateway
+  e backend/contracts é portada do projeto anterior do próprio autor (2026), com o
+  esquema de cifragem da wallet e o método did:legal seguindo as ideias da tese de
+  Loffi (UFSC, 2025, cap. 4).

@@ -1,0 +1,9 @@
+{
+  "name": "custodychain-shared",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Código compartilhado entre API, wallet e gateway (canonicalização custodychain-json-c14n-v1).",
+  "main": "c14n.cjs",
+  "engines": { "node": ">=22.13" },
+  "scripts": { "test": "node --test" }
+}

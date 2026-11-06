@@ -1,0 +1,39 @@
+# Autoria: Lucas Barros Mota (2026)
+# MySQL do CustodyChain. Nenhuma credencial é escrita aqui: tudo vem de backend/.env
+# (gerado por ./custody.sh up quando não existe; modelo em .env.example).
+name: cctcc
+
+services:
+  mysql:
+    image: mysql:8.4.9
+    container_name: cctcc-mysql
+    restart: unless-stopped
+    # skip-log-bin: sem binlog, o usuário de DDL (sem SUPER) pode criar triggers (RN03).
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+00:00
+      - --skip-log-bin
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?defina em backend/.env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:?defina em backend/.env}
+      MYSQL_TEST_DATABASE: ${MYSQL_TEST_DATABASE:?defina em backend/.env}
+      MYSQL_DDL_USER: ${MYSQL_DDL_USER:?defina em backend/.env}
+      MYSQL_DDL_PASSWORD: ${MYSQL_DDL_PASSWORD:?defina em backend/.env}
+      MYSQL_APP_USER: ${MYSQL_APP_USER:?defina em backend/.env}
+      MYSQL_APP_PASSWORD: ${MYSQL_APP_PASSWORD:?defina em backend/.env}
+    ports:
+      - "127.0.0.1:3308:3306"
+    volumes:
+      - cctcc_mysql_data:/var/lib/mysql
+      - ./db-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -uroot --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+volumes:
+  cctcc_mysql_data:
+    name: cctcc_mysql_data

@@ -1,0 +1,14 @@
+{
+  "name": "custodychain-api",
+  "version": "0.1.0",
+  "private": true,
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "migrate": "node --env-file-if-exists=../.env scripts/migrate.js",
+    "test": "node --env-file-if-exists=../.env --test",
+    "test:integration": "CCTCC_TEST_DB=1 node --env-file-if-exists=../.env --test"
+  },
+  "dependencies": {
+    "mysql2": "^3.11.0"
+  }
+}
