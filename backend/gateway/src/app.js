@@ -220,8 +220,20 @@ function criarApp({ ledger, serviceToken, mspId = 'Org1MSP', registrarErro = con
     res.json(JSON.parse(await ledger.avaliar('ObterOperacaoAssinadaV1', id)));
   }));
 
-  app.get('/v2/ativos/:assetId/historico', rota(async (req, res) => {
-    const id = parametro(req.params.assetId, v.PADRAO_ID_NUMERICO, 'assetId');
+  // ---- ativos (vestígios) no ledger
+  app.get('/v2/ativos/:assetRef', rota(async (req, res) => {
+    const assetRef = parametro(req.params.assetRef, v.PADRAO_ASSET_REF, 'assetRef');
+    res.json(JSON.parse(await ledger.avaliar('LerAtivo', assetRef)));
+  }));
+
+  // Identificador numérico = histórico legado (HIST); uuid = índice AOP do ativo da Fatia 3.
+  app.get('/v2/ativos/:assetRef/historico', rota(async (req, res) => {
+    const { assetRef } = req.params;
+    if (typeof assetRef === 'string' && v.PADRAO_ASSET_REF.test(assetRef)) {
+      res.json(JSON.parse(await ledger.avaliar('HistoricoDoAtivo', assetRef)));
+      return;
+    }
+    const id = parametro(assetRef, v.PADRAO_ID_NUMERICO, 'assetRef');
     res.json(JSON.parse(await ledger.avaliar('HistoricoRegistro', id)));
   }));
 

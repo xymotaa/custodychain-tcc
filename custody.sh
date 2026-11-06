@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Autoria: Lucas Barros Mota (2026)
-# Orquestração local do CustodyChain: up | stop | status | seed | deploy-cc.
+# Orquestração local do CustodyChain: up | stop | status | seed | deploy-cc | simular-adulteracao | restaurar-adulteracao.
 #
 # Regras de segurança (não negociáveis):
 #   - só opera no projeto compose "cctcc" e nos três processos Node próprios (wallet, gateway, API),
@@ -25,8 +25,10 @@ SERVICOS=(wallet gateway api)
 FABRIC_NETWORK_DIR="${FABRIC_NETWORK_DIR:-$BACKEND/network}"
 CANAL="${CHANNEL_NAME:-mychannel}"
 NOME_CHAINCODE="custodychain"
+# Base da versão do chaincode. A versão implantada é "<base>-<hash do código>" e a sequência é a commitada + 1
+# (ver cmd_deploy_cc). CC_VERSION + CC_SEQUENCE juntos forçam uma implantação manual com esses valores.
 CC_VERSAO="${CC_VERSION:-1.0}"
-CC_SEQUENCIA="${CC_SEQUENCE:-1}"
+CC_SEQUENCIA="${CC_SEQUENCE:-}"
 
 gerar_segredo() { openssl rand -hex 24; }
 
@@ -205,6 +207,7 @@ cmd_up() {
   (cd "$BACKEND/api" && npm install --no-audit --no-fund --silent && npm run --silent migrate)
   (cd "$BACKEND/gateway" && npm install --no-audit --no-fund --silent)
   echo "cctcc-mysql no ar em 127.0.0.1:3308; migrations aplicadas."
+  garantir_protecao_do_vestigio
 
   iniciar_servico wallet
   aguardar_servico wallet "http://127.0.0.1:$(porta_do_servico wallet)/health" 200
@@ -252,6 +255,9 @@ cmd_status() {
         console.log("Administradores ativos:", a.n);
         const [o] = await c.query("SELECT estado, COUNT(*) AS n FROM registro_ledger GROUP BY estado");
         const n = Object.fromEntries(o.map((l) => [l.estado, l.n]));
+        const [[t]] = await c.query("SELECT COUNT(*) AS n FROM information_schema.triggers WHERE trigger_schema = DATABASE() AND trigger_name = \"trg_vestigio_bu\"");
+        console.log(t.n === 1 ? "Proteção RN03 do vestígio (trg_vestigio_bu): presente"
+          : "AVISO: o trigger trg_vestigio_bu (RN03) está AUSENTE; o vestígio pode ser alterado sem aviso. Rode ./custody.sh up (ou node scripts/adulteracao.js proteger em backend/api) para recriá-lo.");
         console.log("Outbox (worker dentro da API): PENDENTE=" + (n.PENDENTE ?? 0) + " PROCESSANDO=" + (n.PROCESSANDO ?? 0) + " FALHA=" + (n.FALHA ?? 0) + " PUBLICADO=" + (n.PUBLICADO ?? 0));
         await c.end();
       })().catch((e) => { console.log("Banco inacessível:", e.code ?? e.message); });')
@@ -277,9 +283,40 @@ cmd_seed() {
   unset senha confirmacao
 }
 
-# Implanta o chaincode `custodychain` na rede JÁ EXISTENTE (lifecycle: package, install, approve, commit).
-# Idempotente: se já está commitado na versão/sequência pedidas, não faz nada. Para atualizar, informe
-# CC_VERSION e CC_SEQUENCE maiores. Não derruba nem recria a rede.
+# Hash curto do código do chaincode (fonte + dependências travadas): o mesmo código nunca é reimplantado e
+# código novo sempre vira uma versão nova. Só lê arquivos do próprio diretório do chaincode.
+hash_do_chaincode() {
+  (cd "$BACKEND/chaincode-custodychain" \
+    && find index.js package.json package-lock.json lib -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-12)
+}
+
+# Classifica o resultado de `peer lifecycle chaincode querycommitted` (função pura: código de saída + saída):
+#   commitado     -> código 0;
+#   nao_commitado -> primeira instalação, o ÚNICO caso em que a sequência 1 é correta;
+#   erro          -> qualquer outra falha (peer fora do ar, TLS, canal): o deploy-cc aborta.
+# Suposição: para um chaincode sem definição o peer (Fabric 2.x, lifecycle) responde com a mensagem
+# "namespace <nome> is not defined" (texto presente no binário backend/bin/peer; o prefixo exato do erro varia
+# com a versão). Vale como "não commitado" essa frase ou a variante "definition/chaincode ... <nome> ... not found/does not exist"
+# (sempre com o NOSSO nome na mesma linha); canal ausente, rede e TLS continuam sendo erro.
+classificar_consulta_commitada() {
+  local codigo="$1" saida="$2"
+  if [[ "$codigo" == 0 ]]; then
+    echo commitado
+  elif [[ "$saida" == *"namespace $NOME_CHAINCODE is not defined"* ]] \
+    || [[ "$saida" =~ (definition|chaincode)[^$'\n']*[\'\"]?${NOME_CHAINCODE}[\'\"]?[^$'\n']*(not\ found|does\ not\ exist) ]]; then
+    echo nao_commitado
+  else
+    echo erro
+  fi
+}
+
+# Implanta ou ATUALIZA o chaincode `custodychain` na rede JÁ EXISTENTE (lifecycle: package, install, approve,
+# commit nas duas orgs). Detecta a definição commitada em $CANAL:
+#   - nenhuma            -> sequência 1;
+#   - mesma versão       -> nada a fazer (código idêntico ao implantado);
+#   - versão diferente   -> UPGRADE: sequência commitada + 1 e versão "<base>-<hash do código>".
+# Não derruba nem recria a rede e não usa filtros globais do Docker. As chaves do ledger (DIDs, VCs, ativos)
+# permanecem: o upgrade troca só o código.
 cmd_deploy_cc() {
   local organizacoes="$FABRIC_NETWORK_DIR/organizations/peerOrganizations/org1.example.com"
   [[ -d "$organizacoes" ]] || {
@@ -289,30 +326,92 @@ cmd_deploy_cc() {
   }
   (cd "$BACKEND/chaincode-custodychain" && npm install --no-audit --no-fund --silent)
 
+  local alvo_versao alvo_sequencia versao_commitada="" sequencia_commitada="" confirmado codigo_da_consulta=0
   cd "$FABRIC_NETWORK_DIR"
-  local confirmado
   confirmado="$(
     export FABRIC_CFG_PATH="$FABRIC_NETWORK_DIR/../config"
     export PATH="$FABRIC_NETWORK_DIR/../bin:$PATH"
     # shellcheck disable=SC1091
     set +u # os scripts do Fabric usam variáveis não definidas
     source scripts/utils.sh && source scripts/envVar.sh && setGlobals 1 >/dev/null
-    peer lifecycle chaincode querycommitted -C "$CANAL" -n "$NOME_CHAINCODE" 2>/dev/null || true
-  )"
-  if [[ "$confirmado" == *"Sequence: $CC_SEQUENCIA,"* ]]; then
-    echo "O chaincode $NOME_CHAINCODE (sequência $CC_SEQUENCIA) já está commitado em $CANAL; nada a fazer."
+    peer lifecycle chaincode querycommitted -C "$CANAL" -n "$NOME_CHAINCODE" 2>&1
+  )" || codigo_da_consulta=$?
+  case "$(classificar_consulta_commitada "$codigo_da_consulta" "$confirmado")" in
+    erro)
+      echo "Não foi possível consultar a definição commitada de $NOME_CHAINCODE em $CANAL (peer fora do ar, TLS ou canal?)." >&2
+      echo "Nada foi implantado. Resposta do peer (início):" >&2
+      head -n 5 <<<"$confirmado" | sed 's/^/  /' >&2
+      exit 1 ;;
+  esac
+  read -r versao_commitada sequencia_commitada <<<"$(sed -n 's/^Version: \([^,]*\), Sequence: \([0-9][0-9]*\),.*/\1 \2/p' <<<"$confirmado")" || true
+
+  if [[ -n "${CC_VERSION:-}" && -n "$CC_SEQUENCIA" ]]; then
+    alvo_versao="$CC_VERSAO"
+    alvo_sequencia="$CC_SEQUENCIA"
+  else
+    alvo_versao="$CC_VERSAO-$(hash_do_chaincode)"
+    alvo_sequencia=$((${sequencia_commitada:-0} + 1))
+  fi
+  if [[ "$versao_commitada" == "$alvo_versao" ]]; then
+    echo "O chaincode $NOME_CHAINCODE versão $alvo_versao já está commitado em $CANAL (sequência $sequencia_commitada); nada a fazer."
     return
+  fi
+  if [[ -n "$versao_commitada" ]]; then
+    echo "Atualizando $NOME_CHAINCODE em $CANAL: $versao_commitada (sequência $sequencia_commitada) -> $alvo_versao (sequência $alvo_sequencia)."
   fi
 
   ./network.sh deployCC -c "$CANAL" -ccn "$NOME_CHAINCODE" -ccp "$BACKEND/chaincode-custodychain" \
-    -ccl javascript -ccv "$CC_VERSAO" -ccs "$CC_SEQUENCIA"
+    -ccl javascript -ccv "$alvo_versao" -ccs "$alvo_sequencia"
   rm -f "$FABRIC_NETWORK_DIR/$NOME_CHAINCODE.tar.gz"
-  echo "Chaincode $NOME_CHAINCODE implantado em $CANAL (versão $CC_VERSAO, sequência $CC_SEQUENCIA)."
+  echo "Chaincode $NOME_CHAINCODE implantado em $CANAL (versão $alvo_versao, sequência $alvo_sequencia)."
+  echo "Reinicie o gateway se ele estava aberto antes do upgrade: ./custody.sh stop && ./custody.sh up"
+}
+
+# ----------------------------------------------------------------------------------- demonstração da banca
+
+SCRIPT_ADULTERACAO="scripts/adulteracao.js"
+
+executar_adulteracao() { (cd "$BACKEND/api" && node --env-file="$ARQUIVO_ENV" "$SCRIPT_ADULTERACAO" "$@"); }
+
+# Idempotente: recria o trigger de RN03 do vestígio só se ele sumiu (ex.: simular-adulteracao morto à força entre
+# o DROP e o CREATE). A definição vem da migration vigente; nada além do trigger é tocado.
+garantir_protecao_do_vestigio() {
+  echo "RN03 do vestígio: $(executar_adulteracao proteger)"
+}
+
+exigir_rotulo_de_evidencia() {
+  [[ "${1:-}" =~ ^RE-[0-9]{4}-[0-9]{4,}$ ]] || { echo "Informe o rótulo de evidência, ex.: ./custody.sh $2 RE-2026-0001" >&2; exit 1; }
+  [[ -r "$ARQUIVO_ENV" ]] || { echo "backend/.env não encontrado; rode ./custody.sh up antes." >&2; exit 1; }
+}
+
+# Altera a descrição de UM vestígio direto no MySQL do projeto (derrubando e recriando o trigger de RN03 numa
+# janela mínima, ver backend/api/scripts/adulteracao.js) para o Verificador acusar Divergente. Exige digitar o RE.
+# O trap garante que a proteção volte mesmo se o processo for interrompido; credenciais vêm do .env pelo Node
+# (nunca impressas, nunca em argv).
+cmd_simular_adulteracao() {
+  local re="${1:-}" confirmacao=""
+  exigir_rotulo_de_evidencia "$re" simular-adulteracao
+  echo "ATENÇÃO: isto altera DIRETAMENTE o banco \"$(valor_do_env MYSQL_DATABASE)\", fora do fluxo de custódia," >&2
+  echo "a descrição do vestígio $re. Use apenas para a demonstração; desfaça com ./custody.sh restaurar-adulteracao $re." >&2
+  printf 'Digite o RE (%s) para confirmar: ' "$re" >&2
+  read -r confirmacao || true
+  if [[ "$confirmacao" != "$re" ]]; then
+    echo "Confirmação ausente ou diferente do RE: nada foi alterado." >&2
+    exit 1
+  fi
+  trap 'executar_adulteracao proteger || true' EXIT INT TERM
+  printf '%s\n' "$confirmacao" | executar_adulteracao simular "$re"
+}
+
+cmd_restaurar_adulteracao() {
+  local re="${1:-}"
+  exigir_rotulo_de_evidencia "$re" restaurar-adulteracao
+  executar_adulteracao restaurar "$re"
 }
 
 nao_implementado() { echo "'$1' não implementado nesta fatia." >&2; exit 2; }
 
-uso() { echo "Uso: ./custody.sh {up|stop|status|seed|deploy-cc|simular-adulteracao|backup}" >&2; exit 1; }
+uso() { echo "Uso: ./custody.sh {up|stop|status|seed|deploy-cc|simular-adulteracao <RE>|restaurar-adulteracao <RE>|backup}" >&2; exit 1; }
 
 case "${1:-}" in
   up) cmd_up ;;
@@ -320,6 +419,8 @@ case "${1:-}" in
   status) cmd_status ;;
   seed) cmd_seed ;;
   deploy-cc) cmd_deploy_cc ;;
-  simular-adulteracao|backup) nao_implementado "$1" ;;
+  simular-adulteracao) cmd_simular_adulteracao "${2:-}" ;;
+  restaurar-adulteracao) cmd_restaurar_adulteracao "${2:-}" ;;
+  backup) nao_implementado "$1" ;;
   *) uso ;;
 esac

@@ -24,6 +24,12 @@ function criarClienteDoGateway(opcoes) {
     resolverDid: (did) => chamar('GET', `/v2/dids/${porId(did)}`),
     emitirCredencialPermissao: (credential) => chamar('POST', '/v2/credenciais/permissao', { credential }),
     verificarCredencial: (credencialId) => chamar('GET', `/v2/credenciais/${porId(credencialId)}/verificar`),
+    /** Ativo (vestígio) gravado no ledger; 404 CC_ATIVO_NAO_ENCONTRADO se não existe. */
+    lerAtivo: (assetRef) => chamar('GET', `/v2/ativos/${porId(assetRef)}`),
+    /** Índice AOP do ativo, em ordem de seq. */
+    historicoDoAtivo: (assetRef) => chamar('GET', `/v2/ativos/${porId(assetRef)}/historico`),
+    /** Operação assinada como o ledger a guarda (hash canônico e assinatura). */
+    obterOperacao: (operationId) => chamar('GET', `/v2/operacoes/${porId(operationId)}`),
     /** Publica uma operação da outbox com os bytes exatos gravados (envelopeJson). */
     publicar({ tipoEnvelope, agregadoId, envelopeJson }) {
       const rota = ROTA_POR_TIPO[tipoEnvelope];

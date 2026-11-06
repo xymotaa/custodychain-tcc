@@ -21,6 +21,7 @@ function contexto(mspId = 'Org1MSP', horarioInicial = HORARIO_INICIAL) {
   const estado = new Map();
   let mspAtual = mspId;
   let horario = new Date(horarioInicial);
+  let transacoes = 0;
   return {
     estado,
     clientIdentity: { getMSPID: () => mspAtual },
@@ -44,6 +45,8 @@ function contexto(mspId = 'Org1MSP', horarioInicial = HORARIO_INICIAL) {
           close: async () => undefined,
         };
       },
+      // Cada chamada do contrato num teste é uma "transação" nova, como no peer (id opaco de 64 hex).
+      getTxID: () => `tx${String(transacoes += 1).padStart(62, '0')}`,
       getTxTimestamp: () => ({
         seconds: longDoProtobuf(Math.floor(horario.getTime() / 1000)),
         nanos: (horario.getTime() % 1000) * 1_000_000,

@@ -3,6 +3,8 @@
 // Usa o papel "app" do banco: SELECT/INSERT/UPDATE apenas (RN03).
 'use strict';
 
+const { lerInstante } = require('./instantes');
+
 const COLUNAS = `
   i.id, i.login, i.nome, i.did, i.senha_hash AS senhaHash, i.deve_trocar_senha AS deveTrocarSenha,
   i.key_id AS keyId, i.public_key_multibase AS publicKeyMultibase,
@@ -124,7 +126,7 @@ function criarRepositorioDeIntervenientes(executor) {
           ORDER BY id DESC LIMIT 1`,
         [titularId],
       );
-      return linhas[0] ?? null;
+      return linhas[0] ? { identificador: linhas[0].identificador, validaAte: lerInstante(linhas[0].validaAte) } : null;
     },
 
     async inserirCredencialDePermissao({ identificador, titularId, emissorId, emitidaEm, validaAte }) {

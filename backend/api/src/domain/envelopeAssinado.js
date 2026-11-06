@@ -5,6 +5,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { hashCanonico } = require('../../../shared/c14n.cjs');
 
 const JANELA_DE_VALIDADE_MS = 10 * 60 * 1000;
 const BYTES_DO_NONCE = 24;
@@ -33,4 +34,19 @@ function montarEnvelopeDeOperacao({
   };
 }
 
-module.exports = { montarEnvelopeDeOperacao, JANELA_DE_VALIDADE_MS };
+/**
+ * Lê o envelope GRAVADO (corpo `{ operation }` que a outbox envia ao gateway) e devolve o que o ledger também
+ * guarda: o hash canônico da operação sem a assinatura (SOP.operationHashSha256) e a assinatura. Devolve null
+ * se os bytes gravados não formam um envelope; quem verifica trata isso como adulteração.
+ */
+function lerOperacaoGravada(envelopeJson) {
+  try {
+    const { operation } = JSON.parse(envelopeJson);
+    const { signature, ...semAssinatura } = operation;
+    return { operationId: operation.operationId, hash: hashCanonico(semAssinatura), assinatura: signature };
+  } catch {
+    return null;
+  }
+}
+
+module.exports = { montarEnvelopeDeOperacao, lerOperacaoGravada, JANELA_DE_VALIDADE_MS };

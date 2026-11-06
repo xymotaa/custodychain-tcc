@@ -1,0 +1,27 @@
+// Autoria: Lucas Barros Mota (2026)
+// Matriz de permissões da API (Quadro 10). É a AUTORIDADE: o frontend só a espelha para esconder botões
+// (frontend/src/lib/policy.js). Um teste compara as duas, ação por ação, para elas não divergirem.
+// As chaves são os códigos de perfil do banco (tabela perfil).
+'use strict';
+
+const { acessoNegado } = require('./erros');
+
+const ACOES_POR_PERFIL = Object.freeze({
+  cadastrar: ['CUSTODIA', 'COLETOR'],
+  movimentar: ['CUSTODIA', 'COLETOR'],
+  receber: ['CUSTODIA', 'PERITO'], // receber e recusar
+  iniciarPericia: ['PERITO'],
+  emitirLaudo: ['PERITO'],
+  armazenar: ['CUSTODIA'],
+  autorizarDestinacao: ['ADMIN', 'EXTERNO'],
+  verificar: ['ADMIN', 'CUSTODIA', 'PERITO', 'EXTERNO'],
+  gerirUsuarios: ['ADMIN'],
+});
+
+const pode = (ator, acao) => Boolean(ACOES_POR_PERFIL[acao]?.includes(ator?.perfilCodigo));
+
+function exigirPermissao(ator, acao) {
+  if (!pode(ator, acao)) throw acessoNegado();
+}
+
+module.exports = { ACOES_POR_PERFIL, pode, exigirPermissao };

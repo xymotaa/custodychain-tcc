@@ -1,7 +1,12 @@
 // Autoria: Lucas Barros Mota (2026)
 'use strict';
 
+const path = require('node:path');
+
 const TAMANHO_MINIMO_TOKEN = 32;
+const LIMITE_PADRAO_DE_ANEXO_MB = 25;
+const BYTES_POR_MB = 1024 * 1024;
+const DIRETORIO_PADRAO_DE_ANEXOS = path.resolve(__dirname, '..', '..', 'data', 'anexos');
 
 function exigirToken(env, nome) {
   const valor = env[nome] ?? '';
@@ -15,11 +20,15 @@ function exigirToken(env, nome) {
 function lerConfig(env = process.env) {
   const porta = Number(env.API_PORT ?? 3020);
   if (!Number.isInteger(porta) || porta < 1 || porta > 65535) throw new Error('API_PORT inválida.');
+  const limiteDeAnexoMb = Number(env.ANEXO_LIMITE_MB ?? LIMITE_PADRAO_DE_ANEXO_MB);
+  if (!Number.isFinite(limiteDeAnexoMb) || limiteDeAnexoMb <= 0) throw new Error('ANEXO_LIMITE_MB inválido.');
   return {
     host: env.API_HOST ?? '127.0.0.1',
     porta,
     // Cookie Secure só faz sentido com HTTPS (Fatia 5); em HTTP de loopback o navegador o descartaria.
     cookieSeguro: env.API_COOKIE_SECURE === 'true',
+    // Diretório gitignored (backend/**/anexos/), criado com permissão 0700 no primeiro envio.
+    anexos: { diretorio: env.ANEXOS_DIR ?? DIRETORIO_PADRAO_DE_ANEXOS, limiteBytes: Math.floor(limiteDeAnexoMb * BYTES_POR_MB) },
     wallet: { url: env.WALLET_URL ?? `http://127.0.0.1:${env.WALLET_PORT ?? 3010}`, token: exigirToken(env, 'WALLET_SERVICE_TOKEN') },
     gateway: { url: env.GATEWAY_URL ?? `http://127.0.0.1:${env.GATEWAY_PORT ?? 3000}`, token: exigirToken(env, 'GATEWAY_SERVICE_TOKEN') },
   };

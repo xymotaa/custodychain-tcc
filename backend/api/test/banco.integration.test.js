@@ -14,6 +14,10 @@ const { criarProjetores } = require('../src/application/projetores');
 const { criarProcessadorDaOutbox } = require('../src/application/outbox');
 const { calcularHashDoRegistro } = require('../src/infra/auditoria');
 const { definirContratoDoLedger } = require('../suporte-teste/contratoDoLedger');
+const { definirContratoDeVestigios } = require('../suporte-teste/contratoDeVestigios');
+const { criarCasosDeUsoDeVestigios } = require('../src/application/vestigios');
+const { calcularHashDoVestigio } = require('../src/domain/hashVestigio');
+const adulteracao = require('../scripts/adulteracao');
 
 const habilitado = process.env.CCTCC_TEST_DB === '1';
 const BANCO_TESTE = process.env.MYSQL_TEST_DATABASE ?? 'custodychain_test';
@@ -68,13 +72,13 @@ describe('banco MySQL (RN03, esquema, auditoria)', { skip: !habilitado && 'defin
     const [aplicadas] = await app.query('SELECT versao FROM schema_migrations ORDER BY versao');
     assert.deepEqual(aplicadas.map((l) => l.versao),
       ['001_esquema.sql', '002_protecao_rn03.sql', '003_seed_dominio.sql', '004_revisao_rn16_perfil.sql',
-        '005_outbox_e_rotacao_de_chave.sql']);
+        '005_outbox_e_rotacao_de_chave.sql', '006_cadastro_de_vestigio.sql']);
     assert.deepEqual(await aplicarMigrations(ddl), []);
 
     const [perfis] = await app.query('SELECT codigo FROM perfil ORDER BY id');
     assert.deepEqual(perfis.map((l) => l.codigo), ['ADMIN', 'CUSTODIA', 'COLETOR', 'PERITO', 'EXTERNO']);
     const [[{ total }]] = await app.query('SELECT COUNT(*) AS total FROM tipo_vestigio');
-    assert.equal(total, 7);
+    assert.equal(total, 14, '7 do catálogo original + 7 rótulos do formulário (006)');
     const [[{ usuarios }]] = await app.query('SELECT COUNT(*) AS usuarios FROM interveniente');
     assert.equal(usuarios, 0, 'a fatia 0 não cria usuários');
   });
@@ -253,6 +257,100 @@ describe('banco MySQL (RN03, esquema, auditoria)', { skip: !habilitado && 'defin
     }
     const [[cabeca]] = await app.query('SELECT ultimo_hash FROM auditoria_cabeca WHERE id = 1');
     assert.equal(cabeca.ultimo_hash, linhas[TOTAL - 1].hash_registro);
+  });
+
+  // ------------------------------------------------------------------ vestígios sobre MySQL real
+
+  describe('vestígios sobre MySQL real', () => {
+    const unidade = () => criarUnidadeDeTrabalho({ pool: app });
+
+    definirContratoDeVestigios({ test, criarAmbiente: async () => ({ unidade: unidade() }) });
+
+    const prepararColetor = async (banco) => {
+      const sufixo = crypto.randomUUID().replaceAll('-', '');
+      const id = await banco.intervenientes.criarGerado({ perfilCodigo: 'COLETOR', login: `col-${sufixo.slice(0, 10)}`, nome: 'Coletor', did: `did:legal:delegate:${sufixo}`, senhaHash: 'h' });
+      await banco.intervenientes.inserirCredencialDePermissao({
+        identificador: `urn:uuid:${crypto.randomUUID()}`, titularId: id, emissorId: id, emitidaEm: new Date(), validaAte: new Date(Date.now() + 86_400_000),
+      });
+      return { id, did: `did:legal:delegate:${sufixo}`, keyId: `did:legal:delegate:${sufixo}#key-1`, perfilCodigo: 'COLETOR', handleDaWallet: 'h' };
+    };
+    const casosDeUso = (banco) => criarCasosDeUsoDeVestigios({
+      unidade: banco,
+      carteira: { assinarOperacao: async (_handle, envelope) => ({ ...envelope, signature: 'A'.repeat(86) }) },
+      armazem: { tamanho: async () => 10 },
+    });
+    const entrada = (lacre) => {
+      const base = { processoId: '1', tipo: 'Aparelho celular', descricao: 'Smartphone preto.', lacre, anexo: null };
+      return { ...base, hashVestigio: calcularHashDoVestigio(base) };
+    };
+
+    test('cadastros simultâneos: RE único e sequencial (UNIQUE + nova tentativa), uma operação PENDENTE e auditoria por vestígio', async () => {
+      const banco = unidade();
+      const ator = await prepararColetor(banco);
+      const cadastros = casosDeUso(banco);
+      const SIMULTANEOS = 6;
+      const sufixo = crypto.randomUUID().slice(0, 8);
+      const resultados = await Promise.all(Array.from({ length: SIMULTANEOS }, (_, i) =>
+        cadastros.cadastrarVestigio({ ator, entrada: entrada(`LAC-${sufixo}-${i}`) })));
+
+      const rotulos = resultados.map(({ vestigio }) => vestigio.rotuloRE);
+      assert.equal(new Set(rotulos).size, SIMULTANEOS, `REs repetidos: ${rotulos}`);
+      const numeros = rotulos.map((r) => Number(r.slice(-4))).sort((a, b) => a - b);
+      assert.equal(numeros.at(-1) - numeros[0], SIMULTANEOS - 1, 'sem buracos na sequência');
+      for (const { vestigio, operationId } of resultados) {
+        assert.deepEqual([vestigio.estado, vestigio.ancoragem], ['Reconhecido', 'PENDENTE']);
+        const operacoes = await banco.ledger.listarDoVestigio(vestigio.id);
+        assert.deepEqual(operacoes.map((o) => [o.operationId, o.estado]), [[operationId, 'PENDENTE']]);
+        const [[auditoria]] = await app.query("SELECT COUNT(*) AS n FROM log_auditoria WHERE acao = 'VESTIGIO_CADASTRADO' AND registro_id = ?", [vestigio.id]);
+        assert.equal(auditoria.n, 1);
+      }
+      await assert.rejects(cadastros.cadastrarVestigio({ ator, entrada: entrada(`LAC-${sufixo}-0`) }), { codigo: 'LACRE_EM_USO' });
+      const [[orfaos]] = await app.query("SELECT COUNT(*) AS n FROM vestigio WHERE descricao = 'Smartphone preto.' AND id NOT IN (SELECT vestigio_id FROM lacre)");
+      assert.equal(orfaos.n, 0, 'o lacre repetido desfez a transação inteira');
+    });
+
+    test('simular-adulteração: altera a descrição sem deixar o trigger caído; o trigger volta a proteger; restaurar desfaz', async () => {
+      const banco = unidade();
+      const criador = await prepararColetor(banco);
+      const { vestigio } = await casosDeUso(banco).cadastrarVestigio({ ator: criador, entrada: entrada(`LAC-ADULT-${crypto.randomUUID().slice(0, 8)}`) });
+      const lerDescricao = async () => (await app.query('SELECT descricao FROM vestigio WHERE id = ?', [vestigio.id]))[0][0].descricao;
+      const triggerExiste = async () => (await ddl.query('SELECT COUNT(*) AS n FROM information_schema.triggers WHERE trigger_schema = ? AND trigger_name = ?', [BANCO_TESTE, adulteracao.TRIGGER]))[0][0].n === 1;
+      const opcoes = { rotuloRE: vestigio.rotuloRE };
+
+      // Sem a simulação, a aplicação não consegue alterar a descrição (RN03).
+      await assert.rejects(app.query("UPDATE vestigio SET descricao = 'x' WHERE id = ?", [vestigio.id]), rejeitadoCom(ERRNO_SIGNAL));
+
+      await adulteracao.simularAdulteracao(ddl, opcoes);
+      assert.equal(await lerDescricao(), `Smartphone preto.${adulteracao.MARCADOR}`);
+      assert.equal(await triggerExiste(), true, 'a proteção foi recriada imediatamente');
+      await assert.rejects(app.query("UPDATE vestigio SET descricao = 'x' WHERE id = ?", [vestigio.id]), rejeitadoCom(ERRNO_SIGNAL));
+      await assert.rejects(adulteracao.simularAdulteracao(ddl, opcoes), /já está adulterado/);
+      await assert.rejects(adulteracao.simularAdulteracao(ddl, { ...opcoes, rotuloRE: 'RE-0000-0000' }), /não encontrado/);
+
+      assert.deepEqual(await adulteracao.restaurarAdulteracao(ddl, opcoes), { restaurado: true });
+      assert.equal(await lerDescricao(), 'Smartphone preto.');
+      assert.deepEqual(await adulteracao.restaurarAdulteracao(ddl, opcoes), { restaurado: false });
+      assert.equal(await triggerExiste(), true);
+      await adulteracao.simularAdulteracao(ddl, opcoes); // o ensaio da banca pode ser repetido
+      await adulteracao.restaurarAdulteracao(ddl, opcoes);
+      assert.equal(await lerDescricao(), 'Smartphone preto.');
+    });
+
+    test('proteção perdida (processo morto entre DROP e CREATE) é recriada IDÊNTICA à migration; repetir é no-op', async () => {
+      const banco = unidade();
+      const criador = await prepararColetor(banco);
+      const { vestigio } = await casosDeUso(banco).cadastrarVestigio({ ator: criador, entrada: entrada(`LAC-PERDA-${crypto.randomUUID().slice(0, 8)}`) });
+      const original = await adulteracao.lerDefinicaoDoTrigger(ddl, BANCO_TESTE);
+      const normalizar = (sql) => sql.replace(/\s+/g, ' ').trim();
+      assert.equal(normalizar(original), normalizar(await adulteracao.definicaoDaMigration()), 'a migration vigente é a fonte da definição');
+
+      await ddl.query(`DROP TRIGGER ${adulteracao.TRIGGER}`); // como se o processo tivesse morrido entre o DROP e o CREATE
+      assert.deepEqual(await adulteracao.garantirProtecao(ddl), { recriado: true });
+      assert.equal(await adulteracao.lerDefinicaoDoTrigger(ddl, BANCO_TESTE), original, 'o trigger recriado é idêntico ao original');
+      assert.deepEqual(await adulteracao.garantirProtecao(ddl), { recriado: false });
+      assert.equal(await adulteracao.lerDefinicaoDoTrigger(ddl, BANCO_TESTE), original);
+      await assert.rejects(app.query("UPDATE vestigio SET descricao = 'x' WHERE id = ?", [vestigio.id]), rejeitadoCom(ERRNO_SIGNAL));
+    });
   });
 
   // ------------------------------------------------------------------ outbox sobre MySQL real

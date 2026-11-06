@@ -1,6 +1,7 @@
 // Autoria: Lucas Barros Mota (2026)
-// Adaptador REAL (API Node). Implementa login/logout/sessão, usuários (T-10) e a troca de senha obrigatória;
-// as demais operações do contrato falham de forma explícita: nunca fingem sucesso.
+// Adaptador REAL (API Node). Implementa login/logout/sessão, usuários (T-10), a troca de senha obrigatória, a
+// consulta e o cadastro de vestígios (T-03) e o verificador (T-11); as demais operações do contrato falham de
+// forma explícita: nunca fingem sucesso.
 // As escritas da API são ASSÍNCRONAS (202 + operationId, outbox no servidor). Este adaptador acompanha
 // GET /api/operacoes/:id por até ~15 s e só então resolve, então as telas nunca veem o 202.
 // Fala apenas com /api na mesma origem (proxy do Vite em desenvolvimento). A sessão é um cookie httpOnly
@@ -25,14 +26,15 @@ export const configurarEspera = (implementacao) => {
   esperar = implementacao;
 };
 
-async function chamar(metodo, caminho, corpo) {
+/** `binario`: o corpo vai como está (anexo), em vez de JSON. */
+async function chamar(metodo, caminho, corpo, { binario = false } = {}) {
   let resposta;
   try {
     resposta = await chamarFetch(BASE_API + caminho, {
       method: metodo,
       credentials: 'same-origin',
-      headers: corpo === undefined ? {} : { 'Content-Type': 'application/json' },
-      body: corpo === undefined ? undefined : JSON.stringify(corpo),
+      headers: corpo === undefined ? {} : { 'Content-Type': binario ? 'application/octet-stream' : 'application/json' },
+      body: corpo === undefined || binario ? corpo : JSON.stringify(corpo),
     });
   } catch {
     throw new Error('Não foi possível falar com o servidor. Tente novamente.');
@@ -128,14 +130,49 @@ export async function trocarSenha({ senhaAtual, novaSenha }) {
   return sessaoAtual();
 }
 
+// ------------------------------------------------------------------ vestígios e verificador
+
+const doVestigio = (id) => `/vestigios/${encodeURIComponent(id)}`;
+
+export async function listarProcessos() {
+  return (await chamar('GET', '/processos')).processos;
+}
+
+export async function listarVestigios() {
+  return (await chamar('GET', '/vestigios')).vestigios;
+}
+
+export async function obterVestigio(id) {
+  return (await chamar('GET', doVestigio(id))).vestigio;
+}
+
+/** Eventos do MySQL; cada um traz `confirmado` (o ledger já confirmou?). */
+export async function linhaDoTempo(vestigioId) {
+  return (await chamar('GET', `${doVestigio(vestigioId)}/linha-do-tempo`)).eventos;
+}
+
+/** O servidor compara o MySQL com o LEDGER; erro (não "Íntegro") se o ledger estiver indisponível. */
+export const verificarIntegridade = (vestigioId) => chamar('GET', `${doVestigio(vestigioId)}/integridade`);
+
+/**
+ * Envia o anexo (o servidor recalcula o SHA-256 e recusa se divergir), cadastra o vestígio (o servidor
+ * recalcula o hashVestigio) e espera o ledger confirmar. Resolve com o vestígio já Coletado/ANCORADO.
+ */
+export async function cadastrarVestigio({ processoId, tipo, descricao, lacre, anexo, arquivoAnexo, hashVestigio }) {
+  if (anexo) {
+    if (!arquivoAnexo) throw new Error('O arquivo do anexo não está disponível para envio. Selecione-o novamente.');
+    await chamar('PUT', `/anexos/${encodeURIComponent(anexo.sha256)}`, await arquivoAnexo.arrayBuffer(), { binario: true });
+  }
+  const { operationId, vestigio } = await chamar('POST', '/vestigios', {
+    processoId, tipo, descricao, lacre, hashVestigio,
+    anexo: anexo ? { nome: anexo.nome, tamanho: anexo.tamanho, sha256: anexo.sha256 } : null,
+  });
+  await aguardarOperacao(operationId);
+  return obterVestigio(vestigio.id);
+}
+
 const naoImplementado = (operacao) => async () => {
   throw new Error(`Modo "api": ${operacao} não implementado nesta fatia. Use VITE_DATA_MODE=mock.`);
 };
 
-export const listarProcessos = naoImplementado('listarProcessos');
-export const listarVestigios = naoImplementado('listarVestigios');
-export const obterVestigio = naoImplementado('obterVestigio');
-export const cadastrarVestigio = naoImplementado('cadastrarVestigio');
 export const registrarEvento = naoImplementado('registrarEvento');
-export const linhaDoTempo = naoImplementado('linhaDoTempo');
-export const verificarIntegridade = naoImplementado('verificarIntegridade');

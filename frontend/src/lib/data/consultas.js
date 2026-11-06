@@ -2,9 +2,20 @@
 // Consultas compostas sobre lib/data (funciona igual em mock e api).
 import { listarVestigios, listarProcessos, listarUsuarios, linhaDoTempo } from './index.js';
 
+// Só o administrador lista usuários na API real (RN07); os demais perfis resolvem o nome pelo próprio vestígio.
+const SEM_PERMISSAO = 403;
+export const listarUsuariosSePermitido = (listar = listarUsuarios) => listar().catch((erro) => {
+  if (erro.status === SEM_PERMISSAO) return [];
+  throw erro;
+});
+
+/** Nome do usuário pelo cadastro de usuários; sem ele (não-admin), pelo responsável do próprio vestígio. */
+export const criarResolvedorDeNome = (usuarios, vestigios) => (id) => usuarios.find((u) => u.id === id)?.nome
+  ?? vestigios.find((v) => v.responsavelId === id)?.responsavelNome ?? 'Desconhecido';
+
 export async function carregarVestigiosComContexto() {
-  const [vestigios, processos, usuarios] = await Promise.all([listarVestigios(), listarProcessos(), listarUsuarios()]);
-  const nomeDe = (id) => usuarios.find((u) => u.id === id)?.nome ?? 'Desconhecido';
+  const [vestigios, processos, usuarios] = await Promise.all([listarVestigios(), listarProcessos(), listarUsuariosSePermitido()]);
+  const nomeDe = criarResolvedorDeNome(usuarios, vestigios);
   const pseudonimoDe = (id) => processos.find((p) => p.id === id)?.pseudonimo ?? 'Processo desconhecido';
   return { vestigios, processos, usuarios, nomeDe, pseudonimoDe };
 }

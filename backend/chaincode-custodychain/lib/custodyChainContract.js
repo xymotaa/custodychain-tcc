@@ -3,10 +3,15 @@
 // permissão v2) do contrato antigo, mais a operação assinada genérica. Mudanças em relação ao
 // original: erros com código `CC_<CODIGO>:`; relógio sem o limite de 2038; verificação e
 // canonicalização vindas dos módulos compartilhados (mesmos vetores de backend/contracts); um único
-// MSP de escrita (Org1MSP, identidade única do gateway); nenhum fluxo legado v1; nenhuma política de
-// domínio de custódia (a máquina de estados e as autorizações por operação entram nas Fatias 3/4).
+// MSP de escrita (Org1MSP, identidade única do gateway); nenhum fluxo legado v1.
+//
+// Fatia 3: máquina de estados por ativo, só o necessário ao cadastro (COLETA_REGISTRAR) e à verificação
+// (LerAtivo, HistoricoDoAtivo). As demais operações de custódia entram na Fatia 4. RN15/RNF17: o ledger
+// guarda SOMENTE identificadores opacos, DIDs e hashes; o payload da coleta tem esquema fechado e nenhum
+// campo de texto livre, então descrição, lacre, local, método e nomes nunca chegam ao estado.
 //
 // Determinismo: o único relógio é ctx.stub.getTxTimestamp(); não há aleatoriedade nem deleteState.
+// Nenhuma chave global é escrita por operação (sem contador): duas coletas simultâneas não conflitam (MVCC).
 'use strict';
 
 const { Contract } = require('fabric-contract-api');
@@ -19,6 +24,8 @@ const PREFIXO_CREDENCIAL = 'CRED';
 const PREFIXO_HISTORICO = 'HIST';
 const PREFIXO_GOVERNANCA = 'GOV';
 const PREFIXO_OPERACAO_ASSINADA = 'SOP';
+const PREFIXO_ATIVO = 'ASSET';
+const PREFIXO_ATIVO_OPERACAO = 'AOP';
 
 const MSP_ESCRITA = 'Org1MSP';
 const CANONICALIZACAO = 'custodychain-json-c14n-v1';
@@ -32,6 +39,27 @@ const PADRAO_DID_ADMIN = /^did:legal:admin:[a-zA-Z0-9._-]{3,128}$/;
 const PADRAO_NONCE = /^[A-Za-z0-9_-]{22,128}$/;
 const PADRAO_IDENTIFICADOR = /^urn:uuid:[0-9a-fA-F-]{36}$/;
 const PADRAO_ID_NUMERICO = /^[1-9][0-9]*$/;
+
+const PADRAO_ASSET_REF = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const PADRAO_HASH_SHA256 = /^[0-9a-f]{64}$/;
+const DIGITOS_DA_SEQUENCIA = 10;
+
+// Os 9 estados de frontend/src/lib/domain/estados.js (um teste garante que os nomes coincidem).
+const ESTADOS_DO_VESTIGIO = Object.freeze({
+  RECONHECIDO: 'Reconhecido',
+  COLETADO: 'Coletado',
+  EM_TRANSPORTE: 'EmTransporte',
+  RECEBIDO: 'Recebido',
+  EM_PERICIA: 'EmPericia',
+  PERICIADO: 'Periciado',
+  ARMAZENADO: 'Armazenado',
+  CUSTODIA_COMPROMETIDA: 'CustodiaComprometida',
+  DESCARTADO: 'Descartado',
+});
+
+// Perfis da VC que podem registrar a coleta (matriz de frontend/src/lib/policy.js: cadastrar = Central e Coletor).
+const PERFIS_QUE_REGISTRAM_COLETA = new Set(['COLETOR', 'CUSTODIA']);
+const CAMPOS_DO_PAYLOAD_DE_COLETA = new Set(['assetRef', 'hashVestigio', 'anexoSha256', 'credencialId']);
 
 const LIMITE_COMANDO = 8192;
 const LIMITE_CREDENCIAL = 16384;
@@ -577,6 +605,9 @@ class CustodyChainContract extends Contract {
     if (!this._documentoAtivoV2(signatario)) {
       throw erroCC(CODIGOS.ESTADO_INVALIDO, 'DID do signatário não está ativo para publicar a operação.');
     }
+    const efeito = operacao.operation === 'COLETA_REGISTRAR'
+      ? await this._prepararColeta(ctx, operacao, signatario)
+      : null;
 
     await this._gravar(ctx, chave, {
       operationId: operacao.operationId,
@@ -591,7 +622,116 @@ class CustodyChainContract extends Contract {
       signedOperation: operacao,
       registradaEm: this._agora(ctx),
     });
+    if (efeito) await this._aplicarColeta(ctx, operacao, hashOperacao, efeito);
     return operacao.operationId;
+  }
+
+  // ---------------------------------------------------------------- ativo (vestígio) no ledger
+
+  async LerAtivo(ctx, assetRef) {
+    return JSON.stringify(await this._obterAtivo(ctx, assetRef));
+  }
+
+  /** Índice AOP do ativo em ordem de seq: a linha do tempo DO LEDGER (cada item aponta para a operação assinada). */
+  async HistoricoDoAtivo(ctx, assetRef) {
+    this._exigirAssetRef(assetRef);
+    const iterator = await ctx.stub.getStateByPartialCompositeKey(PREFIXO_ATIVO_OPERACAO, [assetRef]);
+    const entradas = [];
+    try {
+      for (let resultado = await iterator.next(); !resultado.done; resultado = await iterator.next()) {
+        if (resultado.value?.value?.length > 0) {
+          entradas.push(JSON.parse(Buffer.from(resultado.value.value).toString('utf8')));
+        }
+      }
+    } finally {
+      await iterator.close();
+    }
+    entradas.sort((a, b) => a.seq - b.seq);
+    return JSON.stringify(entradas);
+  }
+
+  /** Valida payload, permissão (RN17) e inexistência do ativo. Não escreve nada. */
+  async _prepararColeta(ctx, operacao, signatario) {
+    const payload = this._validarPayloadDeColeta(operacao.payload);
+    await this._exigirPermissaoDeColeta(ctx, operacao, signatario, payload);
+    const chaveAtivo = ctx.stub.createCompositeKey(PREFIXO_ATIVO, [payload.assetRef]);
+    if (!estadoVazio(await ctx.stub.getState(chaveAtivo))) {
+      throw erroCC(CODIGOS.ATIVO_JA_EXISTE, 'Já existe um ativo com este assetRef.');
+    }
+    return { payload, chaveAtivo };
+  }
+
+  async _aplicarColeta(ctx, operacao, hashOperacao, { payload, chaveAtivo }) {
+    const agora = this._agora(ctx);
+    const seq = 1;
+    const ativo = {
+      assetRef: payload.assetRef,
+      estado: ESTADOS_DO_VESTIGIO.COLETADO,
+      custodianDid: operacao.signerDid,
+      hashVestigio: payload.hashVestigio,
+      ...(payload.anexoSha256 === undefined ? {} : { anexoSha256: payload.anexoSha256 }),
+      seq,
+      ultimoOperationHash: hashOperacao,
+      criadoEm: agora,
+      criadoEmTx: ctx.stub.getTxID(),
+    };
+    await this._gravar(ctx, chaveAtivo, ativo);
+    await this._gravar(ctx, ctx.stub.createCompositeKey(PREFIXO_ATIVO_OPERACAO, [payload.assetRef, this._sequenciaOrdenavel(seq)]), {
+      seq,
+      operationId: operacao.operationId,
+      operation: operacao.operation,
+      operationHashSha256: hashOperacao,
+      signerDid: operacao.signerDid,
+      estadoApos: ativo.estado,
+      registradaEm: agora,
+    });
+  }
+
+  _validarPayloadDeColeta(payload) {
+    const campos = Object.keys(payload);
+    const valido = campos.every((campo) => CAMPOS_DO_PAYLOAD_DE_COLETA.has(campo))
+      && typeof payload.assetRef === 'string' && PADRAO_ASSET_REF.test(payload.assetRef)
+      && typeof payload.hashVestigio === 'string' && PADRAO_HASH_SHA256.test(payload.hashVestigio)
+      && (payload.anexoSha256 === undefined
+        || (typeof payload.anexoSha256 === 'string' && PADRAO_HASH_SHA256.test(payload.anexoSha256)))
+      && this._identificadorValido(payload.credencialId);
+    if (!valido) {
+      throw erroCC(CODIGOS.PAYLOAD_INVALIDO, 'Payload da coleta inválido: apenas assetRef, hashVestigio, anexoSha256 e credencialId.');
+    }
+    return payload;
+  }
+
+  /** RN17: a VC de permissão do signatário precisa existir, ser dele, de perfil COLETOR/CUSTODIA, não revogada e não expirada. */
+  async _exigirPermissaoDeColeta(ctx, operacao, signatario, payload) {
+    const credencial = await this._lerEstado(ctx, ctx.stub.createCompositeKey(PREFIXO_CREDENCIAL, [payload.credencialId]));
+    const regra = credencial ? ESCOPO_POR_PERFIL[credencial.perfil] : undefined;
+    if (!credencial || credencial.tipo !== 'PERMISSAO' || credencial.did !== operacao.signerDid
+        || !PERFIS_QUE_REGISTRAM_COLETA.has(credencial.perfil) || !regra || signatario.metodoDid !== regra.metodoDid
+        || (credencial.operacoes?.length > 0 && !credencial.operacoes.includes('COLETA_REGISTRAR'))) {
+      throw erroCC(CODIGOS.NAO_AUTORIZADO, 'O signatário não possui permissão vigente para registrar coleta.');
+    }
+    if (credencial.revogada || credencial.status !== 'ATIVA'
+        || (credencial.expiraEm && Date.parse(credencial.expiraEm) <= this._agoraMs(ctx))) {
+      throw erroCC(CODIGOS.CREDENCIAL_INVALIDA, 'A credencial de permissão está revogada ou expirada.');
+    }
+  }
+
+  async _obterAtivo(ctx, assetRef) {
+    this._exigirAssetRef(assetRef);
+    const ativo = await this._lerEstado(ctx, ctx.stub.createCompositeKey(PREFIXO_ATIVO, [assetRef]));
+    if (!ativo) throw erroCC(CODIGOS.ATIVO_NAO_ENCONTRADO, 'Ativo não encontrado.');
+    return ativo;
+  }
+
+  _exigirAssetRef(assetRef) {
+    if (typeof assetRef !== 'string' || !PADRAO_ASSET_REF.test(assetRef)) {
+      throw erroCC(CODIGOS.ARGUMENTO_INVALIDO, 'assetRef inválido.');
+    }
+  }
+
+  /** Zeros à esquerda: a ordem lexical das chaves AOP coincide com a ordem numérica de seq. */
+  _sequenciaOrdenavel(seq) {
+    return String(seq).padStart(DIGITOS_DA_SEQUENCIA, '0');
   }
 
   async ObterOperacaoAssinadaV1(ctx, operationId) {
@@ -974,5 +1114,8 @@ class CustodyChainContract extends Contract {
     return resultado;
   }
 }
+
+// Exposto só para o teste que compara os nomes com frontend/src/lib/domain/estados.js.
+CustodyChainContract.ESTADOS_DO_VESTIGIO = ESTADOS_DO_VESTIGIO;
 
 module.exports = CustodyChainContract;

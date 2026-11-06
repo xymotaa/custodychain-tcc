@@ -7,6 +7,7 @@ const { criarClienteDoGateway } = require('./infra/clienteDoGateway');
 const { criarRepositorioDeIntervenientes } = require('./infra/repositorioDeIntervenientes');
 const { criarAuditoria } = require('./infra/auditoria');
 const { criarUnidadeDeTrabalho } = require('./infra/unidadeDeTrabalho');
+const { criarArmazemDeAnexos } = require('./infra/armazemDeAnexos');
 const { conferirSenha, gerarHashDeSenha, criarConferidorFalso } = require('./infra/hashSenha');
 const { LimitadorDeFalhas } = require('./domain/limitadorDeFalhas');
 const { SessoesEmMemoria } = require('./infra/sessoesEmMemoria');
@@ -14,7 +15,10 @@ const { criarCasosDeUsoDeSessao } = require('./application/sessao');
 const { criarCasosDeUsoDeUsuarios } = require('./application/usuarios');
 const { criarCasosDeUsoDeTrocaDeSenha } = require('./application/trocaDeSenha');
 const { criarCasosDeUsoDeOperacoes } = require('./application/operacoes');
-const { criarProjetores } = require('./application/projetores');
+const { criarCasosDeUsoDeVestigios } = require('./application/vestigios');
+const { criarCasosDeUsoDeAnexos } = require('./application/anexos');
+const { criarCasosDoVerificador } = require('./application/verificador');
+const { criarProjetores, criarProjetoresDeFalha } = require('./application/projetores');
 const { criarProcessadorDaOutbox, criarWorkerDaOutbox } = require('./application/outbox');
 const { criarApp } = require('./http/app');
 
@@ -39,8 +43,10 @@ function comporAplicacao({ config, pool, registrarErro = (linha) => console.erro
     registrarErro,
   });
 
+  const armazem = criarArmazemDeAnexos({ diretorio: config.anexos.diretorio });
+
   const processador = criarProcessadorDaOutbox({
-    unidade, gateway, projetores: criarProjetores({ carteira }), registrarErro,
+    unidade, gateway, projetores: criarProjetores({ carteira }), projetoresDeFalha: criarProjetoresDeFalha(), registrarErro,
   });
   const worker = criarWorkerDaOutbox({ processador, registrarErro });
 
@@ -54,6 +60,10 @@ function comporAplicacao({ config, pool, registrarErro = (linha) => console.erro
     casosDeUsoDeUsuarios: criarCasosDeUsoDeUsuarios(dependenciasDeEscrita),
     casosDeUsoDeTrocaDeSenha: criarCasosDeUsoDeTrocaDeSenha({ ...dependenciasDeEscrita, limitador }),
     casosDeUsoDeOperacoes: criarCasosDeUsoDeOperacoes({ unidade }),
+    casosDeUsoDeVestigios: criarCasosDeUsoDeVestigios({ ...dependenciasDeEscrita, armazem }),
+    casosDeUsoDeAnexos: criarCasosDeUsoDeAnexos({ armazem }),
+    casosDoVerificador: criarCasosDoVerificador({ unidade, gateway, armazem }),
+    limiteDeAnexoBytes: config.anexos.limiteBytes,
     cookieSeguro: config.cookieSeguro,
     registrarErro,
   });

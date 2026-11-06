@@ -31,6 +31,7 @@
   let descricao = $state('');
   let lacre = $state('');
   let anexo = $state(null); // { nome, tamanho, sha256 }
+  let arquivoAnexo = null; // o File: só o modo api o envia ao servidor, que recalcula o SHA-256
   let calculandoAnexo = $state(false);
   let hashVestigio = $state('');
   let erros = $state({});
@@ -55,6 +56,7 @@
   });
 
   async function selecionarAnexo(arquivo) {
+    arquivoAnexo = arquivo ?? null;
     if (!arquivo) {
       anexo = null;
       return;
@@ -64,6 +66,7 @@
       anexo = { nome: arquivo.name, tamanho: arquivo.size, sha256: await sha256DeArquivo(arquivo) };
     } catch {
       anexo = null;
+      arquivoAnexo = null;
       avisar('erro', 'Não foi possível ler o arquivo para calcular o hash.');
     } finally {
       calculandoAnexo = false;
@@ -85,7 +88,7 @@
     if (!validar() || !hashVestigio) return;
     enviando = true;
     try {
-      const vestigio = await cadastrarVestigio({ processoId, tipo, descricao, lacre, anexo, hashVestigio });
+      const vestigio = await cadastrarVestigio({ processoId, tipo, descricao, lacre, anexo, arquivoAnexo, hashVestigio });
       registrado = { vestigio, eventos: await linhaDoTempo(vestigio.id), hashVestigio };
       avisar('sucesso', `Vestígio ${vestigio.rotuloRE} registrado.`);
     } catch (e) {
@@ -99,6 +102,7 @@
   function cadastrarOutro() {
     processoId = tipo = descricao = lacre = '';
     anexo = null;
+    arquivoAnexo = null;
     erros = {};
     registrado = null;
   }
@@ -136,7 +140,7 @@
         <Select rotulo="Tipo de vestígio" opcoes={TIPOS} bind:value={tipo} erro={erros.tipo} obrigatorio />
         <Textarea rotulo="Descrição" bind:value={descricao} erro={erros.descricao} ajuda="Descreva o estado e as características visíveis." obrigatorio />
         <Input rotulo="Número do lacre" bind:value={lacre} erro={erros.lacre} placeholder="Ex.: LAC-2001" autocomplete="off" obrigatorio />
-        <FileInput rotulo="Anexo (opcional)" ajuda="O arquivo não sai do navegador: apenas o hash dele é registrado." onselecionar={selecionarAnexo} />
+        <FileInput rotulo="Anexo (opcional)" ajuda={ehSimulado ? 'O arquivo não sai do navegador: apenas o hash dele é registrado.' : 'O arquivo é guardado no servidor; no ledger vai apenas o hash dele.'} onselecionar={selecionarAnexo} />
       </div>
     </Card>
 

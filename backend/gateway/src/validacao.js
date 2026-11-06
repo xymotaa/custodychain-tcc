@@ -16,6 +16,7 @@ const PADRAO_DID = /^did:legal:(admin|custodian|delegate|expert|judge|prosecutor
 const PADRAO_IDENTIFICADOR = /^urn:uuid:[0-9a-fA-F-]{36}$/;
 const PADRAO_NONCE = /^[A-Za-z0-9_-]{22,128}$/;
 const PADRAO_ID_NUMERICO = /^[1-9][0-9]*$/;
+const PADRAO_ASSET_REF = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const OPERACOES_SUPORTADAS = new Set([
   'COLETA_REGISTRAR', 'REMESSA_CRIAR', 'REMESSA_RECEBER', 'REMESSA_RECUSAR', 'GUARDA_REGISTRAR',
@@ -117,6 +118,7 @@ module.exports = {
   PADRAO_DID,
   PADRAO_IDENTIFICADOR,
   PADRAO_ID_NUMERICO,
+  PADRAO_ASSET_REF,
   exigir,
   ehTexto,
   validarComandoDid,

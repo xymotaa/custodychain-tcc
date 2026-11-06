@@ -13,6 +13,8 @@ const CAMINHO_COOKIE = '/api';
 const LIMITE_CORPO = '16kb';
 const MAX_AGE_COOKIE_S = 8 * 60 * 60;
 const METODOS_COM_CORPO = new Set(['POST', 'PUT', 'PATCH']);
+const PREFIXO_DE_ANEXOS = '/api/anexos/';
+const LIMITE_PADRAO_DE_ANEXO_BYTES = 25 * 1024 * 1024;
 
 function lerCookie(cabecalho, nome) {
   for (const parte of (cabecalho || '').split(';')) {
@@ -36,6 +38,8 @@ function limparCookieDeSessao(res, cookieSeguro) {
 const erroJson = (res, status, codigo, mensagem) => res.status(status).json({ codigo, mensagem });
 
 function exigirJsonNasEscritas(req, res, next) {
+  // O envio de anexo é o único corpo binário (application/octet-stream), conferido na própria rota.
+  if (req.method === 'PUT' && req.path.startsWith(PREFIXO_DE_ANEXOS)) return next();
   if (METODOS_COM_CORPO.has(req.method) && !req.is('application/json')) {
     return erroJson(res, 415, 'CONTENT_TYPE_INVALIDO', 'Content-Type deve ser application/json.');
   }
@@ -43,11 +47,12 @@ function exigirJsonNasEscritas(req, res, next) {
 }
 
 /**
- * `casosDeUsoDeUsuarios`, `casosDeUsoDeTrocaDeSenha` e `casosDeUsoDeOperacoes` são opcionais: as rotas
- * correspondentes só existem quando o caso de uso é fornecido.
+ * Os casos de uso além do de sessão são opcionais: as rotas correspondentes só existem quando o caso de uso
+ * é fornecido.
  */
 function criarApp({
   casosDeUsoDeSessao, casosDeUsoDeUsuarios, casosDeUsoDeTrocaDeSenha, casosDeUsoDeOperacoes,
+  casosDeUsoDeVestigios, casosDeUsoDeAnexos, casosDoVerificador, limiteDeAnexoBytes = LIMITE_PADRAO_DE_ANEXO_BYTES,
   cookieSeguro = false, registrarErro = console.error,
 }) {
   const app = express();
@@ -136,6 +141,55 @@ function criarApp({
     // Leitura do próprio resultado: o usuário com troca de senha pendente precisa acompanhar a rotação.
     app.get('/api/operacoes/:operationId', autenticada({ aceitaSenhaProvisoria: true }), rota(async (req, res) => {
       res.json(await casosDeUsoDeOperacoes.consultarOperacao({ ator: req.contexto.ator, operationId: req.params.operationId }));
+    }));
+  }
+
+  if (casosDeUsoDeVestigios) {
+    // Leituras: qualquer usuário autenticado (o painel e as listas dependem delas, como no mock).
+    app.get('/api/processos', autenticada(), rota(async (_req, res) => {
+      res.json({ processos: await casosDeUsoDeVestigios.listarProcessos() });
+    }));
+
+    app.get('/api/vestigios', autenticada(), rota(async (_req, res) => {
+      res.json({ vestigios: await casosDeUsoDeVestigios.listarVestigios() });
+    }));
+
+    app.get('/api/vestigios/:id', autenticada(), rota(async (req, res) => {
+      res.json({ vestigio: await casosDeUsoDeVestigios.obterVestigio({ id: req.params.id }) });
+    }));
+
+    app.get('/api/vestigios/:id/linha-do-tempo', autenticada(), rota(async (req, res) => {
+      res.json({ eventos: await casosDeUsoDeVestigios.linhaDoTempo({ id: req.params.id }) });
+    }));
+
+    app.post('/api/vestigios', autenticada(), rota(async (req, res) => {
+      const { ator, origem } = req.contexto;
+      res.status(202).json(await casosDeUsoDeVestigios.cadastrarVestigio({ ator, entrada: corpoDaRequisicao(req), origem }));
+    }));
+  }
+
+  if (casosDoVerificador) {
+    app.get('/api/vestigios/:id/integridade', autenticada(), rota(async (req, res) => {
+      res.json(await casosDoVerificador.verificarIntegridade({ ator: req.contexto.ator, id: req.params.id }));
+    }));
+  }
+
+  if (casosDeUsoDeAnexos) {
+    const corpoBinario = express.raw({ type: 'application/octet-stream', limit: limiteDeAnexoBytes });
+    const tratarExcessoDeTamanho = (erro, _req, res, next) => (erro?.type === 'entity.too.large'
+      ? erroJson(res, 413, 'ANEXO_GRANDE_DEMAIS', 'O arquivo excede o tamanho máximo permitido.')
+      : next(erro));
+
+    app.put('/api/anexos/:sha256', autenticada(), corpoBinario, tratarExcessoDeTamanho, rota(async (req, res) => {
+      if (!req.is('application/octet-stream')) {
+        return erroJson(res, 415, 'CONTENT_TYPE_INVALIDO', 'Content-Type deve ser application/octet-stream.');
+      }
+      // Sem corpo, o body-parser deixa `{}`: o caso de uso recusa o arquivo vazio.
+      const conteudo = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      const resultado = await casosDeUsoDeAnexos.guardarAnexo({
+        ator: req.contexto.ator, sha256Informado: req.params.sha256, conteudo,
+      });
+      return res.status(resultado.jaExistia ? 200 : 201).json(resultado);
     }));
   }
 

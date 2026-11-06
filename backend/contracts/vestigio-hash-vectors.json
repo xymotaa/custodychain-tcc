@@ -1,0 +1,53 @@
+{
+  "descricao": "Vetores do hashVestigio: SHA-256 do JSON canônico (custodychain-json-c14n-v1) de { anexoSha256, descricao, lacre, processoId, tipo } com texto aparado e anexoSha256 nulo quando não há anexo. Backend (api/src/domain/hashVestigio.js) e frontend (src/lib/domain/vestigio.js + crypto/hash.js) precisam produzir exatamente estes valores.",
+  "vectors": [
+    {
+      "name": "com-anexo",
+      "entrada": {
+        "processoId": "1",
+        "tipo": "Aparelho celular",
+        "descricao": "Smartphone preto, tela trincada, sem cartão SIM.",
+        "lacre": "LAC-1001",
+        "anexoSha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      },
+      "canonical": "{\"anexoSha256\":\"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\",\"descricao\":\"Smartphone preto, tela trincada, sem cartão SIM.\",\"lacre\":\"LAC-1001\",\"processoId\":\"1\",\"tipo\":\"Aparelho celular\"}",
+      "sha256": "b694498b936a790a980a1ed0084b28eedc295ab35244170dc2c44deaff048f52"
+    },
+    {
+      "name": "sem-anexo",
+      "entrada": {
+        "processoId": "12",
+        "tipo": "Documento",
+        "descricao": "Envelope pardo com três folhas manuscritas.",
+        "lacre": "LAC-1002",
+        "anexoSha256": null
+      },
+      "canonical": "{\"anexoSha256\":null,\"descricao\":\"Envelope pardo com três folhas manuscritas.\",\"lacre\":\"LAC-1002\",\"processoId\":\"12\",\"tipo\":\"Documento\"}",
+      "sha256": "ee424f6d0bb98be5b30fcdf74d475da8fcfbe412d010801fdcfd88572c273796"
+    },
+    {
+      "name": "espacos-nas-bordas-sao-aparados",
+      "entrada": {
+        "processoId": "3",
+        "tipo": "  Computador ",
+        "descricao": "\n  Notebook cinza com adesivos na tampa.  \t",
+        "lacre": " LAC-1004 ",
+        "anexoSha256": null
+      },
+      "canonical": "{\"anexoSha256\":null,\"descricao\":\"Notebook cinza com adesivos na tampa.\",\"lacre\":\"LAC-1004\",\"processoId\":\"3\",\"tipo\":\"Computador\"}",
+      "sha256": "624eac5d3f06ef6b2a22275da3128145f44cd300de81658664a235b42f7982c0"
+    },
+    {
+      "name": "unicode-e-caracteres-de-escape",
+      "entrada": {
+        "processoId": "7",
+        "tipo": "Mídia de armazenamento",
+        "descricao": "Pen drive \"32 GB\" — ação/áéíõü ç \\ barra, emoji 😀\nsegunda linha\ttab",
+        "lacre": "LAC-ÇÃO-9",
+        "anexoSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "canonical": "{\"anexoSha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"descricao\":\"Pen drive \\\"32 GB\\\" — ação/áéíõü ç \\\\ barra, emoji 😀\\nsegunda linha\\ttab\",\"lacre\":\"LAC-ÇÃO-9\",\"processoId\":\"7\",\"tipo\":\"Mídia de armazenamento\"}",
+      "sha256": "950139987e19fcfb0ceb9afdf2b44c9693f44459cd932c4df3a72b15e271f556"
+    }
+  ]
+}

@@ -37,6 +37,7 @@ async function iniciarPilhaReal(opcoes = {}) {
 
   const api = await iniciarApi({
     carteira, gateway, relogio, admin: { did: DID_ADMIN, keyId: identidade.keyId, publicKeyMultibase: identidade.publicKeyMultibase },
+    limiteDeAnexoBytes: opcoes.limiteDeAnexoBytes, projecaoFalha: opcoes.projecaoFalha,
   });
   return {
     ...api, ledger, armazenamento, servicoDaWallet: servico,

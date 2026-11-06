@@ -6,13 +6,16 @@
 //   logout()
 //   listarProcessos()                  -> [{ id, pseudonimo }]
 //   listarVestigios() / obterVestigio(id)
-//   cadastrarVestigio({ processoId, tipo, descricao, lacre, anexo, hashVestigio })
+//   cadastrarVestigio({ processoId, tipo, descricao, lacre, anexo, arquivoAnexo, hashVestigio })
+//                                      (`arquivoAnexo` é o File: só o modo api o envia ao servidor; o mock o ignora)
 //   registrarEvento({ vestigioId, tipo, ...parametros })   (ver TIPOS_EVENTO)
 //   linhaDoTempo(vestigioId)           -> eventos em ordem
-//   verificarIntegridade(vestigioId)   -> { integro, hashRegistrado, hashRecalculado, ... }
+//   verificarIntegridade(vestigioId)   -> { integro, hashRegistrado, hashRecalculado, eventos, ancoradoEm, txId, ... }
+//                                      no modo api, também `situacao` (VERIFICADO | PENDENTE | FALHA) e `divergencias`
 //   listarUsuarios() / criarUsuario({ nome, login, senha, perfil })
 // Extra só do modo api: trocarSenha({ senhaAtual, novaSenha }) (troca obrigatória no primeiro acesso).
-// Extras só do mock (ausentes no modo api): simularAdulteracao, reiniciarDemonstracao.
+// Extras só do mock (ausentes no modo api): simularAdulteracao, reiniciarDemonstracao. No modo api a adulteração
+// é feita fora do navegador (`./custody.sh simular-adulteracao <RE>`), por isso `suportaSimularAdulteracao`.
 import * as mock from './mockAdapter.js';
 import * as http from './httpAdapter.js';
 
@@ -39,3 +42,4 @@ export const {
 export const trocarSenha = adaptador.trocarSenha;
 export const simularAdulteracao = adaptador.simularAdulteracao;
 export const reiniciarDemonstracao = adaptador.reiniciarDemonstracao;
+export const suportaSimularAdulteracao = typeof adaptador.simularAdulteracao === 'function';

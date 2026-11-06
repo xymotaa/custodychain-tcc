@@ -3,12 +3,19 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
 const { criarApp } = require('../src/http/app');
 const { criarCasosDeUsoDeSessao } = require('../src/application/sessao');
 const { criarCasosDeUsoDeUsuarios } = require('../src/application/usuarios');
 const { criarCasosDeUsoDeTrocaDeSenha } = require('../src/application/trocaDeSenha');
 const { criarCasosDeUsoDeOperacoes } = require('../src/application/operacoes');
-const { criarProjetores } = require('../src/application/projetores');
+const { criarCasosDeUsoDeVestigios } = require('../src/application/vestigios');
+const { criarCasosDeUsoDeAnexos } = require('../src/application/anexos');
+const { criarCasosDoVerificador } = require('../src/application/verificador');
+const { criarArmazemDeAnexos } = require('../src/infra/armazemDeAnexos');
+const { criarProjetores, criarProjetoresDeFalha } = require('../src/application/projetores');
 const { criarProcessadorDaOutbox, criarWorkerDaOutbox } = require('../src/application/outbox');
 const { SessoesEmMemoria } = require('../src/infra/sessoesEmMemoria');
 const { LimitadorDeFalhas } = require('../src/domain/limitadorDeFalhas');
@@ -66,9 +73,9 @@ function criarCarteiraFalsa() {
       return { handle, keyId: identidade.keyId, publicKeyMultibase: carteira.chaveDevolvida ?? identidade.publicKeyMultibase };
     },
     encerrarSessao: async (handle) => { chamadas.encerrarSessao.push(handle); handles.delete(handle); },
-    assinarOperacao: async (handle) => {
+    assinarOperacao: async (handle, envelope = {}) => {
       didDoHandle(handle);
-      return { assinada: true };
+      return { ...envelope, signature: `assinatura-falsa-${envelope?.operationId}` };
     },
     criarIdentidade: comFalha('criarIdentidade', async ({ did, senha, tipoChave }) => {
       if (identidades.has(did)) throw erroDaWallet(409, 'WALLET_IDENTIDADE_JA_EXISTE');
@@ -175,7 +182,7 @@ async function iniciarApi(opcoes = {}) {
     carteira, limitador, sessoes, auditoria: banco.auditoria, registrarErro,
   });
 
-  const projetoresReais = criarProjetores({ carteira });
+  const projetoresReais = criarProjetores({ carteira, agora });
   const falhas = { projecao: opcoes.projecaoFalha ?? null };
   const projetores = Object.fromEntries(Object.entries(projetoresReais).map(([evento, projetar]) => [
     evento,
@@ -185,7 +192,7 @@ async function iniciarApi(opcoes = {}) {
     },
   ]));
   const processador = criarProcessadorDaOutbox({
-    unidade: banco.unidade, gateway, projetores, agora, aleatorio: () => 1, registrarErro,
+    unidade: banco.unidade, gateway, projetores, projetoresDeFalha: criarProjetoresDeFalha(), agora, aleatorio: () => 1, registrarErro,
   });
   const worker = criarWorkerDaOutbox({ processador, registrarErro });
   const dependenciasDeEscrita = {
@@ -194,11 +201,18 @@ async function iniciarApi(opcoes = {}) {
     aoPerderSessao: (ator) => { sessoes.destruir(ator.sessaoId); },
     agora,
   };
+  // Armazém REAL em diretório temporário (a imutabilidade e o hash dependem do sistema de arquivos de verdade).
+  const diretorioDeAnexos = await fs.mkdtemp(path.join(os.tmpdir(), 'cctcc-anexos-'));
+  const armazem = criarArmazemDeAnexos({ diretorio: path.join(diretorioDeAnexos, 'anexos') });
   const app = criarApp({
     casosDeUsoDeSessao,
     casosDeUsoDeUsuarios: criarCasosDeUsoDeUsuarios(dependenciasDeEscrita),
     casosDeUsoDeTrocaDeSenha: criarCasosDeUsoDeTrocaDeSenha({ ...dependenciasDeEscrita, limitador }),
     casosDeUsoDeOperacoes: criarCasosDeUsoDeOperacoes({ unidade: banco.unidade }),
+    casosDeUsoDeVestigios: criarCasosDeUsoDeVestigios({ ...dependenciasDeEscrita, armazem }),
+    casosDeUsoDeAnexos: criarCasosDeUsoDeAnexos({ armazem }),
+    casosDoVerificador: criarCasosDoVerificador({ unidade: banco.unidade, gateway, armazem }),
+    limiteDeAnexoBytes: opcoes.limiteDeAnexoBytes,
     registrarErro: (linha) => logsDeErro.push(linha),
   });
   const servidor = await new Promise((resolver) => { const s = app.listen(0, '127.0.0.1', () => resolver(s)); });
@@ -228,7 +242,11 @@ async function iniciarApi(opcoes = {}) {
     drenar: () => worker.drenar(),
     avancar: (ms) => { relogio.agora += ms; },
     chamar, entrar, cookieDe, cookieDeEntrada, base,
-    fechar: () => new Promise((resolver) => servidor.close(resolver)),
+    armazem, diretorioDeAnexos,
+    fechar: async () => {
+      await new Promise((resolver) => servidor.close(resolver));
+      await fs.rm(diretorioDeAnexos, { recursive: true, force: true });
+    },
   };
 }
 

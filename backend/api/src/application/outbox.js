@@ -32,7 +32,7 @@ function calcularEsperaMs(tentativas, aleatorio = Math.random) {
 }
 
 function criarProcessadorDaOutbox({
-  unidade, gateway, projetores, agora = () => new Date(), aleatorio = Math.random,
+  unidade, gateway, projetores, projetoresDeFalha = {}, agora = () => new Date(), aleatorio = Math.random,
   duracaoDoLeaseMs = DURACAO_DO_LEASE_MS, registrarErro = () => {},
 }) {
   const diagnostico = (codigo, mensagem) => ({ codigo, mensagem: String(mensagem).slice(0, LIMITE_MENSAGEM) });
@@ -43,6 +43,7 @@ function criarProcessadorDaOutbox({
         id: operacao.id, leaseToken: operacao.leaseToken, agregadoId: operacao.agregadoId, erroCodigo: codigo, erro: mensagem,
       });
       if (!registrada) throw new LeaseVencido();
+      await projetoresDeFalha[nomeDoEvento(operacao.evento)]?.(tx, operacao);
       await tx.auditoria.registrar({
         acao: 'OPERACAO_FALHOU', entidade: 'registro_ledger', registroId: operacao.id, intervenienteId: operacao.solicitanteId,
       });

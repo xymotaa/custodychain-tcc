@@ -18,11 +18,11 @@
   import Icon from '../lib/ui/Icon.svelte';
   import { criarCarga } from '../lib/ui/carga.svelte.js';
   import { avisar } from '../lib/ui/toast.js';
-  import { obterVestigio, linhaDoTempo, verificarIntegridade, registrarEvento, simularAdulteracao, ehSimulado } from '../lib/data/index.js';
+  import { obterVestigio, linhaDoTempo, verificarIntegridade, registrarEvento, simularAdulteracao, suportaSimularAdulteracao } from '../lib/data/index.js';
   import { carregarVestigiosComContexto } from '../lib/data/consultas.js';
   import { acoesDoVestigio } from '../lib/policy.js';
   import { sessao } from '../lib/stores/session.js';
-  import { formatarDataHora } from '../lib/format.js';
+  import { formatarDataHora, rotuloAncoragem } from '../lib/format.js';
 
   let { params = {} } = $props();
 
@@ -140,7 +140,7 @@
         {#snippet celula(v, coluna)}
           {#if coluna.chave === 'estado'}<StatusBadge estado={v.estado} />
           {:else if coluna.chave === 'processoId'}{pseudonimoDe(v.processoId)}
-          {:else if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span>{#if v.simulado}<span class="ml-2"><SimuladoBadge /></span>{/if}
+          {:else if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span>{#if v.simulado}<span class="ml-2"><SimuladoBadge /></span>{:else if v.ancoragem && v.ancoragem !== 'ANCORADO'}<span class="ml-2 text-xs text-warning">{rotuloAncoragem(v.ancoragem)}</span>{/if}
           {:else}{v[coluna.chave]}{/if}
         {/snippet}
         {#snippet acoes(v)}
@@ -169,23 +169,42 @@
       {#snippet acoes()}
         <Button variante="secundaria" icone="refresh" onclick={() => carregarDetalhe(params.id)}>Verificar novamente</Button>
       {/snippet}
-      <div role="status" class={['flex items-center gap-3 border border-l-4 border-border bg-surface p-3', integridade.integro ? 'border-l-success' : 'border-l-danger']}>
-        <span class={integridade.integro ? 'text-success' : 'text-danger'}><Icon nome={integridade.integro ? 'shield-check' : 'shield-alert'} tamanho={24} /></span>
-        <div>
-          <p class={['text-base font-semibold', integridade.integro ? 'text-success' : 'text-danger']}>{integridade.integro ? 'Íntegro' : 'Divergente'}</p>
-          <p class="text-sm text-text">
-            {integridade.integro
-              ? 'O dado no banco confere com o hash registrado.'
-              : 'O dado no banco não confere com o hash registrado: houve alteração fora do fluxo de custódia.'}
-          </p>
+      {#if integridade.situacao === 'PENDENTE' || integridade.situacao === 'FALHA'}
+        {@const falhou = integridade.situacao === 'FALHA'}
+        <div role="status" class={['flex items-center gap-3 border border-l-4 border-border bg-surface p-3', falhou ? 'border-l-danger' : 'border-l-warning']}>
+          <span class={falhou ? 'text-danger' : 'text-warning'}><Icon nome={falhou ? 'alert' : 'clock'} tamanho={24} /></span>
+          <div>
+            <p class={['text-base font-semibold', falhou ? 'text-danger' : 'text-warning']}>{rotuloAncoragem(integridade.situacao)}</p>
+            <p class="text-sm text-text">
+              {falhou
+                ? 'O ledger recusou o registro deste vestígio. Não há o que verificar.'
+                : 'O ledger ainda não confirmou o registro deste vestígio. Verifique novamente em instantes.'}
+            </p>
+          </div>
         </div>
-      </div>
+      {:else}
+        <div role="status" class={['flex items-center gap-3 border border-l-4 border-border bg-surface p-3', integridade.integro ? 'border-l-success' : 'border-l-danger']}>
+          <span class={integridade.integro ? 'text-success' : 'text-danger'}><Icon nome={integridade.integro ? 'shield-check' : 'shield-alert'} tamanho={24} /></span>
+          <div>
+            <p class={['text-base font-semibold', integridade.integro ? 'text-success' : 'text-danger']}>{integridade.integro ? 'Íntegro' : 'Divergente'}</p>
+            <p class="text-sm text-text">
+              {integridade.integro
+                ? 'O dado no banco confere com o hash registrado.'
+                : 'O dado no banco não confere com o hash registrado: houve alteração fora do fluxo de custódia.'}
+            </p>
+          </div>
+        </div>
+      {/if}
 
       <dl class="mt-4 grid gap-4 md:grid-cols-2">
         <div class="min-w-0 space-y-1">
           <dt class="text-xs font-medium text-muted">Hash registrado (ancorado)</dt>
-          <dd><HashDisplay hash={integridade.hashRegistrado} completo /></dd>
-          <dd class="text-xs text-muted">Ancorado em {formatarDataHora(integridade.ancoradoEm)} · <span class="font-mono">{integridade.txId}</span> {#if integridade.simulado}<SimuladoBadge />{/if}</dd>
+          {#if integridade.hashRegistrado}
+            <dd><HashDisplay hash={integridade.hashRegistrado} completo /></dd>
+            <dd class="text-xs text-muted">Ancorado em {formatarDataHora(integridade.ancoradoEm)} · <span class="font-mono">{integridade.txId}</span> {#if integridade.simulado}<SimuladoBadge />{/if}</dd>
+          {:else}
+            <dd class="text-sm text-muted">Ainda não há hash registrado no ledger.</dd>
+          {/if}
         </div>
         <div class="min-w-0 space-y-1">
           <dt class="text-xs font-medium text-muted">Hash recalculado (dado atual no banco)</dt>
@@ -199,7 +218,7 @@
         <p class="mt-1 text-xs text-muted">Lacre {vestigio.lacre} · Responsável: {nomeDe(vestigio.responsavelId)}</p>
       </div>
 
-      {#if ehSimulado}
+      {#if suportaSimularAdulteracao}
         <div class="mt-4 flex flex-col items-start gap-3 border-t border-border pt-4 sm:flex-row sm:items-center">
           <Button variante="perigo" icone="database" onclick={() => (confirmarAdulteracao = true)}>Simular adulteração do banco</Button>
           <p class="min-w-0 text-xs text-muted sm:flex-1">Altera o dado no banco simulado sem passar pelo ledger. O hash registrado não muda, então a verificação passa a apontar divergência.</p>

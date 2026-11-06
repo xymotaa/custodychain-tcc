@@ -6,12 +6,17 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { prefixoDoRE } = require('../src/domain/rotulos');
 
 const METODO_DID_POR_PERFIL = Object.freeze({
   ADMIN: 'did:legal:admin', CUSTODIA: 'did:legal:custodian', COLETOR: 'did:legal:delegate',
   PERITO: 'did:legal:expert', EXTERNO: 'did:legal:judge',
 });
 
+const PROCESSOS_SINTETICOS = ['Caso Ipê', 'Caso Jatobá', 'Caso Buriti'];
+const TIPOS_DE_VESTIGIO = ['Aparelho celular', 'Computador', 'Mídia de armazenamento', 'Documento', 'Material biológico', 'Arma', 'Outro'];
+
+// A mensagem cita a chave violada como o MySQL faz ("... for key 'tabela.uq_...'"): o código depende disso.
 const duplicado = (mensagem) => Object.assign(new Error(mensagem), { code: 'ER_DUP_ENTRY' });
 const copiaDaLinha = (linha) => ({ ...linha });
 const estaAberta = (linha) => linha.estado === 'PENDENTE' || linha.estado === 'PROCESSANDO';
@@ -25,8 +30,11 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
   const credenciais = [];
   const linhasDoLedger = [];
   const eventosDeAuditoria = [];
-  const proximo = { usuario: 2, ledger: 1 };
-  const falhas = { auditoria: null };
+  const linhasDeVestigio = [];
+  const processos = PROCESSOS_SINTETICOS.map((pseudonimo, i) => ({ id: String(i + 1), pseudonimo }));
+  const tipos = TIPOS_DE_VESTIGIO.map((descricao, i) => ({ id: String(i + 1), descricao }));
+  const proximo = { usuario: 2, ledger: 1, vestigio: 1 };
+  const falhas = { auditoria: null, rotuloDuplicado: 0 };
 
   const intervenientes = {
     usuarios, credenciais,
@@ -82,6 +90,7 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
       const id = String(proximo.ledger++);
       linhasDoLedger.push({
         id, ...dados, comandoJson: dados.comandoJson ?? null, registroOrigemId: String(dados.registroOrigemId),
+        vestigioId: dados.vestigioId === undefined || dados.vestigioId === null ? null : String(dados.vestigioId),
         solicitanteId: dados.solicitanteId === null ? null : String(dados.solicitanteId),
         estado: 'PENDENTE', tentativas: 0, leaseAte: null, leaseToken: null, proximaTentativaEm: null,
         txHash: null, bloco: null, erro: null, erroCodigo: null, criadoEm: agora(), ancoradoEm: null,
@@ -102,6 +111,9 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
     async listarDaOrigem({ entidadeOrigem, registroOrigemId }) {
       return linhasDoLedger.filter((l) => l.entidadeOrigem === entidadeOrigem && l.registroOrigemId === String(registroOrigemId))
         .map(copiaDaLinha);
+    },
+    async listarDoVestigio(vestigioId) {
+      return linhasDoLedger.filter((l) => l.vestigioId === String(vestigioId)).map(copiaDaLinha);
     },
     async reivindicarProxima({ agora: instante, duracaoDoLeaseMs }) {
       const elegivel = linhasDoLedger.find((l) => (
@@ -145,6 +157,74 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
     },
   };
 
+
+  const vestigios = {
+    linhas: linhasDeVestigio, processos,
+    async listarProcessos() { return processos.map(copiaDaLinha); },
+    async buscarProcessoPorId(id) { return processos.some((p) => p.id === String(id)) ? { id: String(id) } : null; },
+    async buscarTipoPorDescricao(descricao) {
+      const tipo = tipos.find((t) => t.descricao === descricao);
+      return tipo ? copiaDaLinha(tipo) : null;
+    },
+    async proximoNumeroDoRE(ano) {
+      const prefixo = prefixoDoRE(ano);
+      const numeros = linhasDeVestigio.filter((v) => v.rotuloRE.startsWith(prefixo)).map((v) => Number(v.rotuloRE.slice(prefixo.length)));
+      return Math.max(0, ...numeros) + 1;
+    },
+    async buscarRotuloDeConjunto(processoId) {
+      return linhasDeVestigio.find((v) => v.processoId === String(processoId))?.rotuloRC ?? null;
+    },
+    async inserir({ processoId, tipoId, rotuloRE, rotuloRC, descricao, hashVestigio, assetRef, criadorId, estado }) {
+      if (falhas.rotuloDuplicado > 0) {
+        falhas.rotuloDuplicado -= 1;
+        throw duplicado("Duplicate entry for key 'vestigio.uq_vestigio_rotulo_evidencia'");
+      }
+      if (linhasDeVestigio.some((v) => v.rotuloRE === rotuloRE)) throw duplicado("Duplicate entry for key 'vestigio.uq_vestigio_rotulo_evidencia'");
+      if (linhasDeVestigio.some((v) => v.assetRef === assetRef)) throw duplicado("Duplicate entry for key 'vestigio.uq_vestigio_asset_ref'");
+      const id = String(proximo.vestigio++);
+      linhasDeVestigio.push({
+        id, processoId: String(processoId), tipoId: String(tipoId), rotuloRE, rotuloRC, descricao, hashGravado: hashVestigio, assetRef,
+        criadorId: String(criadorId), custodianteId: null, estado, ancoragem: 'PENDENTE', criadoEm: agora(), lacres: [], anexos: [],
+      });
+      return id;
+    },
+    async inserirLacre({ vestigioId, numero, aplicadoPorId, aplicadoEm }) {
+      if (linhasDeVestigio.some((v) => v.lacres.some((l) => l.numero.toLowerCase() === numero.toLowerCase()))) {
+        throw duplicado("Duplicate entry for key 'lacre.uq_lacre_numero'");
+      }
+      linhasDeVestigio.find((v) => v.id === String(vestigioId)).lacres.push({ numero, aplicadoPorId, aplicadoEm });
+    },
+    async inserirAnexo({ vestigioId, tipo, nomeArquivo, caminhoRelativo, hashSha256, tamanhoBytes, enviadoPorId }) {
+      linhasDeVestigio.find((v) => v.id === String(vestigioId)).anexos.push({ tipo, nomeArquivo, caminhoRelativo, hashSha256, tamanhoBytes, enviadoPorId });
+    },
+    async projetarCadastroConfirmado({ id, estado, custodianteId }) {
+      const v = linhasDeVestigio.find((x) => x.id === String(id));
+      if (v?.ancoragem === 'PENDENTE') Object.assign(v, { estado, ancoragem: 'ANCORADO', custodianteId: String(custodianteId) });
+    },
+    async marcarAncoragemFalha(id) {
+      const v = linhasDeVestigio.find((x) => x.id === String(id));
+      if (v?.ancoragem === 'PENDENTE') v.ancoragem = 'FALHA';
+    },
+    async buscarPorId(id) { return paraVestigio(linhasDeVestigio.find((v) => v.id === String(id))); },
+    async buscarPorRotuloDeEvidencia(rotulo) { return paraVestigio(linhasDeVestigio.find((v) => v.rotuloRE === rotulo)); },
+    async listar() { return linhasDeVestigio.map(paraVestigio); },
+  };
+
+  /** Mesma junção do SQL: tipo, primeiro lacre e primeiro anexo, e o responsável (custodiante ou, antes da confirmação, criador). */
+  function paraVestigio(v) {
+    if (!v) return null;
+    const responsavel = usuarios.get(v.custodianteId ?? v.criadorId);
+    const anexo = v.anexos[0];
+    return {
+      id: v.id, rotuloRE: v.rotuloRE, rotuloRC: v.rotuloRC, processoId: v.processoId,
+      tipo: tipos.find((t) => t.id === v.tipoId).descricao, descricao: v.descricao, lacre: v.lacres[0].numero,
+      estado: v.estado, ancoragem: v.ancoragem, assetRef: v.assetRef, hashGravado: v.hashGravado, criadorId: v.criadorId,
+      custodianteId: v.custodianteId, criadoEm: v.criadoEm, responsavelId: responsavel?.id ?? null,
+      responsavelNome: responsavel?.nome ?? null, responsavelDid: responsavel?.did ?? null,
+      anexo: anexo ? { nome: anexo.nomeArquivo, tamanho: anexo.tamanhoBytes, sha256: anexo.hashSha256 } : null,
+    };
+  }
+
   const auditoria = {
     eventos: eventosDeAuditoria,
     registrar: async (evento) => {
@@ -158,6 +238,7 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
     credenciais: credenciais.map(copiaDaLinha),
     linhas: linhasDoLedger.map(copiaDaLinha),
     eventos: eventosDeAuditoria.map(copiaDaLinha),
+    vestigios: structuredClone(linhasDeVestigio),
     proximo: { ...proximo },
   });
   function restaurar(foto) {
@@ -166,18 +247,19 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
     restaurarLista(credenciais, foto.credenciais);
     restaurarLista(linhasDoLedger, foto.linhas);
     restaurarLista(eventosDeAuditoria, foto.eventos);
+    linhasDeVestigio.splice(0, linhasDeVestigio.length, ...structuredClone(foto.vestigios));
     Object.assign(proximo, foto.proximo);
   }
 
   let fila = Promise.resolve();
   const unidade = {
-    intervenientes, ledger, auditoria,
+    intervenientes, ledger, vestigios, auditoria,
     /** Transação serializada com rollback; as chamadas concorrentes esperam a vez, como no banco real. */
     executar(trabalho) {
       const execucao = fila.then(async () => {
         const foto = instantaneo();
         try {
-          return await trabalho({ intervenientes, ledger, auditoria });
+          return await trabalho({ intervenientes, ledger, vestigios, auditoria });
         } catch (erro) {
           restaurar(foto);
           throw erro;

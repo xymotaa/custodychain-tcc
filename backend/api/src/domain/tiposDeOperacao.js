@@ -16,6 +16,7 @@ const EVENTOS = Object.freeze({
   USUARIO_ATIVAR_DID: 'USUARIO_ATIVAR_DID',
   USUARIO_EMITIR_VC: 'USUARIO_EMITIR_VC',
   SENHA_ROTACIONAR_CHAVE: 'SENHA_ROTACIONAR_CHAVE',
+  VESTIGIO_COLETA_REGISTRAR: 'VESTIGIO_COLETA_REGISTRAR',
 });
 
 /** A mesma origem pode repetir um evento (ex.: nova tentativa depois de FALHA); o sufixo mantém a chave única. */

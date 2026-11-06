@@ -21,3 +21,12 @@ export const ROTULO_EVENTO = Object.freeze({
 });
 
 export const rotuloEvento = (tipo) => ROTULO_EVENTO[tipo] ?? tipo;
+
+/** Situação da ancoragem do cadastro no ledger (RF53): só o modo api a informa. */
+export const ROTULO_ANCORAGEM = Object.freeze({
+  ANCORADO: 'Ledger',
+  PENDENTE: 'Ancoragem pendente',
+  FALHA: 'Ancoragem falhou',
+});
+
+export const rotuloAncoragem = (ancoragem) => ROTULO_ANCORAGEM[ancoragem] ?? ROTULO_ANCORAGEM.ANCORADO;

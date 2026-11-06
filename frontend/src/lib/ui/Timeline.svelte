@@ -30,6 +30,7 @@
         <h3 class="text-sm font-semibold text-text">#{evento.seq} {rotuloEvento(evento.tipo)}</h3>
         <time class="text-xs text-muted" datetime={evento.em}>{formatarDataHora(evento.em)}</time>
         {#if ok === false}<span class="text-xs font-semibold text-danger">Hash do evento divergente</span>{/if}
+        {#if evento.confirmado === false}<span class="text-xs font-semibold text-warning">Aguardando confirmação do ledger</span>{/if}
       </div>
       <p class="mt-1 text-sm text-muted">Por {evento.autorNome}</p>
       <div class="mt-2 flex flex-wrap items-center gap-2">

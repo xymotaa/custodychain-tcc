@@ -14,6 +14,7 @@
   import { ESTADOS } from '../lib/domain/estados.js';
   import { pendenciasDoPerfil, pode } from '../lib/policy.js';
   import { sessao } from '../lib/stores/session.js';
+  import { rotuloAncoragem } from '../lib/format.js';
 
   const carga = criarCarga(carregarVestigiosComContexto);
 
@@ -79,7 +80,7 @@
             {#if coluna.chave === 'estado'}<StatusBadge estado={v.estado} />
             {:else if coluna.chave === 'processoId'}{pseudonimoDe(v.processoId)}
             {:else if coluna.chave === 'responsavelId'}{nomeDe(v.responsavelId)}
-            {:else if coluna.chave === 'simulado'}{#if v.simulado}<SimuladoBadge />{:else}Ledger{/if}
+            {:else if coluna.chave === 'simulado'}{#if v.simulado}<SimuladoBadge />{:else}{rotuloAncoragem(v.ancoragem)}{/if}
             {:else if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span>
             {:else}{v[coluna.chave]}{/if}
           {/snippet}

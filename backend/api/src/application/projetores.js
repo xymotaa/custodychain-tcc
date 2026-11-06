@@ -5,10 +5,11 @@
 'use strict';
 
 const { EVENTOS } = require('../domain/tiposDeOperacao');
+const { ESTADOS_DO_VESTIGIO } = require('../domain/estadosDoVestigio');
 
 const lerComando = (operacao) => JSON.parse(operacao.comandoJson);
 
-function criarProjetores({ carteira }) {
+function criarProjetores({ carteira, agora = () => new Date() }) {
   return {
     [EVENTOS.USUARIO_REGISTRAR_DID]: async (tx, operacao) => {
       const { intervenienteId, keyId, publicKeyMultibase } = lerComando(operacao);
@@ -41,7 +42,28 @@ function criarProjetores({ carteira }) {
       });
       await tx.auditoria.registrar({ acao: 'SENHA_TROCADA', intervenienteId, registroId: intervenienteId });
     },
+
+    // Só depois da confirmação do ledger o vestígio deixa de ser "intenção": estado, custodiante e ancoragem.
+    [EVENTOS.VESTIGIO_COLETA_REGISTRAR]: async (tx, operacao) => {
+      const { vestigioId, autorId } = lerComando(operacao);
+      await tx.vestigios.projetarCadastroConfirmado({
+        id: vestigioId, estado: ESTADOS_DO_VESTIGIO.COLETADO, custodianteId: autorId, em: agora(),
+      });
+      await tx.auditoria.registrar({ acao: 'VESTIGIO_ANCORADO', entidade: 'vestigio', registroId: vestigioId, intervenienteId: autorId });
+    },
   };
 }
 
-module.exports = { criarProjetores };
+/**
+ * O que muda no MySQL quando o ledger recusa DEFINITIVAMENTE a operação (ou a assinatura expira). O estado de
+ * domínio NÃO muda: só a situação da ancoragem, para a tela mostrar a falha. Roda na mesma transação da FALHA.
+ */
+function criarProjetoresDeFalha() {
+  return {
+    [EVENTOS.VESTIGIO_COLETA_REGISTRAR]: async (tx, operacao) => {
+      await tx.vestigios.marcarAncoragemFalha(lerComando(operacao).vestigioId);
+    },
+  };
+}
+
+module.exports = { criarProjetores, criarProjetoresDeFalha };

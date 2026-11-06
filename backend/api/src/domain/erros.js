@@ -23,10 +23,13 @@ const acessoNegado = () => new ErroAplicacao(403, 'ACESSO_NEGADO', 'Seu perfil n
 const trocaDeSenhaObrigatoria = () => new ErroAplicacao(
   403, 'TROCA_SENHA_OBRIGATORIA', 'Troque a senha provisória antes de continuar.',
 );
+const ledgerIndisponivel = () => new ErroAplicacao(
+  503, 'LEDGER_INDISPONIVEL', 'Não foi possível consultar o ledger agora; a integridade não pôde ser verificada.',
+);
 const naoEncontrado = (codigo, mensagem) => new ErroAplicacao(404, codigo, mensagem);
 const conflito = (codigo, mensagem) => new ErroAplicacao(409, codigo, mensagem);
 
 module.exports = {
   ErroAplicacao, requisicaoInvalida, credenciaisInvalidas, sessaoInvalida, servicoIndisponivel, identidadeInconsistente,
-  acessoNegado, trocaDeSenhaObrigatoria, naoEncontrado, conflito,
+  acessoNegado, trocaDeSenhaObrigatoria, naoEncontrado, conflito, ledgerIndisponivel,
 };

@@ -17,7 +17,7 @@ const ERRNO_TEMPO_DE_LOCK = 1205;
 const COLUNAS = `id, operation_id AS operationId, tipo_envelope AS tipoEnvelope, envelope_json AS envelopeJson,
   hash_canonico AS hashCanonico, comando_json AS comandoJson, agregado_id AS agregadoId,
   solicitante_id AS solicitanteId, entidade_origem AS entidadeOrigem, registro_origem_id AS registroOrigemId,
-  evento, estado, tentativas, lease_ate AS leaseAte, lease_token AS leaseToken,
+  evento, vestigio_id AS vestigioId, estado, tentativas, lease_ate AS leaseAte, lease_token AS leaseToken,
   proxima_tentativa_em AS proximaTentativaEm, expires_at AS expiraEm, tx_hash AS txHash, bloco,
   erro, erro_codigo AS erroCodigo, criado_em AS criadoEm, ancorado_em AS ancoradoEm`;
 
@@ -25,6 +25,7 @@ const paraOperacao = (linha) => (linha ? {
   ...linha,
   id: String(linha.id),
   registroOrigemId: String(linha.registroOrigemId),
+  vestigioId: linha.vestigioId === null ? null : String(linha.vestigioId),
   solicitanteId: linha.solicitanteId === null ? null : String(linha.solicitanteId),
   leaseAte: lerInstante(linha.leaseAte),
   proximaTentativaEm: lerInstante(linha.proximaTentativaEm),
@@ -40,14 +41,14 @@ function criarRepositorioDeLedger(executor, { gerarToken = () => crypto.randomBy
     /** Insere a linha PENDENTE com os bytes exatos do envelope. Lança ER_DUP_ENTRY se operationId/origem+evento já existem. */
     async inserirPendente({
       operationId, tipoEnvelope, envelopeJson, hashCanonico, comandoJson = null, agregadoId, solicitanteId,
-      entidadeOrigem, registroOrigemId, evento, expiraEm,
+      entidadeOrigem, registroOrigemId, evento, expiraEm, vestigioId = null,
     }) {
       const [resultado] = await executor.query(
         `INSERT INTO registro_ledger (operation_id, tipo_envelope, envelope_json, hash_canonico, comando_json,
-           agregado_id, solicitante_id, entidade_origem, registro_origem_id, evento, estado, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDENTE', ?)`,
+           agregado_id, solicitante_id, entidade_origem, registro_origem_id, evento, vestigio_id, estado, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDENTE', ?)`,
         [operationId, tipoEnvelope, envelopeJson, hashCanonico, comandoJson, agregadoId, solicitanteId,
-          entidadeOrigem, registroOrigemId, evento, formatarInstante(expiraEm)],
+          entidadeOrigem, registroOrigemId, evento, vestigioId, formatarInstante(expiraEm)],
       );
       return String(resultado.insertId);
     },
@@ -78,6 +79,14 @@ function criarRepositorioDeLedger(executor, { gerarToken = () => crypto.randomBy
       const [linhas] = await executor.query(
         `SELECT ${COLUNAS} FROM registro_ledger WHERE entidade_origem = ? AND registro_origem_id = ? ORDER BY id`,
         [entidadeOrigem, registroOrigemId],
+      );
+      return linhas.map(paraOperacao);
+    },
+
+    /** Operações do vestígio (todas as situações), em ordem: base da linha do tempo e do verificador. */
+    async listarDoVestigio(vestigioId) {
+      const [linhas] = await executor.query(
+        `SELECT ${COLUNAS} FROM registro_ledger WHERE vestigio_id = ? ORDER BY id`, [vestigioId],
       );
       return linhas.map(paraOperacao);
     },

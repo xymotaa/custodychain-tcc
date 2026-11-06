@@ -68,10 +68,16 @@ test('sessaoAtual devolve o usuário ou null (e limpa o estado) em 401', async (
   assert.equal(get(sessao), null);
 });
 
-test('as demais operações do contrato falham com "não implementado nesta fatia"', async () => {
-  for (const operacao of ['listarProcessos', 'listarVestigios', 'obterVestigio', 'cadastrarVestigio', 'registrarEvento', 'linhaDoTempo', 'verificarIntegridade']) {
-    await assert.rejects(http[operacao](), /não implementado nesta fatia/, operacao);
-  }
+test('as operações de custódia ainda não construídas falham com "não implementado nesta fatia"', async () => {
+  await assert.rejects(http.registrarEvento({ vestigioId: '1', tipo: 'transferir' }), /não implementado nesta fatia/);
+});
+
+test('o modo api não oferece "simular adulteração" (ela é feita por ./custody.sh simular-adulteracao); o mock oferece', async () => {
+  const mock = await import('./mockAdapter.js');
+  assert.equal(typeof http.simularAdulteracao, 'undefined');
+  assert.equal(typeof mock.simularAdulteracao, 'function');
+  const { suportaSimularAdulteracao } = await import('./index.js');
+  assert.equal(suportaSimularAdulteracao, true, 'sem VITE_DATA_MODE=api o adaptador é o mock');
 });
 
 test('resposta não-JSON (ex.: página de erro do proxy) vira erro claro, não SyntaxError', async () => {
@@ -188,4 +194,85 @@ test('401 SESSAO_INVALIDA em qualquer chamada limpa a sessão local (volta ao lo
 test('403 TROCA_SENHA_OBRIGATORIA chega com o código para a tela decidir', async () => {
   falso(resposta(403, { codigo: 'TROCA_SENHA_OBRIGATORIA', mensagem: 'Troque a senha provisória antes de continuar.' }));
   await assert.rejects(http.listarUsuarios(), (erro) => erro.codigo === 'TROCA_SENHA_OBRIGATORIA' && erro.status === 403);
+});
+
+// ------------------------------------------------------------------ vestígios e verificador
+
+const VESTIGIO = { id: '5', rotuloRE: 'RE-2027-0001', estado: 'Coletado', ancoragem: 'ANCORADO', simulado: false };
+const arquivoFalso = (conteudo) => ({ arrayBuffer: async () => new TextEncoder().encode(conteudo).buffer });
+const SHA = 'a'.repeat(64);
+
+test('consultas de vestígio: GET nas rotas da API e dados reais (simulado=false)', async () => {
+  falso(resposta(200, { processos: [{ id: '1', pseudonimo: 'Caso Ipê' }] }));
+  assert.deepEqual(await http.listarProcessos(), [{ id: '1', pseudonimo: 'Caso Ipê' }]);
+  assert.equal(chamadas[0].url, '/api/processos');
+
+  falso(resposta(200, { vestigios: [VESTIGIO] }));
+  assert.deepEqual(await http.listarVestigios(), [VESTIGIO]);
+  assert.equal(chamadas[0].url, '/api/vestigios');
+
+  falso(resposta(200, { vestigio: VESTIGIO }));
+  assert.deepEqual(await http.obterVestigio('5'), VESTIGIO);
+  assert.equal(chamadas[0].url, '/api/vestigios/5');
+
+  falso(resposta(200, { eventos: [{ seq: 1, confirmado: true }] }));
+  assert.deepEqual(await http.linhaDoTempo('5'), [{ seq: 1, confirmado: true }]);
+  assert.equal(chamadas[0].url, '/api/vestigios/5/linha-do-tempo');
+
+  const integridade = { vestigioId: '5', integro: true, situacao: 'VERIFICADO', eventos: [{ seq: 1, ok: true }] };
+  falso(resposta(200, integridade));
+  assert.deepEqual(await http.verificarIntegridade('5'), integridade);
+  assert.equal(chamadas[0].url, '/api/vestigios/5/integridade');
+});
+
+test('verificarIntegridade: ledger indisponível chega como erro legível, nunca como resultado', async () => {
+  falso(resposta(503, { codigo: 'LEDGER_INDISPONIVEL', mensagem: 'Não foi possível consultar o ledger agora; a integridade não pôde ser verificada.' }));
+  await assert.rejects(http.verificarIntegridade('5'), (erro) => erro.status === 503 && /não pôde ser verificada/.test(erro.message));
+});
+
+test('cadastrarVestigio esconde o 202: envia o anexo cru, cadastra, espera o ledger e devolve o vestígio Coletado', async () => {
+  falso(
+    resposta(201, { sha256: SHA, tamanho: 3, jaExistia: false }),
+    resposta(202, { operationId: OP1, vestigio: { ...VESTIGIO, estado: 'Reconhecido', ancoragem: 'PENDENTE' } }),
+    estado('PENDENTE'), estado('PUBLICADO'),
+    resposta(200, { vestigio: VESTIGIO }),
+  );
+  const entrada = {
+    processoId: '1', tipo: 'Aparelho celular', descricao: 'Smartphone', lacre: 'LAC-1', hashVestigio: 'b'.repeat(64),
+    anexo: { nome: 'foto.jpg', tamanho: 3, sha256: SHA }, arquivoAnexo: arquivoFalso('abc'),
+  };
+  const vestigio = await http.cadastrarVestigio(entrada);
+
+  assert.deepEqual(vestigio, VESTIGIO);
+  assert.equal(chamadas[0].url, `/api/anexos/${SHA}`);
+  assert.equal(chamadas[0].method, 'PUT');
+  assert.equal(chamadas[0].headers['Content-Type'], 'application/octet-stream');
+  assert.ok(chamadas[0].body instanceof ArrayBuffer, 'o corpo do anexo vai cru, sem JSON');
+  assert.equal(chamadas[1].url, '/api/vestigios');
+  assert.deepEqual(JSON.parse(chamadas[1].body), {
+    processoId: '1', tipo: 'Aparelho celular', descricao: 'Smartphone', lacre: 'LAC-1', hashVestigio: 'b'.repeat(64),
+    anexo: { nome: 'foto.jpg', tamanho: 3, sha256: SHA },
+  });
+  assert.deepEqual(chamadas.slice(2).map((c) => c.url), [`/api/operacoes/${encodeURIComponent(OP1)}`, `/api/operacoes/${encodeURIComponent(OP1)}`, '/api/vestigios/5']);
+});
+
+test('cadastrarVestigio sem anexo não faz PUT; anexo sem arquivo é recusado antes de qualquer chamada', async () => {
+  falso(resposta(202, { operationId: OP1, vestigio: VESTIGIO }), estado('PUBLICADO'), resposta(200, { vestigio: VESTIGIO }));
+  await http.cadastrarVestigio({ processoId: '1', tipo: 'Outro', descricao: 'x', lacre: 'L', hashVestigio: 'c'.repeat(64), anexo: null });
+  assert.deepEqual(chamadas.map((c) => c.method), ['POST', 'GET', 'GET']);
+  assert.equal(JSON.parse(chamadas[0].body).anexo, null);
+
+  falso();
+  await assert.rejects(http.cadastrarVestigio({ processoId: '1', tipo: 'Outro', descricao: 'x', lacre: 'L', hashVestigio: 'c'.repeat(64), anexo: { nome: 'a', tamanho: 1, sha256: SHA } }), /Selecione-o novamente/);
+  assert.equal(chamadas.length, 0);
+});
+
+test('cadastrarVestigio: lacre repetido, hash divergente e FALHA do ledger viram erros com a mensagem do servidor', async () => {
+  const entrada = { processoId: '1', tipo: 'Outro', descricao: 'x', lacre: 'L', hashVestigio: 'c'.repeat(64), anexo: null };
+  falso(resposta(409, { codigo: 'LACRE_EM_USO', mensagem: 'Já existe vestígio com este número de lacre.' }));
+  await assert.rejects(http.cadastrarVestigio(entrada), (erro) => erro.status === 409 && /número de lacre/.test(erro.message));
+  falso(resposta(422, { codigo: 'HASH_DIVERGENTE', mensagem: 'O hash informado não corresponde aos dados do vestígio.' }));
+  await assert.rejects(http.cadastrarVestigio(entrada), (erro) => erro.codigo === 'HASH_DIVERGENTE');
+  falso(resposta(202, { operationId: OP1, vestigio: VESTIGIO }), estado('FALHA', { codigo: 'CC_CREDENCIAL_INVALIDA', mensagem: 'revogada' }));
+  await assert.rejects(http.cadastrarVestigio(entrada), (erro) => erro.codigo === 'CC_CREDENCIAL_INVALIDA' && /não foi concluída/.test(erro.message));
 });
