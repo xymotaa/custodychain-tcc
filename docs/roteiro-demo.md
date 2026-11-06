@@ -12,7 +12,7 @@ Preparação: `cd frontend && npm run dev:demo`, abrir http://localhost:5173 e u
 | Máquina de estados (9 estados) e regras RN16, RN19, RN21 | Perfis e permissões (espelho visual; a API futura decidirá) |
 | Validações e rótulos RE/RC únicos | Processos, pessoas e vestígios (todos sintéticos) |
 
-Tudo que é simulado traz o selo "Simulado" e o banner "Ambiente de demonstração: dados simulados".
+Tudo que é simulado traz o selo "Simulado" nas telas, e a tela de login traz a faixa "Ambiente de demonstração: dados simulados". As telas desta demonstração **não** estão ligadas ao ledger; a ligação é o Incremento 2 e 3 do plano.
 
 ## Sequência
 
@@ -25,6 +25,18 @@ Tudo que é simulado traz o selo "Simulado" e o banner "Ambiente de demonstraç�
 5. **Sair e login como Órgão externo** (ou Perito). **T-11 Verificador**: abrir `RE-2026-0001`, mostrar a linha do tempo e o resultado **Íntegro** (hash registrado igual ao recalculado).
 6. Clicar em **Simular adulteração do banco** e confirmar. O dado do banco muda, o hash registrado não, e o resultado vira **Divergente**. Mensagem: no modelo híbrido, quem administra o banco não consegue alterar o registro sem ser detectado.
 7. Opcional: alternar tema claro/escuro, recolher a barra lateral e abrir a tela em largura de celular.
+
+## Parte real do backend (opcional, cerca de 2 min, no terminal)
+
+Isto é o que já executa de verdade, fora das telas. Rode da raiz do repositório, com `export FABRIC_NETWORK_DIR=/home/xym/Documentos/CustodyChain/backend/network`.
+
+1. `./custody.sh status`: MySQL, wallet, gateway e API no ar, Fabric conectado (`Org1MSP`), administradores ativos e a fila da outbox.
+2. `docker ps --format '{{.Names}}'`: a rede Fabric (orderer, peers, CAs) e o chaincode `custodychain` implantado ao lado do `basic`.
+3. Testes automatizados, mostrando só o resumo: `cd backend/api && npm test`, `cd backend/wallet && npm test`, `cd backend/chaincode-custodychain && npm test`, `cd frontend && npm test`.
+4. Proteção de registro no banco (RN03): `cd backend/api && CCTCC_TEST_DB=1 node --env-file=../.env --test`. Roda em um banco descartável (`custodychain_test`), nunca no real, e mostra o `DELETE` negado pelo banco e a alteração de colunas imutáveis bloqueada.
+5. Identidade ponta a ponta contra a stack real (precisa da senha do admin, digite sem projetar a tela): `cd backend/api && read -rs -p 'Senha do admin: ' CCTCC_E2E_SENHA; echo; export CCTCC_E2E_SENHA; CCTCC_E2E=1 CCTCC_E2E_LOGIN=admin npm run e2e:identidade; unset CCTCC_E2E_SENHA`.
+
+Não afirmar nesta parte nenhum número de desempenho: ainda não há medição própria.
 
 ## Se algo sair do roteiro
 

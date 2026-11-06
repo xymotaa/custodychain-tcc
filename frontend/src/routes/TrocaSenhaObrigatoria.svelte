@@ -56,7 +56,7 @@
   <div class="mx-auto grid w-full max-w-md flex-1 content-start gap-4 px-4 pb-10 md:content-center">
     <h1 class="text-xl text-text">Definir nova senha</h1>
 
-    <Card titulo="Troca de senha obrigatória" descricao="Substitua a senha provisória para continuar.">
+    <Card titulo="Troca de senha obrigatória">
       <form onsubmit={salvar} class="space-y-4" novalidate>
         <Input rotulo="Senha atual (provisória)" type="password" bind:value={senhaAtual} autocomplete="current-password" obrigatorio />
         <Input rotulo="Nova senha" type="password" bind:value={novaSenha} autocomplete="new-password" ajuda={`Mínimo de ${TAMANHO_MINIMO} caracteres.`} obrigatorio />
