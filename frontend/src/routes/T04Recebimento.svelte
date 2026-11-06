@@ -99,16 +99,16 @@
     </div>
   {/if}
 
-  <Card titulo="Itens em trânsito para você" descricao="RN16: quem registrou a transferência não pode aprová-la.">
+  <Card titulo="Itens em trânsito para você" descricao="RN16: quem registrou a transferência não pode aprová-la." semPadding>
     {#if carga.status === 'carregando'}
-      <Skeleton linhas={4} />
+      <div class="p-3"><Skeleton linhas={4} /></div>
     {:else if carga.status === 'erro'}
-      <ErrorState mensagem={carga.erro} ontentar={carga.recarregar} />
+      <div class="p-3"><ErrorState mensagem={carga.erro} ontentar={carga.recarregar} /></div>
     {:else if itens.length === 0}
-      <EmptyState icone="inbox" titulo="Nenhum item em trânsito para você" descricao="Quando alguém transferir um vestígio a você, ele aparecerá aqui." />
+      <div class="p-3"><EmptyState icone="inbox" titulo="Nenhum item em trânsito para você" descricao="Quando alguém transferir um vestígio a você, ele aparecerá aqui." /></div>
     {:else}
       {@const { nomeDe } = carga.dados}
-      <DataTable {colunas} linhas={itens} rotuloTabela="Itens em trânsito">
+      <DataTable {colunas} linhas={itens} rotuloTabela="Itens em trânsito" moldura={false}>
         {#snippet celula(v, coluna)}
           {#if coluna.chave === 'origem'}{nomeDe(v.transferencia.origemId)}
           {:else if coluna.chave === 'enviadoEm'}{formatarDataHora(v.transferencia.em)}

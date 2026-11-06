@@ -16,7 +16,7 @@
 <div class={['hidden overflow-x-auto md:block', moldura && 'rounded border border-border bg-surface']}>
   <table class="w-full text-left text-sm">
     <caption class="sr-only">{rotuloTabela}</caption>
-    <thead class="border-b border-border bg-surface-2 text-xs text-muted">
+    <thead class="border-b border-border bg-surface text-xs text-muted">
       <tr>
         {#each colunas as coluna (coluna.chave)}<th scope="col" class="px-3 py-2 font-semibold">{coluna.rotulo}</th>{/each}
         {#if acoes}<th scope="col" class="px-3 py-2 text-right font-semibold">Ações</th>{/if}

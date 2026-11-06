@@ -49,7 +49,7 @@
       onkeydown={aoTeclar}
       class="relative flex max-h-[90vh] w-full max-w-lg flex-col rounded border border-border bg-surface"
     >
-      <header class="flex items-center justify-between gap-3 border-b border-border bg-surface-2 px-4 py-2">
+      <header class="flex items-center justify-between gap-3 border-b border-border bg-surface px-4 py-2">
         <h2 id={idTitulo} class="text-sm font-semibold text-text">{titulo}</h2>
         <button type="button" class="grid h-8 w-8 place-items-center rounded text-muted hover:bg-surface-2 hover:text-text" onclick={fechar} aria-label="Fechar">
           <Icon nome="x" tamanho={18} />

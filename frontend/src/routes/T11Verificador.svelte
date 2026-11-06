@@ -127,16 +127,16 @@
 
 {#if !params.id}
   <PageHeader titulo="Verificador" />
-  <Card titulo="Vestígios">
+  <Card titulo="Vestígios" semPadding>
     {#if lista.status === 'carregando'}
-      <Skeleton linhas={5} />
+      <div class="p-3"><Skeleton linhas={5} /></div>
     {:else if lista.status === 'erro'}
-      <ErrorState mensagem={lista.erro} ontentar={lista.recarregar} />
+      <div class="p-3"><ErrorState mensagem={lista.erro} ontentar={lista.recarregar} /></div>
     {:else if lista.dados.vestigios.length === 0}
-      <EmptyState titulo="Nenhum vestígio registrado" descricao="Cadastre um vestígio para poder verificá-lo." />
+      <div class="p-3"><EmptyState titulo="Nenhum vestígio registrado" descricao="Cadastre um vestígio para poder verificá-lo." /></div>
     {:else}
       {@const { vestigios, pseudonimoDe } = lista.dados}
-      <DataTable {colunas} linhas={vestigios} rotuloTabela="Vestígios para verificação">
+      <DataTable {colunas} linhas={vestigios} rotuloTabela="Vestígios para verificação" moldura={false}>
         {#snippet celula(v, coluna)}
           {#if coluna.chave === 'estado'}<StatusBadge estado={v.estado} />
           {:else if coluna.chave === 'processoId'}{pseudonimoDe(v.processoId)}

@@ -61,15 +61,15 @@
   {#snippet acoes()}<Button icone="plus" onclick={abrir}>Novo usuário</Button>{/snippet}
 </PageHeader>
 
-<Card>
+<Card semPadding>
   {#if carga.status === 'carregando'}
-    <Skeleton linhas={5} />
+    <div class="p-3"><Skeleton linhas={5} /></div>
   {:else if carga.status === 'erro'}
-    <ErrorState mensagem={carga.erro} ontentar={carga.recarregar} />
+    <div class="p-3"><ErrorState mensagem={carga.erro} ontentar={carga.recarregar} /></div>
   {:else if carga.dados.length === 0}
-    <EmptyState icone="users" titulo="Nenhum usuário cadastrado" />
+    <div class="p-3"><EmptyState icone="users" titulo="Nenhum usuário cadastrado" /></div>
   {:else}
-    <DataTable {colunas} linhas={carga.dados} rotuloTabela="Usuários">
+    <DataTable {colunas} linhas={carga.dados} rotuloTabela="Usuários" moldura={false}>
       {#snippet celula(u, coluna)}
         {#if coluna.chave === 'perfil'}{ROTULO_PERFIL[u.perfil]}
         {:else if coluna.chave === 'login'}<span class="font-mono text-xs">{u.login}</span>
