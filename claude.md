@@ -1,0 +1,74 @@
+# CustodyChain: contexto do projeto
+
+Resumo para quem abre este repositório (pessoa ou sessão do Claude Code). Estado em **05/11/2026**.
+Responda sempre em português do Brasil. Identificadores, comandos e nomes de arquivos ficam no idioma original.
+
+## O que é
+TCC de **Lucas Barros Mota** (Unifesspa, FACSI), modalidade **Produto de Software** (Portaria FACSI nº 004/2025, art. 11, §5º): sistema de **cadeia de custódia de evidências com blockchain** (Hyperledger Fabric), cobrindo as dez etapas do art. 158-B do CPP e a Central de Custódia do art. 158-E. Exige software, documentação técnica, demonstração funcional e registro no INPI.
+
+A especificação normativa é o **documento técnico v3.0 (23/09/2026)**, um PDF que **não está neste repositório** (BaF_CoC_doc_tecnica_overleaf-1.pdf). Ele define 58 requisitos funcionais (RF), 20 não funcionais (RNF), 21 regras de negócio (RN), 16 entidades, 11 telas (T-01 a T-11) e 18 decisões (D-01 a D-18). Este código **diverge dele em pontos deliberados** (ver "Desvios do documento").
+
+## Origem e atribuição
+- É um repositório **independente** (não é fork), criado a partir do clone de `leandroloffi/CustodyChain` (tese de doutorado de Leandro Loffi, UFSC, 2025).
+- O Loffi autorizou **cópia e alteração em 23/09/2026**, com a **única condição de citar o trabalho**. Ele registrou que o repositório público **não integra o resultado do doutorado dele**.
+- Manter sempre: `NOTICE`, a seção "Origem e atribuição" do `README.md`, os cabeçalhos de atribuição nos arquivos e a **tag `upstream-loffi-2024`** (commit `8f522ab`, último do Loffi). Não fazer squash do histórico.
+- Cabeçalhos: `Derivado de leandroloffi/CustodyChain (2024); modificado por Lucas Barros Mota (2026)` em arquivos derivados, `Autoria: Lucas Barros Mota (2026)` nos novos.
+- Remotes: `origin` = `github.com/xymotaa/custodychain-tcc` (**privado**); `upstream` = repositório do Loffi (só leitura, push desativado). O fork antigo `xymotaa/CustodyChain` continua público e intocado.
+
+## Estado do código
+**Existe e funciona (frontend em modo simulado):** `frontend/` (Svelte 5.x + Vite 5 + Tailwind 3, sem SvelteKit).
+- Telas prontas: T-01 Login, T-02 Painel, T-03 Cadastro de vestígio, T-04 Recebimento, T-05 Movimentações, T-10 Usuários, T-11 Verificador (linha do tempo, recálculo de hash, "Íntegro/Divergente", botão "Simular adulteração do banco"). As ações de perícia, laudo, armazenar e destinação estão como **ações de custódia dentro de T-11**.
+- **Não construídas ainda:** T-06 Arquivo (busca por hash/processo/responsável), T-07 Destinação (dedicada), T-08 Relatórios (PDF), T-09 Perito (tela dedicada).
+- Os **dados são simulados** (`localStorage`). Cada dado simulado leva o selo "Simulado". O login é de mentira: 5 usuários de seed (`admin`, `central`, `coletor`, `perito`, `externo`), senha de demonstração `demo2026` (exibida na própria tela de login, sintética).
+- Camada de dados: `frontend/src/lib/data/` (`index.js` escolhe o adaptador por `VITE_DATA_MODE=mock|api`; `mockAdapter.js` + `mockCore.js` aplicam as regras; `httpAdapter.js` é só um **stub** que lança "não implementado"). As telas falam só com `lib/data`, para trocar o mock pela API real sem reescrever telas.
+- Domínio puro e testado: `lib/domain/estados.js` (9 estados) e `lib/domain/vestigio.js`; hash SHA-256 real via WebCrypto com JSON canônico em `lib/crypto/hash.js`. 48 testes (`node:test`).
+- Regras aplicadas no mock: RN16 (quem cria não aprova), RN19 (recusa reverte o estado), RN21 (divergência de lacre leva a CustodiaComprometida), nada é apagado ou editado (RN03/RNF11).
+
+**Ainda é o código original do Loffi (backend, intocado):**
+- `backend/network/`: rede de teste do Fabric (2 orgs, `mychannel`, CAs). `backend/chaincode/`: chaincode `basic` em JS (5W2H, **sem DIDs/credenciais**). `backend/gateway/`: Express na porta 3000, 4 rotas, identidade fixa User1@org1, sem TLS e com CORS aberto.
+- **Não usar `TransferAsset` / `/transferAsset`:** o chaincode usa `new Date()`, que é não determinístico e pode falhar no endosso com 2 orgs.
+- Os testes em `backend/chaincode/test/` estão desatualizados (referem funções que não existem).
+
+## Decisões já tomadas pelo usuário (não reabrir)
+- Frontend em **Svelte 5, sem .NET** (o design do projeto anterior em ASP.NET foi considerado ruim). Não é SvelteKit.
+- **Login e senha simples**; ao entrar, a pessoa cai direto no painel do seu perfil. **Sem criação de DID e sem código de pareamento visíveis ao usuário.**
+- Identidade por trás, opção **b2**: DID/credenciais verificáveis e chaves Ed25519 existem só no backend (wallet), com a chave do usuário cifrada por uma chave derivada da **senha de login** (scrypt), destravada só durante a sessão.
+- **Só o administrador emite credencial de permissão** (RN07).
+- Visual: **minimalista, estilo ERP padrão**. Barra superior clara, conteúdo em largura total (alinhado ao botão Sair), tabelas só com linhas horizontais, sem sombras.
+- Prazos: **demo em 06/11/2026** (frontend em modo simulado) e **sistema pronto até 30/11/2026**, com janela de testes dentro de novembro.
+
+## Arquitetura-alvo (aprovada)
+```
+Svelte 5 (SPA) → API de aplicação (Node/Express, MySQL 8.4 em contêiner)
+                   ├─ Wallet (Node + SQLite): chaves, assina; nunca exporta
+                   └─ Gateway (Node, 14 rotas do contrato do Loffi, TLS) → Fabric (chaincode custodychain)
+```
+- Modelo híbrido (D-09): no ledger só hashes, identificadores, DIDs e credenciais (RN15/RNF17); estado operacional e dados pessoais no MySQL; binários em volume por sha256.
+- Chaincode novo `custodychain` (ao lado do `basic`): `RegisterDID` (a chave é gerada na wallet, **nunca no chaincode**), `ActivateDID`, `ResolveDID`, credenciais de permissão e de CoC, `VerifyCredential`, históricos. Sem `Date`/aleatoriedade (usar `getTxTimestamp`); serialização determinística; nenhuma função apaga estado.
+- Fila assíncrona por **outbox** no MySQL, com idempotência por `(entidade_origem, registro_origem_id, evento)`. RN03 por GRANT sem DELETE e triggers. Trilha de auditoria encadeada por hash (RN14).
+- Plano: Incremento 0 (demo, **feito**) → 1 (07 a 11/11: chaincode de identidade, wallet, login real, CoC assinada) → 2 (11 a 14/11: outbox, gateway completo, sai o mock) → 3 (14 a 18/11: ciclo de custódia T-03 a T-06, T-09, T-11) → 4 (18 a 20/11: T-07, T-08, T-10, `./custody.sh up`, Fabric com versões fixadas). **Congelamento de escopo em 20/11**; testes e medição de 21 a 27/11; documento e ensaio de 28 a 30/11.
+- Cortes para evolução: fracionamento/unificação (RN18), relatório XML, alerta de prazo, recuperação de senha por e-mail (vira reset pelo admin), troca obrigatória de senha no primeiro acesso, wallet do titular, identidade Fabric por usuário, multi-org, IPFS.
+- Defaults adotados, salvo objeção: todo campo textual vai como hash; no ledger vai o `sealHash`, o número do lacre fica no MySQL.
+
+## Desvios do documento (precisam atualizar o PDF; política 14.2 exige aprovação)
+D-03 (ASP.NET MVC vira SPA Svelte + API Node), D-04 (MySQL mantido, SQL puro em vez de EF Core), D-08 (`HttpClient` vira `fetch`), RF01/T-01 (login por usuário e senha), RF02 e RNF04 (voltam: hash de senha e reset pelo admin), RF03/RF47 a RF50/T-10 (DID gerado internamente), RNF15 e RNF18 (não-repúdio "custodiado"; a chave nunca sai da wallet, mas a senha trafega da API para ela), Seção 4.5 (wallet custodial e invisível; a cifragem é AES-256-GCM, não "Ed25519"), Quadro 6 (`GenerateAndRegisterDID` vira `RegisterDID`), Quadros 5, 37 e 41, R-07. O custo para a defesa: o sistema deixa de ser SSI estrito e passa a ser identidade descentralizada **custodiada**.
+
+## Pendências e riscos conhecidos
+- **Decisão de produto em aberto (perícia):** depois que o Perito emite o laudo, o vestígio fica "Periciado" e **não consegue chegar a "Armazenado"** (só o responsável arquiva, e o Perito não transfere). O mesmo ocorre em "Custódia comprometida" se quem conferiu o lacre foi o Perito. Opções: (a) permitir transferência a partir de Recebido/Periciado/CustodiaComprometida; (b) a Central arquiva após "Periciado"; (c) só documentar. **Na demo, não emitir laudo ao vivo.**
+- A tela de login ainda mostra a faixa "Ambiente de demonstração: dados simulados" (foi removida só do navbar). `docs/roteiro-demo.md` ainda cita essa faixa.
+- **WebCrypto exige contexto seguro:** abrir sempre `http://localhost:5173`, não o IP da rede, senão o hash não funciona.
+- `backend/bin/` tem ~280 MB de binários do Fabric versionados (herança do Loffi; o `peer` tem 57 MB). Possível limpeza futura com script de download.
+- Registro no INPI (P-03) é caminho crítico. Licença do código próprio ainda indefinida.
+- `frontend/.env.demo` foi criado com `VITE_DATA_MODE=mock` e a URL do gateway (conteúdo não verificado nesta sessão, pois a leitura de `.env*` é bloqueada).
+
+## Ambiente local (CachyOS)
+- Frontend: `cd frontend && npm run dev -- --host` → `http://localhost:5173`. `npm test` (48 testes), `npm run build`. **Se mexer em `tailwind.config.js` ou instalar dependência, reinicie o Vite** (ele não relê a configuração do Tailwind sozinho).
+- Rede Fabric: `cd backend/network && ./network.sh up createChannel -c mychannel -ca` e `./network.sh deployCC -ccn basic -ccp ../chaincode/ -ccl javascript`. Gateway do Loffi: `cd backend/gateway && node src/app.js` (porta 3000). Foram subidos em 05/11/2026; confira com `docker ps`.
+- **`./network.sh down` apaga imagens e contêineres `dev-peer*` do Docker inteiro** (filtro global). Isso já destruiu parte de um laboratório antigo do usuário. Evite; o plano prevê um `./custody.sh` seguro. Nesta máquina existem também contêineres de um lab anterior (`lab-*`, MySQL em 3307, IPFS em 5001/8899) e um Supabase: **não mexer neles**.
+- Design: tokens de cor em `frontend/src/app.css` (`:root` e `.dark`), mapeados em `tailwind.config.js`. Cores só via token (nada de hex/rgb nos `.svelte`). Destaque azul-petróleo em `--primary`; fontes IBM Plex Sans e Mono empacotadas via `@fontsource` (funciona offline).
+
+## Como trabalhar aqui
+- O fluxo global do usuário (`~/.claude/CLAUDE.md`) manda orquestrar os agentes `architecture` → `code` → `review`, com **aprovação do usuário do SPEC + PLAN antes de implementar**. Tarefas triviais podem ser feitas direto.
+- **Nunca** ler, imprimir ou sobrescrever `.env`, chaves ou segredos. Não criar commit nem push sem o usuário pedir (os commits até aqui foram feitos por ele).
+- Nunca afirmar que build, teste ou verificação passou sem ter executado. Todo texto e dado simulado precisa ser rotulado como tal; a interface não pode sugerir integração com o ledger que não existe.
+- Menor mudança correta; sem escopo extra. Qualquer coisa fora do documento é "extensão" e exige aprovação explícita antes de codificar.
