@@ -18,16 +18,17 @@ class ErroDeServico extends Error {
 function criarClienteDeServico({ nome, url, token, fetchImpl = fetch, tempoLimiteMs = TEMPO_LIMITE_MS }) {
   const base = url.replace(/\/+$/, '');
 
-  return async function chamar(metodo, caminho, corpo) {
+  /** `corpoTexto` vai como está: a outbox reenvia os bytes exatos que foram assinados e gravados. */
+  async function enviar(metodo, caminho, corpoTexto) {
     let resposta;
     try {
       resposta = await fetchImpl(base + caminho, {
         method: metodo,
         headers: {
           authorization: `Bearer ${token}`,
-          ...(corpo === undefined ? {} : { 'content-type': 'application/json' }),
+          ...(corpoTexto === undefined ? {} : { 'content-type': 'application/json' }),
         },
-        body: corpo === undefined ? undefined : JSON.stringify(corpo),
+        body: corpoTexto,
         signal: AbortSignal.timeout(tempoLimiteMs),
       });
     } catch {
@@ -42,7 +43,11 @@ function criarClienteDeServico({ nome, url, token, fetchImpl = fetch, tempoLimit
       throw new ErroDeServico(nome, resposta.status, json?.codigo ?? 'ERRO_DESCONHECIDO', json?.mensagem ?? `${nome}: falha ${resposta.status}.`);
     }
     return json;
-  };
+  }
+
+  const chamar = (metodo, caminho, corpo) => enviar(metodo, caminho, corpo === undefined ? undefined : JSON.stringify(corpo));
+  chamar.comTextoJson = enviar;
+  return chamar;
 }
 
 module.exports = { criarClienteDeServico, ErroDeServico };

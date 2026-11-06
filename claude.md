@@ -47,7 +47,7 @@ Svelte 5 (SPA) → API de aplicação (Node/Express, MySQL 8.4 em contêiner)
 - Chaincode novo `custodychain` (ao lado do `basic`): `RegisterDID` (a chave é gerada na wallet, **nunca no chaincode**), `ActivateDID`, `ResolveDID`, credenciais de permissão e de CoC, `VerifyCredential`, históricos. Sem `Date`/aleatoriedade (usar `getTxTimestamp`); serialização determinística; nenhuma função apaga estado.
 - Fila assíncrona por **outbox** no MySQL, com idempotência por `(entidade_origem, registro_origem_id, evento)`. RN03 por GRANT sem DELETE e triggers. Trilha de auditoria encadeada por hash (RN14).
 - Plano: Incremento 0 (demo, **feito**) → 1 (07 a 11/11: chaincode de identidade, wallet, login real, CoC assinada) → 2 (11 a 14/11: outbox, gateway completo, sai o mock) → 3 (14 a 18/11: ciclo de custódia T-03 a T-06, T-09, T-11) → 4 (18 a 20/11: T-07, T-08, T-10, `./custody.sh up`, Fabric com versões fixadas). **Congelamento de escopo em 20/11**; testes e medição de 21 a 27/11; documento e ensaio de 28 a 30/11.
-- Cortes para evolução: fracionamento/unificação (RN18), relatório XML, alerta de prazo, recuperação de senha por e-mail (vira reset pelo admin), troca obrigatória de senha no primeiro acesso, wallet do titular, identidade Fabric por usuário, multi-org, IPFS.
+- Cortes para evolução: fracionamento/unificação (RN18), relatório XML, alerta de prazo, recuperação de senha por e-mail (vira reset pelo admin), wallet do titular, identidade Fabric por usuário, multi-org, IPFS.
 - Defaults adotados, salvo objeção: todo campo textual vai como hash; no ledger vai o `sealHash`, o número do lacre fica no MySQL.
 
 ## Desvios do documento (precisam atualizar o PDF; política 14.2 exige aprovação)

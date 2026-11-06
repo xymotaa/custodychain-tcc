@@ -11,6 +11,15 @@ function criarClienteDaWallet(opcoes) {
   return {
     criarIdentidade: ({ did, senha, tipoChave }) => chamar('POST', '/v1/identities', { did, password: senha, tipoChave }),
     consultarIdentidade: (did) => chamar('GET', `/v1/identities/${encodeURIComponent(did)}`),
+    /** Prova de posse do registro do DID: assinada pela chave da identidade, autenticada pela senha. */
+    assinarRegistroDeDid: ({ did, senha, comando }) =>
+      chamar('POST', `/v1/identities/${encodeURIComponent(did)}/registration-proof`, { password: senha, command: comando }),
+    /** Gera a chave candidata sob a NOVA senha. Devolve só dados públicos: { keyId, publicKeyMultibase }. */
+    prepararRotacao: (handle, { senha }) => chamar('POST', `${sessao(handle)}/rotation-candidate`, { password: senha }),
+    assinarRotacao: (handle, command) => chamar('POST', `${sessao(handle)}/sign-rotation`, { command }),
+    /** Chamada só depois de o ledger confirmar a rotação: a candidata vira a chave ativa. Idempotente. */
+    confirmarRotacao: ({ did, keyId, publicKeyMultibase }) =>
+      chamar('POST', `/v1/identities/${encodeURIComponent(did)}/rotation-commit`, { keyId, publicKeyMultibase }),
     /** Destrava a chave com a senha de login. Devolve { handle, keyId, publicKeyMultibase }. */
     abrirSessao: ({ did, senha }) => chamar('POST', '/v1/sessions', { did, password: senha }),
     encerrarSessao: (handle) => chamar('DELETE', sessao(handle)),

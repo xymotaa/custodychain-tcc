@@ -11,6 +11,7 @@
 //   linhaDoTempo(vestigioId)           -> eventos em ordem
 //   verificarIntegridade(vestigioId)   -> { integro, hashRegistrado, hashRecalculado, ... }
 //   listarUsuarios() / criarUsuario({ nome, login, senha, perfil })
+// Extra só do modo api: trocarSenha({ senhaAtual, novaSenha }) (troca obrigatória no primeiro acesso).
 // Extras só do mock (ausentes no modo api): simularAdulteracao, reiniciarDemonstracao.
 import * as mock from './mockAdapter.js';
 import * as http from './httpAdapter.js';
@@ -35,5 +36,6 @@ export const {
   registrarEvento, linhaDoTempo, verificarIntegridade, listarUsuarios, criarUsuario,
 } = adaptador;
 
+export const trocarSenha = adaptador.trocarSenha;
 export const simularAdulteracao = adaptador.simularAdulteracao;
 export const reiniciarDemonstracao = adaptador.reiniciarDemonstracao;

@@ -10,8 +10,8 @@ Autoria: Lucas Barros Mota (2026)
 
 ## Decisões
 - Sessões da API ficam em memória: reiniciar a API desloga todos. O bloqueio de login (5 falhas, 15 min) também é em memória.
-- `deve_trocar_senha=0` para o admin do seed (ele escolhe a própria senha); a troca obrigatória segue como corte de escopo.
-- Rotação/recuperação de chave: chaincode e gateway prontos; o lado da wallet (geração de chave candidata) fica para fatia posterior.
+- `deve_trocar_senha=0` para o admin do seed (ele escolhe a própria senha). A troca obrigatória de senha dos demais usuários, com rotação de chave, entrou na Fatia 2 (`docs/fatia-2-usuarios.md`).
+- Rotação de chave: a geração da chave candidata e a dupla prova na wallet entraram na Fatia 2. Recuperação de chave pelo administrador (`recover-key`) segue sem lado de wallet.
 
 ## Operação
 `./custody.sh up | stop | status | seed | deploy-cc`. Com a rede Fabric em outro diretório: `FABRIC_NETWORK_DIR=<dir>/backend/network`.

@@ -25,7 +25,11 @@ function derivarChave(senha, salt, { n, r, p }) {
   return scrypt(senha, salt, TAMANHO_CHAVE_AES, { N: n, r, p, maxmem: MAXMEM_SCRYPT });
 }
 
-/** Gera um par Ed25519 e devolve a chave pública (Multikey) e a privada já cifrada. */
+/**
+ * Gera um par Ed25519 e devolve a chave pública (Multikey) e a privada já cifrada. `chavePrivada` é o
+ * KeyObject (os bytes não saem daqui), para quem precisa usá-la na mesma vida de processo, como a
+ * rotação, que assina a dupla prova antes de a chave candidata se tornar a ativa.
+ */
 async function criarChaveCifrada({ did, keyId, senha, parametros = PARAMETROS_SCRYPT }) {
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
   const salt = crypto.randomBytes(TAMANHO_SALT);
@@ -38,6 +42,7 @@ async function criarChaveCifrada({ did, keyId, senha, parametros = PARAMETROS_SC
     const cifrada = Buffer.concat([cifra.update(pkcs8), cifra.final()]);
     return {
       publicKeyMultibase: multikeyDeChavePublica(publicKey),
+      chavePrivada: privateKey,
       cifrada: { cifrada, salt, iv, authTag: cifra.getAuthTag(), ...parametros },
     };
   } finally {

@@ -9,7 +9,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { verificarAssinaturaCanonica } = require('../../shared/ed25519.cjs');
 const { PARAMETROS_SCRYPT } = require('../src/cripto');
-const { iniciarWallet, criarEAbrirSessao, envelopeBase, TOKEN, SENHA, DID_ADMIN, DID_PERITO } = require('../suporte-teste/suporte');
+const { ServicoWallet } = require('../src/servico');
+const { RepositorioSessoes } = require('../src/sessoes');
+const { iniciarWallet, criarEAbrirSessao, envelopeBase, SCRYPT_RAPIDO, TOKEN, SENHA, DID_ADMIN, DID_PERITO } = require('../suporte-teste/suporte');
 
 const comWallet = async (opcoes, corpo) => {
   const wallet = await iniciarWallet(opcoes);
@@ -320,4 +322,166 @@ test('o scrypt é assíncrono: um login em andamento não bloqueia o laço de ev
   await decifrarChavePrivada({ did: DID_PERITO, keyId: `${DID_PERITO}#key-1`, ...cifrada }, SENHA);
   clearInterval(intervalo);
   assert.ok(ticks >= 1, 'o laço de eventos continuou executando durante o scrypt');
+});
+
+// ------------------------------------------------------------------ correções da revisão da Fatia 1
+
+test('identificador malformado na URL (percent-encoding inválido) devolve 400, não 500', async () => {
+  await comWallet({}, async (wallet) => {
+    const consulta = await wallet.chamar('GET', '/v1/identities/%E0%A4%A');
+    assert.equal(consulta.status, 400);
+    assert.equal(consulta.corpo.codigo, 'WALLET_REQUISICAO_INVALIDA');
+    const prova = await wallet.chamar('POST', '/v1/identities/%E0%A4%A/registration-proof', { password: SENHA, command: {} });
+    assert.equal(prova.status, 400);
+    const confirmacao = await wallet.chamar('POST', '/v1/identities/%E0%A4%A/rotation-commit', { keyId: 'x', publicKeyMultibase: 'z' });
+    assert.equal(confirmacao.status, 400);
+  });
+});
+
+test('criações concorrentes do mesmo DID: uma vence (201) e a outra recebe 409 limpo', async () => {
+  await comWallet({}, async (wallet) => {
+    const criar = () => wallet.chamar('POST', '/v1/identities', { did: DID_PERITO, password: SENHA, tipoChave: 'padrao' });
+    const resultados = await Promise.all([criar(), criar(), criar()]);
+    assert.deepEqual(resultados.map((r) => r.status).sort(), [201, 409, 409]);
+    for (const perdedora of resultados.filter((r) => r.status === 409)) {
+      assert.equal(perdedora.corpo.codigo, 'WALLET_IDENTIDADE_JA_EXISTE');
+    }
+    assert.equal(wallet.armazenamento.banco.prepare('SELECT COUNT(*) AS n FROM identity_keys').get().n, 1);
+  });
+});
+
+// ------------------------------------------------------------------ rotação de chave (troca de senha)
+
+const NOVA_SENHA = 'outra-senha-bem-forte';
+
+function comandoDeRotacao(did, chaveAtual, novaChave, relogioMs, extras = {}) {
+  return {
+    type: 'CustodyChainDidKeyRotation', version: 1,
+    commandId: 'urn:uuid:99999999-9999-9999-9999-999999999999',
+    subjectDid: did, expectedDocumentVersion: 2, currentKeyId: chaveAtual,
+    newVerificationMethod: { id: novaChave.keyId, type: 'Multikey', controller: did, publicKeyMultibase: novaChave.publicKeyMultibase },
+    algorithm: 'Ed25519', canonicalization: 'custodychain-json-c14n-v1', nonce: 'BBBBBBBBBBBBBBBBBBBBBBBB',
+    audience: 'custodychain-ledger',
+    issuedAt: new Date(relogioMs).toISOString(), expiresAt: new Date(relogioMs + 5 * 60 * 1000).toISOString(),
+    ...extras,
+  };
+}
+
+async function prepararRotacao(wallet, { did = DID_PERITO } = {}) {
+  const { criada, handle } = await criarEAbrirSessao(wallet, { did, tipoChave: 'padrao' });
+  const candidata = await wallet.chamar('POST', `/v1/sessions/${handle}/rotation-candidate`, { password: NOVA_SENHA });
+  return { criada, handle, candidata };
+}
+
+test('rotação: a candidata nasce sob a nova senha, a dupla prova confere e nada muda até a confirmação', async () => {
+  await comWallet({}, async (wallet) => {
+    const { criada, handle, candidata } = await prepararRotacao(wallet);
+    assert.equal(candidata.status, 201);
+    assert.deepEqual(Object.keys(candidata.corpo).sort(), ['algorithm', 'did', 'keyId', 'publicKeyMultibase']);
+    assert.equal(candidata.corpo.keyId, `${DID_PERITO}#key-2`);
+    assert.notEqual(candidata.corpo.publicKeyMultibase, criada.publicKeyMultibase);
+
+    const comando = comandoDeRotacao(DID_PERITO, criada.keyId, candidata.corpo, wallet.relogio.agora);
+    const provas = await wallet.chamar('POST', `/v1/sessions/${handle}/sign-rotation`, { command: comando });
+    assert.equal(provas.status, 200);
+    assert.equal(provas.corpo.currentKeyProof.keyId, criada.keyId);
+    assert.equal(provas.corpo.newKeyProof.keyId, candidata.corpo.keyId);
+    assert.ok(verificarAssinaturaCanonica(comando, provas.corpo.currentKeyProof.signature, criada.publicKeyMultibase));
+    assert.ok(verificarAssinaturaCanonica(comando, provas.corpo.newKeyProof.signature, candidata.corpo.publicKeyMultibase));
+    assert.ok(!verificarAssinaturaCanonica(comando, provas.corpo.newKeyProof.signature, criada.publicKeyMultibase));
+
+    // Estado anterior preservado: a senha antiga ainda abre a chave antiga; a nova ainda não abre nada.
+    assert.equal((await wallet.chamar('POST', '/v1/sessions', { did: DID_PERITO, password: SENHA })).corpo.keyId, criada.keyId);
+    assert.equal((await wallet.chamar('POST', '/v1/sessions', { did: DID_PERITO, password: NOVA_SENHA })).status, 401);
+    assert.equal(wallet.armazenamento.buscarChaveAtivaPublica(DID_PERITO).keyId, criada.keyId);
+  });
+});
+
+test('rotação confirmada: chave nova ativa sob a nova senha, antiga aposentada e sessão viva passa a assinar com a nova', async () => {
+  await comWallet({}, async (wallet) => {
+    const { criada, handle, candidata } = await prepararRotacao(wallet);
+    const comando = comandoDeRotacao(DID_PERITO, criada.keyId, candidata.corpo, wallet.relogio.agora);
+    await wallet.chamar('POST', `/v1/sessions/${handle}/sign-rotation`, { command: comando });
+
+    const confirmacao = await wallet.chamar('POST', `/v1/identities/${DID_PERITO}/rotation-commit`, { keyId: candidata.corpo.keyId, publicKeyMultibase: candidata.corpo.publicKeyMultibase });
+    assert.equal(confirmacao.status, 200);
+    const repetida = await wallet.chamar('POST', `/v1/identities/${DID_PERITO}/rotation-commit`, { keyId: candidata.corpo.keyId, publicKeyMultibase: candidata.corpo.publicKeyMultibase });
+    assert.equal(repetida.status, 200, 'a confirmação é idempotente');
+
+    assert.equal((await wallet.chamar('POST', '/v1/sessions', { did: DID_PERITO, password: SENHA })).status, 401);
+    const nova = await wallet.chamar('POST', '/v1/sessions', { did: DID_PERITO, password: NOVA_SENHA });
+    assert.equal(nova.corpo.keyId, candidata.corpo.keyId);
+    assert.equal(nova.corpo.publicKeyMultibase, candidata.corpo.publicKeyMultibase);
+
+    const linhas = wallet.armazenamento.banco.prepare('SELECT key_id, status, key_sequence FROM identity_keys ORDER BY key_sequence').all();
+    assert.deepEqual(linhas.map((l) => ({ ...l })), [
+      { key_id: criada.keyId, status: 'RETIRED', key_sequence: 1 },
+      { key_id: candidata.corpo.keyId, status: 'ACTIVE', key_sequence: 2 },
+    ]);
+    assert.equal(wallet.armazenamento.banco.prepare('SELECT COUNT(*) AS n FROM pending_key_rotations').get().n, 0);
+
+    // A sessão aberta ANTES da rotação agora assina com a chave nova (e só com ela).
+    const antigo = await wallet.chamar('POST', `/v1/sessions/${handle}/sign-operation`, { envelope: envelopeBase(DID_PERITO, criada.keyId) });
+    assert.equal(antigo.status, 400);
+    const atual = await wallet.chamar('POST', `/v1/sessions/${handle}/sign-operation`, {
+      envelope: envelopeBase(DID_PERITO, candidata.corpo.keyId, { operationId: 'urn:uuid:88888888-8888-8888-8888-888888888888' }),
+    });
+    assert.equal(atual.status, 200);
+    const { signature, ...semAssinatura } = atual.corpo;
+    assert.ok(verificarAssinaturaCanonica(semAssinatura, signature, candidata.corpo.publicKeyMultibase));
+  });
+});
+
+test('rotação: recusa comando que não descreve a sessão e a candidata, e exige preparo prévio', async () => {
+  await comWallet({}, async (wallet) => {
+    const { criada, handle, candidata } = await prepararRotacao(wallet);
+    const assinar = (comando) => wallet.chamar('POST', `/v1/sessions/${handle}/sign-rotation`, { command: comando });
+    const base = () => comandoDeRotacao(DID_PERITO, criada.keyId, candidata.corpo, wallet.relogio.agora);
+
+    assert.equal((await assinar(base())).status, 200);
+    const outraChave = { keyId: `${DID_PERITO}#key-2`, publicKeyMultibase: criada.publicKeyMultibase };
+    assert.equal((await assinar(comandoDeRotacao(DID_PERITO, criada.keyId, outraChave, wallet.relogio.agora, { commandId: 'urn:uuid:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' }))).status, 400);
+    assert.equal((await assinar({ ...base(), subjectDid: DID_ADMIN, commandId: 'urn:uuid:bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' })).status, 400);
+    assert.equal((await assinar({ ...base(), currentKeyId: `${DID_PERITO}#key-9`, commandId: 'urn:uuid:cccccccc-cccc-cccc-cccc-cccccccccccc' })).status, 400);
+    assert.equal((await assinar({ ...base(), nonce: 'curto', commandId: 'urn:uuid:dddddddd-dddd-dddd-dddd-dddddddddddd' })).status, 400);
+    assert.equal((await assinar({ ...base(), expiresAt: new Date(wallet.relogio.agora - 1000).toISOString(), commandId: 'urn:uuid:eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee' })).status, 400);
+    const conflito = await assinar({ ...base(), expectedDocumentVersion: 7 });
+    assert.equal(conflito.status, 409, 'mesmo commandId com conteúdo diferente nunca é assinado de novo');
+    assert.equal(conflito.corpo.codigo, 'WALLET_OPERATION_ID_CONFLITO');
+
+    const { handle: outroHandle } = await criarEAbrirSessao(wallet, { did: DID_ADMIN, tipoChave: 'admin' });
+    const semPreparo = await wallet.chamar('POST', `/v1/sessions/${outroHandle}/sign-rotation`, { command: base() });
+    assert.equal(semPreparo.status, 409);
+    assert.equal(semPreparo.corpo.codigo, 'WALLET_ROTACAO_NAO_PREPARADA');
+
+    const curta = await wallet.chamar('POST', `/v1/sessions/${outroHandle}/rotation-candidate`, { password: 'curta' });
+    assert.equal(curta.status, 400);
+    const semSessao = await wallet.chamar('POST', `/v1/sessions/${'A'.repeat(43)}/rotation-candidate`, { password: NOVA_SENHA });
+    assert.equal(semSessao.status, 401);
+  });
+});
+
+test('rotação: confirmar candidata inexistente é 404; nova preparação substitui a anterior; reinício não impede a confirmação', async () => {
+  await comWallet({}, async (wallet) => {
+    const { handle, candidata } = await prepararRotacao(wallet);
+    const inexistente = await wallet.chamar('POST', `/v1/identities/${DID_PERITO}/rotation-commit`, { keyId: `${DID_PERITO}#key-7`, publicKeyMultibase: 'z' });
+    assert.equal(inexistente.status, 404);
+
+    const segunda = await wallet.chamar('POST', `/v1/sessions/${handle}/rotation-candidate`, { password: NOVA_SENHA });
+    assert.notEqual(segunda.corpo.publicKeyMultibase, candidata.corpo.publicKeyMultibase);
+    const obsoleta = await wallet.chamar('POST', `/v1/identities/${DID_PERITO}/rotation-commit`,
+      { keyId: candidata.corpo.keyId, publicKeyMultibase: candidata.corpo.publicKeyMultibase });
+    assert.equal(obsoleta.status, 409, 'confirmar a chave que o ledger viu, mas que a wallet já substituiu, é recusado');
+    assert.equal(obsoleta.corpo.codigo, 'WALLET_ROTACAO_DIVERGENTE');
+    assert.equal(wallet.armazenamento.banco.prepare('SELECT COUNT(*) AS n FROM pending_key_rotations').get().n, 1);
+
+    // "Reinício": novo serviço sobre o mesmo SQLite, sem a candidata em memória. A confirmação ainda funciona.
+    const reiniciada = new ServicoWallet({
+      armazenamento: wallet.armazenamento, sessoes: new RepositorioSessoes({ agora: () => wallet.relogio.agora }),
+      agora: () => wallet.relogio.agora, parametrosScrypt: SCRYPT_RAPIDO,
+    });
+    assert.equal(reiniciada.confirmarRotacao({ did: DID_PERITO, keyId: segunda.corpo.keyId, publicKeyMultibase: segunda.corpo.publicKeyMultibase }).status, 'ACTIVE');
+    const sessao = await reiniciada.abrirSessao({ did: DID_PERITO, senha: NOVA_SENHA });
+    assert.equal(sessao.publicKeyMultibase, segunda.corpo.publicKeyMultibase);
+  });
 });

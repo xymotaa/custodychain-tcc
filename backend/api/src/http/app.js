@@ -5,7 +5,8 @@
 'use strict';
 
 const express = require('express');
-const { ErroAplicacao } = require('../domain/erros');
+const { ErroAplicacao, trocaDeSenhaObrigatoria, servicoIndisponivel } = require('../domain/erros');
+const { ErroDeServico } = require('../infra/clienteDeServico');
 
 const NOME_COOKIE = 'cc_sessao';
 const CAMINHO_COOKIE = '/api';
@@ -41,7 +42,14 @@ function exigirJsonNasEscritas(req, res, next) {
   return next();
 }
 
-function criarApp({ casosDeUsoDeSessao, cookieSeguro = false, registrarErro = console.error }) {
+/**
+ * `casosDeUsoDeUsuarios`, `casosDeUsoDeTrocaDeSenha` e `casosDeUsoDeOperacoes` são opcionais: as rotas
+ * correspondentes só existem quando o caso de uso é fornecido.
+ */
+function criarApp({
+  casosDeUsoDeSessao, casosDeUsoDeUsuarios, casosDeUsoDeTrocaDeSenha, casosDeUsoDeOperacoes,
+  cookieSeguro = false, registrarErro = console.error,
+}) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -60,9 +68,26 @@ function criarApp({ casosDeUsoDeSessao, cookieSeguro = false, registrarErro = co
     }
   };
   const origemDaRequisicao = (req) => ({ ip: req.socket.remoteAddress, userAgent: req.get('user-agent') });
+  const corpoDaRequisicao = (req) => (req.body && typeof req.body === 'object' ? req.body : {});
+
+  /**
+   * Exige sessão viva e põe em `req.contexto` o ator (linha interna do usuário + handle da wallet) e a origem.
+   * Enquanto deve_trocar_senha=1 (D1) só passam as rotas que declaram `aceitaSenhaProvisoria`.
+   */
+  const autenticada = ({ aceitaSenhaProvisoria = false } = {}) => async (req, res, next) => {
+    try {
+      const { sessao, registro } = await casosDeUsoDeSessao.obterSessaoAtual(lerCookie(req.get('cookie'), NOME_COOKIE));
+      if (registro.deveTrocarSenha && !aceitaSenhaProvisoria) throw trocaDeSenhaObrigatoria();
+      req.contexto = { ator: { ...registro, handleDaWallet: sessao.handleDaWallet, sessaoId: sessao.id }, origem: origemDaRequisicao(req) };
+      next();
+    } catch (erro) {
+      if (erro instanceof ErroAplicacao && erro.codigo === 'SESSAO_INVALIDA') limparCookieDeSessao(res, cookieSeguro);
+      next(erro);
+    }
+  };
 
   app.post('/api/sessao', rota(async (req, res) => {
-    const corpo = req.body && typeof req.body === 'object' ? req.body : {};
+    const corpo = corpoDaRequisicao(req);
     const { sessaoId, usuario } = await casosDeUsoDeSessao.autenticar({
       login: corpo.login, senha: corpo.senha, ...origemDaRequisicao(req),
     });
@@ -86,11 +111,44 @@ function criarApp({ casosDeUsoDeSessao, cookieSeguro = false, registrarErro = co
     res.status(204).end();
   }));
 
+  if (casosDeUsoDeTrocaDeSenha) {
+    // Aceita a senha provisória: é a única rota de escrita que o usuário com troca pendente pode chamar.
+    app.post('/api/sessao/senha', autenticada({ aceitaSenhaProvisoria: true }), rota(async (req, res) => {
+      const { senhaAtual, novaSenha } = corpoDaRequisicao(req);
+      const { ator, origem } = req.contexto;
+      res.status(202).json(await casosDeUsoDeTrocaDeSenha.trocarSenha({ ator, senhaAtual, novaSenha, origem }));
+    }));
+  }
+
+  if (casosDeUsoDeUsuarios) {
+    app.get('/api/usuarios', autenticada(), rota(async (req, res) => {
+      res.json({ usuarios: await casosDeUsoDeUsuarios.listarUsuarios({ ator: req.contexto.ator }) });
+    }));
+
+    app.post('/api/usuarios', autenticada(), rota(async (req, res) => {
+      const { login, nome, perfil, senha } = corpoDaRequisicao(req);
+      const { ator, origem } = req.contexto;
+      res.status(202).json(await casosDeUsoDeUsuarios.criarUsuario({ ator, login, nome, perfil, senha, origem }));
+    }));
+  }
+
+  if (casosDeUsoDeOperacoes) {
+    // Leitura do próprio resultado: o usuário com troca de senha pendente precisa acompanhar a rotação.
+    app.get('/api/operacoes/:operationId', autenticada({ aceitaSenhaProvisoria: true }), rota(async (req, res) => {
+      res.json(await casosDeUsoDeOperacoes.consultarOperacao({ ator: req.contexto.ator, operationId: req.params.operationId }));
+    }));
+  }
+
   app.use((_req, res) => erroJson(res, 404, 'ROTA_INEXISTENTE', 'Rota inexistente.'));
 
   // eslint-disable-next-line no-unused-vars -- Express identifica o tratador de erros pela aridade 4.
   app.use((erro, _req, res, _next) => {
     if (erro instanceof ErroAplicacao) return erroJson(res, erro.status, erro.codigo, erro.message);
+    if (erro instanceof ErroDeServico) {
+      registrarErro(`api: falha no serviço ${erro.servico} (${erro.status} ${erro.codigo})`);
+      const indisponivel = servicoIndisponivel();
+      return erroJson(res, indisponivel.status, indisponivel.codigo, indisponivel.message);
+    }
     if (erro?.type === 'entity.parse.failed' || erro?.type === 'entity.too.large') {
       return erroJson(res, 400, 'REQUISICAO_INVALIDA', 'Corpo da requisição inválido.');
     }

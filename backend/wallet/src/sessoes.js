@@ -46,6 +46,13 @@ class RepositorioSessoes {
     return sessao;
   }
 
+  /** Depois de uma rotação confirmada, as sessões vivas do DID passam a assinar com a chave nova. */
+  trocarChave(did, { keyId, publicKeyMultibase, chavePrivada }) {
+    for (const sessao of this.sessoes.values()) {
+      if (sessao.did === did) Object.assign(sessao, { keyId, publicKeyMultibase, chavePrivada });
+    }
+  }
+
   encerrar(handle) {
     return this.sessoes.delete(handle);
   }

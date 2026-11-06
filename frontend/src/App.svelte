@@ -4,7 +4,7 @@
   import AppShell from './lib/layout/AppShell.svelte';
   import EmptyState from './lib/ui/EmptyState.svelte';
   import Card from './lib/ui/Card.svelte';
-  import { sessao, limparSessao } from './lib/stores/session.js';
+  import { sessao, limparSessao, trocaDeSenhaPendente } from './lib/stores/session.js';
   import { logout } from './lib/data/index.js';
   import { caminhoAtual, resolver, navegar, CAMINHO_LOGIN } from './lib/router.js';
   import { ROTAS, permiteRota } from './lib/policy.js';
@@ -15,6 +15,7 @@
   import T05Movimentacoes from './routes/T05Movimentacoes.svelte';
   import T10Usuarios from './routes/T10Usuarios.svelte';
   import T11Verificador from './routes/T11Verificador.svelte';
+  import TrocaSenhaObrigatoria from './routes/TrocaSenhaObrigatoria.svelte';
 
   const TELAS = {
     '/painel': T02Painel,
@@ -40,8 +41,10 @@
   }
 </script>
 
-<AppShell autenticado={Boolean($sessao)} onsair={sair}>
-  {#if decisao.tipo === 'ok'}
+<AppShell autenticado={Boolean($sessao) && !$trocaDeSenhaPendente} onsair={sair}>
+  {#if $trocaDeSenhaPendente}
+    <TrocaSenhaObrigatoria onsair={sair} />
+  {:else if decisao.tipo === 'ok'}
     {#key $caminhoAtual}
       <decisao.rota.componente params={decisao.params} />
     {/key}

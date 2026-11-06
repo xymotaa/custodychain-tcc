@@ -16,4 +16,10 @@ function perfilParaFrontend(codigoBanco) {
   return codigo;
 }
 
-module.exports = { PERFIL_PARA_FRONTEND, perfilParaFrontend };
+/** Código do frontend -> código do banco, ou null se não existir. */
+function perfilParaBanco(codigoFrontend) {
+  const entrada = Object.entries(PERFIL_PARA_FRONTEND).find(([, codigo]) => codigo === codigoFrontend);
+  return entrada ? entrada[0] : null;
+}
+
+module.exports = { PERFIL_PARA_FRONTEND, perfilParaFrontend, perfilParaBanco };

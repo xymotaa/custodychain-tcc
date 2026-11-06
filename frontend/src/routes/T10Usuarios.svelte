@@ -73,7 +73,7 @@
       {#snippet celula(u, coluna)}
         {#if coluna.chave === 'perfil'}{ROTULO_PERFIL[u.perfil]}
         {:else if coluna.chave === 'login'}<span class="font-mono text-xs">{u.login}</span>
-        {:else if coluna.chave === 'nome'}{u.nome}{#if u.simulado !== false}<span class="ml-2"><SimuladoBadge /></span>{/if}
+        {:else if coluna.chave === 'nome'}{u.nome}{#if u.simulado !== false}<span class="ml-2"><SimuladoBadge /></span>{/if}{#if u.situacao === 'GERADO'}<span class="ml-2 text-xs text-muted">Ativação pendente</span>{/if}
         {:else}{u[coluna.chave]}{/if}
       {/snippet}
     </DataTable>

@@ -24,12 +24,41 @@ function criarRepositorioDeIntervenientes(executor) {
       return paraUsuario(linhas[0]);
     },
 
+    async listar() {
+      const [linhas] = await executor.query(`${BASE} ORDER BY i.id`);
+      return linhas.map(paraUsuario);
+    },
+
+    async buscarMetodoDid(perfilCodigo) {
+      const [linhas] = await executor.query('SELECT metodo_did AS metodoDid FROM perfil WHERE codigo = ?', [perfilCodigo]);
+      return linhas[0]?.metodoDid ?? null;
+    },
+
+    /** Lê a linha travando-a até o fim da transação: serializa quem decide sobre o mesmo interveniente. */
+    async travarPorId(id) {
+      const [linhas] = await executor.query(`${BASE} WHERE i.id = ? FOR UPDATE`, [id]);
+      return paraUsuario(linhas[0]);
+    },
+
     async existeAdminAtivo() {
       const [linhas] = await executor.query(
         `SELECT 1 FROM interveniente i JOIN perfil p ON p.id = i.perfil_id
          WHERE p.codigo = 'ADMIN' AND i.situacao = 'ATIVO' LIMIT 1`,
       );
       return linhas.length > 0;
+    },
+
+    /**
+     * Cria o interveniente GERADO, sem chave e com troca de senha obrigatória. Reserva login e DID: lança
+     * ER_DUP_ENTRY se qualquer um já existe.
+     */
+    async criarGerado({ perfilCodigo, login, nome, did, senhaHash }) {
+      const [resultado] = await executor.query(
+        `INSERT INTO interveniente (perfil_id, login, nome, did, senha_hash, deve_trocar_senha, identidade_estado, situacao)
+         SELECT id, ?, ?, ?, ?, 1, 'DESCONHECIDA', 'GERADO' FROM perfil WHERE codigo = ?`,
+        [login, nome, did, senhaHash, perfilCodigo],
+      );
+      return String(resultado.insertId);
     },
 
     /** Cria o administrador ainda sem chave: o estado só vira ATIVA depois do registro no ledger. */
@@ -50,6 +79,37 @@ function criarRepositorioDeIntervenientes(executor) {
                 ativado_em = COALESCE(ativado_em, UTC_TIMESTAMP(6))
           WHERE id = ?`,
         [keyId, publicKeyMultibase, id],
+      );
+    },
+
+    /** Confirmado o registro do DID no ledger: grava a chave (uma vez) e marca a ativação como pendente. */
+    async projetarRegistroDeDid({ id, keyId, publicKeyMultibase }) {
+      await executor.query(
+        `UPDATE interveniente SET key_id = ?, public_key_multibase = ?, identidade_estado = 'PENDENTE_ATIVACAO'
+          WHERE id = ? AND identidade_estado IN ('DESCONHECIDA','PENDENTE_ATIVACAO') AND (key_id IS NULL OR key_id = ?)`,
+        [keyId, publicKeyMultibase, id, keyId],
+      );
+    },
+
+    /** Confirmada a ativação do DID no ledger. */
+    async projetarAtivacaoDeDid({ id }) {
+      await executor.query("UPDATE interveniente SET identidade_estado = 'ATIVA' WHERE id = ? AND identidade_estado = 'PENDENTE_ATIVACAO'", [id]);
+    },
+
+    /** Confirmada a VC de permissão: o usuário passa a poder entrar. */
+    async projetarUsuarioAtivo({ id }) {
+      await executor.query(
+        `UPDATE interveniente SET situacao = 'ATIVO', ativado_em = COALESCE(ativado_em, UTC_TIMESTAMP(6))
+          WHERE id = ? AND situacao = 'GERADO'`,
+        [id],
+      );
+    },
+
+    /** Confirmada a rotação no ledger: nova senha, nova chave e fim da troca obrigatória, de uma vez. */
+    async aplicarRotacaoDeChave({ id, senhaHash, keyId, publicKeyMultibase }) {
+      await executor.query(
+        'UPDATE interveniente SET senha_hash = ?, key_id = ?, public_key_multibase = ?, deve_trocar_senha = 0 WHERE id = ?',
+        [senhaHash, keyId, publicKeyMultibase, id],
       );
     },
 

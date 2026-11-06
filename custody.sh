@@ -211,6 +211,7 @@ cmd_up() {
   iniciar_servico gateway
   aguardar_servico gateway "http://127.0.0.1:$(porta_do_servico gateway)/saude" 200
   iniciar_servico api
+  # O worker da outbox sobe junto, no mesmo processo da API (src/main.js); `status` mostra a fila.
   # Sem cookie, GET /api/sessao responde 401: é a prova de que a API está de pé.
   aguardar_servico api "http://127.0.0.1:$(porta_do_servico api)/api/sessao" 401
   echo "Serviços no ar: wallet :$(porta_do_servico wallet), gateway :$(porta_do_servico gateway), API :$(porta_do_servico api) (todos em 127.0.0.1)."
@@ -249,6 +250,9 @@ cmd_status() {
         console.log("Migrations aplicadas:", r.length ? r.map((l) => l.versao).join(", ") : "nenhuma");
         const [[a]] = await c.query("SELECT COUNT(*) AS n FROM interveniente i JOIN perfil p ON p.id = i.perfil_id WHERE p.codigo = \"ADMIN\" AND i.situacao = \"ATIVO\"");
         console.log("Administradores ativos:", a.n);
+        const [o] = await c.query("SELECT estado, COUNT(*) AS n FROM registro_ledger GROUP BY estado");
+        const n = Object.fromEntries(o.map((l) => [l.estado, l.n]));
+        console.log("Outbox (worker dentro da API): PENDENTE=" + (n.PENDENTE ?? 0) + " PROCESSANDO=" + (n.PROCESSANDO ?? 0) + " FALHA=" + (n.FALHA ?? 0) + " PUBLICADO=" + (n.PUBLICADO ?? 0));
         await c.end();
       })().catch((e) => { console.log("Banco inacessível:", e.code ?? e.message); });')
   fi

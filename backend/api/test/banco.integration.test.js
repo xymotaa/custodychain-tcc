@@ -9,6 +9,11 @@ const crypto = require('node:crypto');
 const mysql = require('mysql2/promise');
 const { opcoesConexao } = require('../src/infra/mysql');
 const { aplicarMigrations } = require('../scripts/migrate');
+const { criarUnidadeDeTrabalho } = require('../src/infra/unidadeDeTrabalho');
+const { criarProjetores } = require('../src/application/projetores');
+const { criarProcessadorDaOutbox } = require('../src/application/outbox');
+const { calcularHashDoRegistro } = require('../src/infra/auditoria');
+const { definirContratoDoLedger } = require('../suporte-teste/contratoDoLedger');
 
 const habilitado = process.env.CCTCC_TEST_DB === '1';
 const BANCO_TESTE = process.env.MYSQL_TEST_DATABASE ?? 'custodychain_test';
@@ -62,7 +67,8 @@ describe('banco MySQL (RN03, esquema, auditoria)', { skip: !habilitado && 'defin
   test('migrations aplicam do zero, são idempotentes e o seed de domínio existe', async () => {
     const [aplicadas] = await app.query('SELECT versao FROM schema_migrations ORDER BY versao');
     assert.deepEqual(aplicadas.map((l) => l.versao),
-      ['001_esquema.sql', '002_protecao_rn03.sql', '003_seed_dominio.sql', '004_revisao_rn16_perfil.sql']);
+      ['001_esquema.sql', '002_protecao_rn03.sql', '003_seed_dominio.sql', '004_revisao_rn16_perfil.sql',
+        '005_outbox_e_rotacao_de_chave.sql']);
     assert.deepEqual(await aplicarMigrations(ddl), []);
 
     const [perfis] = await app.query('SELECT codigo FROM perfil ORDER BY id');
@@ -143,14 +149,36 @@ describe('banco MySQL (RN03, esquema, auditoria)', { skip: !habilitado && 'defin
     return r.insertId;
   };
 
-  test('interveniente: perfil_id e did imutáveis; chave pública preenchida uma vez', async () => {
+  test('interveniente: perfil_id, did e login imutáveis; a chave só muda em par (rotação) e nunca é apagada', async () => {
     const id = await criarInterveniente();
     await assert.rejects(app.query('UPDATE interveniente SET perfil_id = 1 WHERE id = ?', [id]),
       rejeitadoCom(ERRNO_SIGNAL, /RN03: coluna imutável em interveniente/));
+    await assert.rejects(app.query("UPDATE interveniente SET login = 'outro' WHERE id = ?", [id]), rejeitadoCom(ERRNO_SIGNAL));
+    await assert.rejects(app.query("UPDATE interveniente SET key_id = 'k#1' WHERE id = ?", [id]), rejeitadoCom(ERRNO_SIGNAL),
+      'preencher só metade da chave');
     await app.query("UPDATE interveniente SET key_id = 'k#1', public_key_multibase = 'zAbc' WHERE id = ?", [id]);
     await assert.rejects(app.query("UPDATE interveniente SET public_key_multibase = 'zOutra' WHERE id = ?", [id]),
-      rejeitadoCom(ERRNO_SIGNAL));
+      rejeitadoCom(ERRNO_SIGNAL), 'mesma key_id com outra chave pública');
+    await assert.rejects(app.query("UPDATE interveniente SET key_id = 'k#2' WHERE id = ?", [id]), rejeitadoCom(ERRNO_SIGNAL),
+      'nova key_id com a mesma chave pública');
+    await assert.rejects(app.query('UPDATE interveniente SET key_id = NULL, public_key_multibase = NULL WHERE id = ?', [id]),
+      rejeitadoCom(ERRNO_SIGNAL), 'apagar a chave');
+    await app.query("UPDATE interveniente SET key_id = 'k#2', public_key_multibase = 'zNova' WHERE id = ?", [id]); // rotação
     await app.query('UPDATE interveniente SET deve_trocar_senha = 0 WHERE id = ?', [id]);
+    const [[linha]] = await app.query('SELECT key_id, public_key_multibase FROM interveniente WHERE id = ?', [id]);
+    assert.deepEqual({ ...linha }, { key_id: 'k#2', public_key_multibase: 'zNova' });
+  });
+
+  test('registro_ledger: solicitante_id é imutável; lease e erro acompanham o andamento', async () => {
+    const solicitante = await criarInterveniente();
+    const outro = await criarInterveniente();
+    const [r] = await app.query(
+      `INSERT INTO registro_ledger (operation_id, tipo_envelope, envelope_json, hash_canonico, solicitante_id,
+         entidade_origem, registro_origem_id, evento) VALUES (?, 'DID_REGISTRO', '{}', ?, ?, 'interveniente', ?, 'E#1')`,
+      [`urn:uuid:${crypto.randomUUID()}`, HASH_A, solicitante, solicitante]);
+    await assert.rejects(app.query('UPDATE registro_ledger SET solicitante_id = ? WHERE id = ?', [outro, r.insertId]), rejeitadoCom(ERRNO_SIGNAL));
+    await app.query(
+      "UPDATE registro_ledger SET estado = 'PROCESSANDO', lease_token = ?, erro_codigo = 'X', erro = 'y' WHERE id = ?", ['f'.repeat(32), r.insertId]);
   });
 
   test('RN16: o banco recusa aprovador igual ao criador em movimentacao e descarte', async () => {
@@ -225,5 +253,122 @@ describe('banco MySQL (RN03, esquema, auditoria)', { skip: !habilitado && 'defin
     }
     const [[cabeca]] = await app.query('SELECT ultimo_hash FROM auditoria_cabeca WHERE id = 1');
     assert.equal(cabeca.ultimo_hash, linhas[TOTAL - 1].hash_registro);
+  });
+
+  // ------------------------------------------------------------------ outbox sobre MySQL real
+
+  describe('outbox sobre MySQL real', () => {
+    const unidade = () => criarUnidadeDeTrabalho({ pool: app });
+
+    definirContratoDoLedger({
+      test,
+      criarAmbiente: async () => {
+        await ddl.query('TRUNCATE TABLE registro_ledger'); // isola cada cenário (DELETE é negado pelo trigger; TRUNCATE só o DDL faz)
+        return { unidade: unidade() };
+      },
+    });
+
+    test('TX2 de verdade: projeção + PUBLICADO + auditoria encadeada confirmam juntas; falha na projeção desfaz tudo', async () => {
+      await ddl.query('TRUNCATE TABLE registro_ledger');
+      const banco = unidade();
+      const sufixo = crypto.randomUUID().replaceAll('-', '');
+      const did = `did:legal:custodian:${sufixo}`;
+      const admin = await banco.intervenientes.criarGerado({ perfilCodigo: 'ADMIN', login: `adm-${sufixo.slice(0, 8)}`, nome: 'Admin', did: `did:legal:admin:${sufixo}`, senhaHash: 'h' });
+      const alvo = await banco.intervenientes.criarGerado({ perfilCodigo: 'CUSTODIA', login: `usr-${sufixo.slice(0, 8)}`, nome: 'Alvo', did, senhaHash: 'h' });
+      const agora = new Date();
+      const credencialId = `urn:uuid:${crypto.randomUUID()}`;
+      const etapas = [
+        ['USUARIO_REGISTRAR_DID', 'DID_REGISTRO', { intervenienteId: alvo, keyId: `${did}#key-1`, publicKeyMultibase: 'z6MkTeste' }],
+        ['USUARIO_ATIVAR_DID', 'DID_ATIVACAO', { intervenienteId: alvo }],
+        ['USUARIO_EMITIR_VC', 'VC_PERMISSAO', { intervenienteId: alvo, emissorId: admin, credencialId, emitidaEm: agora.toISOString(), validaAte: new Date(agora.getTime() + 86400000).toISOString() }],
+      ];
+      for (const [evento, tipo, comando] of etapas) {
+        await banco.ledger.inserirPendente({
+          operationId: `urn:uuid:${crypto.randomUUID()}`, tipoEnvelope: tipo, envelopeJson: '{"x": 1}', hashCanonico: HASH_A,
+          comandoJson: JSON.stringify(comando), agregadoId: did, solicitanteId: admin, entidadeOrigem: 'interveniente',
+          registroOrigemId: alvo, evento: `${evento}#1`, expiraEm: new Date(agora.getTime() + 600000),
+        });
+      }
+
+      let falharProjecao = true;
+      const projetores = criarProjetores({ carteira: {} });
+      const comFalha = { ...projetores, USUARIO_ATIVAR_DID: async (...args) => { if (falharProjecao) throw new Error('queda'); return projetores.USUARIO_ATIVAR_DID(...args); } };
+      const publicadas = [];
+      const processador = criarProcessadorDaOutbox({
+        unidade: banco, gateway: { publicar: async (op) => { publicadas.push(op.id); return {}; } }, projetores: comFalha,
+        agora: () => new Date(), aleatorio: () => 0,
+      });
+
+      assert.equal(await processador.processarProxima(), true); // registro: ok
+      assert.equal(await processador.processarProxima(), true); // ativação: projeção cai -> PENDENTE com backoff
+      const [[meio]] = await app.query('SELECT identidade_estado, situacao FROM interveniente WHERE id = ?', [alvo]);
+      assert.deepEqual({ ...meio }, { identidade_estado: 'PENDENTE_ATIVACAO', situacao: 'GERADO' }, 'a TX2 que falhou não deixou rastro');
+      const [[auditorias]] = await app.query("SELECT COUNT(*) AS n FROM log_auditoria WHERE acao = 'OPERACAO_PUBLICADA' AND registro_id IN (SELECT id FROM registro_ledger WHERE agregado_id = ?)", [did]);
+      assert.equal(auditorias.n, 1, 'só a TX2 do registro foi auditada');
+
+      falharProjecao = false;
+      await app.query("UPDATE registro_ledger SET proxima_tentativa_em = NULL WHERE agregado_id = ?", [did]);
+      while (await processador.processarProxima()) { /* ativação e VC */ }
+      const [[fim]] = await app.query('SELECT identidade_estado, situacao FROM interveniente WHERE id = ?', [alvo]);
+      assert.deepEqual({ ...fim }, { identidade_estado: 'ATIVA', situacao: 'ATIVO' });
+      const [[credenciais]] = await app.query('SELECT COUNT(*) AS n FROM credencial WHERE identificador = ?', [credencialId]);
+      assert.equal(credenciais.n, 1);
+      const [operacoes] = await app.query('SELECT estado, tentativas FROM registro_ledger WHERE agregado_id = ? ORDER BY id', [did]);
+      assert.deepEqual(operacoes.map((o) => o.estado), ['PUBLICADO', 'PUBLICADO', 'PUBLICADO']);
+      assert.equal(operacoes[1].tentativas, 2);
+    });
+
+    test('duas instâncias da API processando ao mesmo tempo: cada operação é publicada uma vez e a auditoria não bifurca', async () => {
+      await ddl.query('TRUNCATE TABLE registro_ledger');
+      const banco = unidade();
+      const sufixo = crypto.randomUUID().replaceAll('-', '');
+      const solicitante = await banco.intervenientes.criarGerado({ perfilCodigo: 'ADMIN', login: `adm-${sufixo.slice(0, 8)}`, nome: 'Admin', did: `did:legal:admin:${sufixo}`, senhaHash: 'h' });
+      const TOTAL = 16;
+      const [[cabecaAntes]] = await app.query('SELECT ultimo_id, ultimo_hash FROM auditoria_cabeca WHERE id = 1');
+      for (let i = 0; i < TOTAL; i += 1) {
+        await banco.ledger.inserirPendente({
+          operationId: `urn:uuid:${crypto.randomUUID()}`, tipoEnvelope: 'OPERACAO_ASSINADA', envelopeJson: '{}', hashCanonico: HASH_A,
+          agregadoId: `did:legal:delegate:${sufixo}-${i % 4}`, solicitanteId: solicitante, entidadeOrigem: 'interveniente',
+          registroOrigemId: solicitante, evento: `TESTE#${i}`, expiraEm: new Date(Date.now() + 600000),
+        });
+      }
+      const publicacoes = [];
+      const instancia = () => criarProcessadorDaOutbox({
+        unidade: criarUnidadeDeTrabalho({ pool: app }),
+        gateway: { publicar: async (op) => { publicacoes.push({ id: op.id, agregado: op.agregadoId }); await new Promise((r) => setImmediate(r)); return {}; } },
+        projetores: { TESTE: async () => {} },
+      });
+      const [a, b] = [instancia(), instancia()];
+      const rodar = async (processador) => { while (await processador.processarProxima()) { /* drena */ } };
+      await Promise.all([rodar(a), rodar(b), rodar(a), rodar(b)]);
+      await rodar(a); // recolhe o que algum deadlock tenha adiado
+
+      assert.equal(publicacoes.length, TOTAL);
+      assert.equal(new Set(publicacoes.map((p) => p.id)).size, TOTAL, 'nenhuma operação publicada duas vezes');
+      for (let agregado = 0; agregado < 4; agregado += 1) {
+        const ids = publicacoes.filter((p) => p.agregado.endsWith(`-${agregado}`)).map((p) => Number(p.id));
+        assert.deepEqual(ids, [...ids].sort((x, y) => x - y), `agregado ${agregado} publicado fora de ordem`);
+      }
+      const [estados] = await app.query('SELECT DISTINCT estado FROM registro_ledger');
+      assert.deepEqual(estados, [{ estado: 'PUBLICADO' }]);
+
+      const [cadeia] = await app.query(
+        `SELECT id, hash_anterior, hash_registro, acao, entidade, registro_id, interveniente_id, data_hora, ip, user_agent
+           FROM log_auditoria WHERE id > ? ORDER BY id`, [cabecaAntes.ultimo_id ?? 0]);
+      assert.equal(cadeia.length, TOTAL, 'uma linha de auditoria por TX2');
+      assert.equal(cadeia[0].hash_anterior, cabecaAntes.ultimo_hash, 'a cadeia desta rodada parte da cabeça anterior');
+      for (let i = 1; i < cadeia.length; i += 1) {
+        assert.equal(cadeia[i].hash_anterior, cadeia[i - 1].hash_registro, `elo ${i}: a cadeia bifurcou`);
+      }
+      const [[cabeca]] = await app.query('SELECT ultimo_hash FROM auditoria_cabeca WHERE id = 1');
+      assert.equal(cabeca.ultimo_hash, cadeia.at(-1).hash_registro);
+      const ultimo = cadeia.at(-1);
+      const recalculado = calcularHashDoRegistro(ultimo.hash_anterior, {
+        acao: ultimo.acao, entidade: ultimo.entidade, registro_id: Number(ultimo.registro_id),
+        interveniente_id: ultimo.interveniente_id === null ? null : Number(ultimo.interveniente_id),
+        data_hora: ultimo.data_hora, ip: ultimo.ip, user_agent: ultimo.user_agent,
+      });
+      assert.equal(recalculado, ultimo.hash_registro, 'o hash do último elo é reproduzível');
+    });
   });
 });

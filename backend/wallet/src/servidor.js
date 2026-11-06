@@ -38,6 +38,15 @@ async function lerCorpoJson(req) {
   }
 }
 
+/** Segmento de URL percentual-codificado; malformado (ex.: "%E0%A4%A") é erro do cliente, não 500. */
+function decodificar(segmento) {
+  try {
+    return decodeURIComponent(segmento);
+  } catch {
+    throw requisicaoInvalida('Identificador malformado na URL.');
+  }
+}
+
 function montarRotas(servico) {
   const handleDe = (casamento) => {
     if (!PADRAO_HANDLE.test(casamento[1])) throw new ErroWallet(401, 'WALLET_SESSAO_INVALIDA', 'Sessão inexistente ou expirada.');
@@ -51,9 +60,11 @@ function montarRotas(servico) {
     { metodo: 'POST', caminho: '/v1/identities', status: 201,
       tratar: (_c, corpo) => servico.criarIdentidade({ did: corpoObjeto(corpo).did, senha: corpo.password, tipoChave: corpo.tipoChave }) },
     { metodo: 'GET', caminho: `/v1/identities/${SEGMENTO}`,
-      tratar: (c) => servico.consultarIdentidade(decodeURIComponent(c[1])) },
+      tratar: (c) => servico.consultarIdentidade(decodificar(c[1])) },
     { metodo: 'POST', caminho: `/v1/identities/${SEGMENTO}/registration-proof`,
-      tratar: (c, corpo) => servico.assinarRegistroDeDid({ did: decodeURIComponent(c[1]), senha: corpoObjeto(corpo).password, comando: corpo.command }) },
+      tratar: (c, corpo) => servico.assinarRegistroDeDid({ did: decodificar(c[1]), senha: corpoObjeto(corpo).password, comando: corpo.command }) },
+    { metodo: 'POST', caminho: `/v1/identities/${SEGMENTO}/rotation-commit`,
+      tratar: (c, corpo) => servico.confirmarRotacao({ did: decodificar(c[1]), keyId: corpoObjeto(corpo).keyId, publicKeyMultibase: corpo.publicKeyMultibase }) },
     { metodo: 'POST', caminho: '/v1/sessions', status: 201,
       tratar: (_c, corpo) => servico.abrirSessao({ did: corpoObjeto(corpo).did, senha: corpo.password }) },
     { metodo: 'DELETE', caminho: `/v1/sessions/${SEGMENTO}`, status: 204,
@@ -62,6 +73,10 @@ function montarRotas(servico) {
       tratar: (c, corpo) => servico.assinarOperacao(handleDe(c), corpoObjeto(corpo).envelope) },
     { metodo: 'POST', caminho: `/v1/sessions/${SEGMENTO}/sign-credential`,
       tratar: (c, corpo) => servico.assinarCredencial(handleDe(c), corpoObjeto(corpo).credential) },
+    { metodo: 'POST', caminho: `/v1/sessions/${SEGMENTO}/rotation-candidate`, status: 201,
+      tratar: (c, corpo) => servico.prepararRotacao(handleDe(c), { senha: corpoObjeto(corpo).password }) },
+    { metodo: 'POST', caminho: `/v1/sessions/${SEGMENTO}/sign-rotation`,
+      tratar: (c, corpo) => servico.assinarRotacao(handleDe(c), corpoObjeto(corpo).command) },
     { metodo: 'POST', caminho: `/v1/sessions/${SEGMENTO}/sign-command`,
       tratar: (c, corpo) => servico.assinarComando(handleDe(c), corpoObjeto(corpo).command) },
   ].map((rota) => ({ ...rota, padrao: new RegExp(`^${rota.caminho}$`), modelo: rota.caminho.replace(SEGMENTO, ':id') }));

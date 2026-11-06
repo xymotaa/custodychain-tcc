@@ -113,7 +113,7 @@ function criarCasosDeUsoDeSessao({
     return { sessaoId: sessao.id, usuario: paraUsuarioPublico(usuario) };
   }
 
-  /** Sessão viva + usuário ainda ativo; caso contrário encerra tudo e lança 401. */
+  /** Sessão viva + usuário ainda ativo; caso contrário encerra tudo e lança 401. `registro` é a linha interna do usuário (não vai ao cliente). */
   async function obterSessaoAtual(sessaoId) {
     const sessao = sessoes.obter(sessaoId);
     if (!sessao) throw sessaoInvalida();
@@ -123,7 +123,7 @@ function criarCasosDeUsoDeSessao({
       await encerrarHandleDaWallet(sessao.handleDaWallet);
       throw sessaoInvalida();
     }
-    return { sessao, usuario: paraUsuarioPublico(usuario) };
+    return { sessao, usuario: paraUsuarioPublico(usuario), registro: usuario };
   }
 
   async function encerrar({ sessaoId, ip, userAgent }) {

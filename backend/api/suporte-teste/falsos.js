@@ -1,25 +1,57 @@
 // Autoria: Lucas Barros Mota (2026)
-// Wallet, repositório e auditoria FALSOS (em memória) + servidor real da API sobre eles.
+// Wallet, gateway/ledger e banco FALSOS (em memória) + servidor real da API sobre eles, com relógio falso.
 'use strict';
 
 const crypto = require('node:crypto');
 const { criarApp } = require('../src/http/app');
 const { criarCasosDeUsoDeSessao } = require('../src/application/sessao');
+const { criarCasosDeUsoDeUsuarios } = require('../src/application/usuarios');
+const { criarCasosDeUsoDeTrocaDeSenha } = require('../src/application/trocaDeSenha');
+const { criarCasosDeUsoDeOperacoes } = require('../src/application/operacoes');
+const { criarProjetores } = require('../src/application/projetores');
+const { criarProcessadorDaOutbox, criarWorkerDaOutbox } = require('../src/application/outbox');
 const { SessoesEmMemoria } = require('../src/infra/sessoesEmMemoria');
 const { LimitadorDeFalhas } = require('../src/domain/limitadorDeFalhas');
 const { gerarHashDeSenha, conferirSenha, criarConferidorFalso } = require('../src/infra/hashSenha');
 const { ErroDeServico } = require('../src/infra/clienteDeServico');
+const { criarBancoEmMemoria } = require('./bancoEmMemoria');
+const { criarGatewayFalso } = require('./gatewayFalso');
 
 const SCRYPT_RAPIDO = Object.freeze({ n: 4096, r: 8, p: 1 });
 const SENHA_ADMIN = 'senha-do-admin-123';
+const INSTANTE_INICIAL = Date.parse('2027-01-15T08:00:00.000Z');
 
-/** Wallet falsa: guarda DID -> { senha, keyId, publicKeyMultibase } e handles abertos. */
+const erroDaWallet = (status, codigo) => new ErroDeServico('wallet', status, codigo, `wallet: ${codigo}`);
+const chaveDeTeste = (texto) => `z6Mk${crypto.createHash('sha256').update(texto).digest('hex').slice(0, 40)}`;
+const proximoIdDeChave = (keyId) => keyId.replace(/-(\d+)$/, (_, n) => `-${Number(n) + 1}`);
+
+/**
+ * Wallet falsa: DID -> { senha, keyId, publicKeyMultibase } e handles abertos. `falharNaProxima(metodo, erro)`
+ * injeta UMA falha na próxima chamada ao método (para testar cada etapa parcial).
+ */
 function criarCarteiraFalsa() {
   const identidades = new Map();
+  const candidatas = new Map();
   const handles = new Map();
-  const chamadas = { abrirSessao: 0, encerrarSessao: [] };
+  const falhasAgendadas = new Map();
+  const chamadas = { abrirSessao: 0, encerrarSessao: [], confirmarRotacao: [], prepararRotacao: 0 };
+
+  const comFalha = (metodo, funcao) => async (...argumentos) => {
+    const falha = falhasAgendadas.get(metodo);
+    if (falha) {
+      falhasAgendadas.delete(metodo);
+      throw falha;
+    }
+    return funcao(...argumentos);
+  };
+  const didDoHandle = (handle) => {
+    if (!handles.has(handle)) throw erroDaWallet(401, 'WALLET_SESSAO_INVALIDA');
+    return handles.get(handle);
+  };
+
   const carteira = {
-    identidades, handles, chamadas,
+    identidades, candidatas, handles, chamadas,
+    falharNaProxima: (metodo, erro = erroDaWallet(0, 'INDISPONIVEL')) => { falhasAgendadas.set(metodo, erro); },
     cadastrar: ({ did, senha, keyId = `${did}#auth-1`, publicKeyMultibase = 'z6MkpublicaDeTeste' }) => {
       identidades.set(did, { senha, keyId, publicKeyMultibase });
     },
@@ -35,21 +67,68 @@ function criarCarteiraFalsa() {
     },
     encerrarSessao: async (handle) => { chamadas.encerrarSessao.push(handle); handles.delete(handle); },
     assinarOperacao: async (handle) => {
-      if (!handles.has(handle)) throw new ErroDeServico('wallet', 401, 'WALLET_SESSAO_INVALIDA', 'sessão inválida');
+      didDoHandle(handle);
       return { assinada: true };
     },
+    criarIdentidade: comFalha('criarIdentidade', async ({ did, senha, tipoChave }) => {
+      if (identidades.has(did)) throw erroDaWallet(409, 'WALLET_IDENTIDADE_JA_EXISTE');
+      const keyId = `${did}#${tipoChave === 'admin' ? 'auth' : 'key'}-1`;
+      const publicKeyMultibase = chaveDeTeste(keyId + senha);
+      identidades.set(did, { senha, keyId, publicKeyMultibase });
+      return { did, keyId, algorithm: 'Ed25519', publicKeyMultibase };
+    }),
+    consultarIdentidade: comFalha('consultarIdentidade', async (did) => {
+      const identidade = identidades.get(did);
+      if (!identidade) throw erroDaWallet(404, 'WALLET_IDENTIDADE_NAO_ENCONTRADA');
+      return { did, keyId: identidade.keyId, algorithm: 'Ed25519', publicKeyMultibase: identidade.publicKeyMultibase };
+    }),
+    assinarRegistroDeDid: comFalha('assinarRegistroDeDid', async ({ did, senha, comando }) => {
+      const identidade = identidades.get(did);
+      if (!identidade || identidade.senha !== senha) throw erroDaWallet(401, 'WALLET_CREDENCIAIS_INVALIDAS');
+      return { did, keyId: identidade.keyId, algorithm: 'Ed25519', signature: `prova-de-posse-${comando.commandId}` };
+    }),
+    assinarComando: comFalha('assinarComando', async (handle, comando) => {
+      const did = didDoHandle(handle);
+      return { did, keyId: identidades.get(did).keyId, algorithm: 'Ed25519', signature: `assinatura-${comando.commandId}` };
+    }),
+    assinarCredencial: comFalha('assinarCredencial', async (handle, credencial) => {
+      const did = didDoHandle(handle);
+      return {
+        ...credencial,
+        proof: { type: 'CustodyChainEd25519Signature2026', verificationMethod: identidades.get(did).keyId, proofValue: `vc-${credencial.id}` },
+      };
+    }),
+    prepararRotacao: comFalha('prepararRotacao', async (handle, { senha }) => {
+      chamadas.prepararRotacao += 1;
+      const did = didDoHandle(handle);
+      const keyId = proximoIdDeChave(identidades.get(did).keyId);
+      const candidata = { senha, keyId, publicKeyMultibase: chaveDeTeste(keyId + senha) };
+      candidatas.set(did, candidata);
+      return { did, keyId, algorithm: 'Ed25519', publicKeyMultibase: candidata.publicKeyMultibase };
+    }),
+    assinarRotacao: comFalha('assinarRotacao', async (handle, comando) => {
+      const did = didDoHandle(handle);
+      if (!candidatas.has(did)) throw erroDaWallet(409, 'WALLET_ROTACAO_NAO_PREPARADA');
+      return {
+        currentKeyProof: { keyId: identidades.get(did).keyId, signature: `atual-${comando.commandId}` },
+        newKeyProof: { keyId: candidatas.get(did).keyId, signature: `nova-${comando.commandId}` },
+      };
+    }),
+    /** Idempotente como a real: a candidata vira a chave ativa e a senha nova passa a valer. */
+    confirmarRotacao: comFalha('confirmarRotacao', async ({ did, keyId, publicKeyMultibase }) => {
+      chamadas.confirmarRotacao.push({ did, keyId, publicKeyMultibase });
+      const candidata = candidatas.get(did);
+      if (candidata?.keyId === keyId) {
+        if (candidata.publicKeyMultibase !== publicKeyMultibase) throw erroDaWallet(409, 'WALLET_ROTACAO_DIVERGENTE');
+        identidades.set(did, { senha: candidata.senha, keyId, publicKeyMultibase: candidata.publicKeyMultibase });
+        candidatas.delete(did);
+      } else if (identidades.get(did)?.keyId !== keyId) {
+        throw erroDaWallet(404, 'WALLET_ROTACAO_NAO_ENCONTRADA');
+      }
+      return { did, keyId, status: 'ACTIVE' };
+    }),
   };
   return carteira;
-}
-
-function criarRepositorioFalso() {
-  const usuarios = new Map();
-  return {
-    usuarios,
-    adicionar: (usuario) => { usuarios.set(usuario.id, usuario); },
-    buscarPorLogin: async (login) => [...usuarios.values()].find((u) => u.login.toLowerCase() === login.toLowerCase()) ?? null,
-    buscarPorId: async (id) => usuarios.get(id) ?? null,
-  };
 }
 
 async function usuarioAdmin(sobrescritas = {}) {
@@ -61,26 +140,31 @@ async function usuarioAdmin(sobrescritas = {}) {
   };
 }
 
+/**
+ * Sobe a API real sobre banco em memória. Por padrão wallet e gateway são FALSOS; `opcoes.carteira`,
+ * `opcoes.gateway`, `opcoes.relogio` e `opcoes.admin` (did, keyId, publicKeyMultibase já criados na wallet e
+ * no ledger) permitem ligar a wallet, o gateway e o chaincode REAIS (ver pilhaReal.js).
+ */
 async function iniciarApi(opcoes = {}) {
-  const relogio = { agora: Date.parse('2027-01-15T08:00:00.000Z') };
-  const carteira = criarCarteiraFalsa();
-  const repositorio = criarRepositorioFalso();
-  const admin = await usuarioAdmin();
+  const relogio = opcoes.relogio ?? { agora: INSTANTE_INICIAL };
+  const agora = () => new Date(relogio.agora);
+  const carteira = opcoes.carteira ?? criarCarteiraFalsa();
+  const banco = criarBancoEmMemoria({ agora });
+  const gateway = opcoes.gateway ?? criarGatewayFalso({ agora });
+  const repositorio = banco.intervenientes;
+  const admin = await usuarioAdmin(opcoes.admin);
   repositorio.adicionar(admin);
-  carteira.cadastrar({ did: admin.did, senha: SENHA_ADMIN, keyId: admin.keyId, publicKeyMultibase: admin.publicKeyMultibase });
+  if (!opcoes.carteira) carteira.cadastrar({ did: admin.did, senha: SENHA_ADMIN, keyId: admin.keyId, publicKeyMultibase: admin.publicKeyMultibase });
+  if (!opcoes.gateway) gateway.semearDidAtivo({ did: admin.did, keyId: admin.keyId, publicKeyMultibase: admin.publicKeyMultibase });
+  if (opcoes.auditoriaFalha) banco.falhas.auditoria = opcoes.auditoriaFalha;
 
-  const eventosDeAuditoria = [];
-  const auditoria = {
-    registrar: async (evento) => {
-      if (opcoes.auditoriaFalha?.(evento)) throw new Error('banco fora do ar');
-      eventosDeAuditoria.push(evento);
-    },
-  };
   const falsoChamadas = { conferidorFalso: 0 };
   const conferidorFalso = criarConferidorFalso(SCRYPT_RAPIDO);
   const logsDeErro = [];
+  const registrarErro = (linha) => logsDeErro.push(linha);
   const sessoes = new SessoesEmMemoria({ agora: () => relogio.agora });
   const limitador = new LimitadorDeFalhas({ agora: () => relogio.agora });
+  const gerarHashRapido = (senha) => gerarHashDeSenha(senha, SCRYPT_RAPIDO);
   const casosDeUsoDeSessao = criarCasosDeUsoDeSessao({
     repositorio,
     conferirSenha,
@@ -88,10 +172,35 @@ async function iniciarApi(opcoes = {}) {
       falsoChamadas.conferidorFalso += 1;
       return conferidorFalso(senha);
     },
-    carteira, limitador, sessoes, auditoria,
+    carteira, limitador, sessoes, auditoria: banco.auditoria, registrarErro,
+  });
+
+  const projetoresReais = criarProjetores({ carteira });
+  const falhas = { projecao: opcoes.projecaoFalha ?? null };
+  const projetores = Object.fromEntries(Object.entries(projetoresReais).map(([evento, projetar]) => [
+    evento,
+    async (...argumentos) => {
+      if (falhas.projecao?.(evento)) throw new Error('banco indisponível na projeção');
+      return projetar(...argumentos);
+    },
+  ]));
+  const processador = criarProcessadorDaOutbox({
+    unidade: banco.unidade, gateway, projetores, agora, aleatorio: () => 1, registrarErro,
+  });
+  const worker = criarWorkerDaOutbox({ processador, registrarErro });
+  const dependenciasDeEscrita = {
+    unidade: banco.unidade, carteira, gateway, conferirSenha, gerarHashDeSenha: gerarHashRapido,
+    acordarWorker: () => {}, // nos testes o ciclo é manual (drenar), para observar cada estado intermediário
+    aoPerderSessao: (ator) => { sessoes.destruir(ator.sessaoId); },
+    agora,
+  };
+  const app = criarApp({
+    casosDeUsoDeSessao,
+    casosDeUsoDeUsuarios: criarCasosDeUsoDeUsuarios(dependenciasDeEscrita),
+    casosDeUsoDeTrocaDeSenha: criarCasosDeUsoDeTrocaDeSenha({ ...dependenciasDeEscrita, limitador }),
+    casosDeUsoDeOperacoes: criarCasosDeUsoDeOperacoes({ unidade: banco.unidade }),
     registrarErro: (linha) => logsDeErro.push(linha),
   });
-  const app = criarApp({ casosDeUsoDeSessao, registrarErro: (linha) => logsDeErro.push(linha) });
   const servidor = await new Promise((resolver) => { const s = app.listen(0, '127.0.0.1', () => resolver(s)); });
   const base = `http://127.0.0.1:${servidor.address().port}`;
 
@@ -106,12 +215,23 @@ async function iniciarApi(opcoes = {}) {
   };
   const entrar = (login = 'admin', senha = SENHA_ADMIN) => chamar('POST', '/api/sessao', { corpo: { login, senha } });
   const cookieDe = (resposta) => (resposta.cabecalhos.get('set-cookie') ?? '').split(';')[0];
+  /** Entra e devolve o cookie (falha o teste se o login não for aceito). */
+  const cookieDeEntrada = async (login, senha) => {
+    const resposta = await entrar(login, senha);
+    if (resposta.status !== 200) throw new Error(`login de ${login} recusado: ${resposta.status}`);
+    return cookieDe(resposta);
+  };
 
   return {
-    relogio, carteira, repositorio, admin, eventosDeAuditoria, falsoChamadas, logsDeErro, sessoes, limitador,
-    chamar, entrar, cookieDe, base,
+    relogio, carteira, repositorio, admin, banco, gateway, processador, worker, falhas, logsDeErro, sessoes, limitador, falsoChamadas,
+    get eventosDeAuditoria() { return banco.auditoria.eventos; },
+    drenar: () => worker.drenar(),
+    avancar: (ms) => { relogio.agora += ms; },
+    chamar, entrar, cookieDe, cookieDeEntrada, base,
     fechar: () => new Promise((resolver) => servidor.close(resolver)),
   };
 }
 
-module.exports = { iniciarApi, criarCarteiraFalsa, usuarioAdmin, SENHA_ADMIN, SCRYPT_RAPIDO };
+module.exports = {
+  iniciarApi, criarCarteiraFalsa, usuarioAdmin, erroDaWallet, SENHA_ADMIN, SCRYPT_RAPIDO, INSTANTE_INICIAL,
+};

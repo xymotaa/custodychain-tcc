@@ -20,6 +20,7 @@ const PADRAO_DID_ADMIN = /^did:legal:admin:[a-zA-Z0-9._-]{3,128}$/;
 const PADRAO_IDENTIFICADOR = /^urn:uuid:[0-9a-fA-F-]{36}$/;
 const PADRAO_NONCE = /^[A-Za-z0-9_-]{22,128}$/;
 const PADRAO_OPERACAO = /^[A-Z_]{3,64}$/;
+const PADRAO_ID_DE_CHAVE = /^(.+)#(auth|key)-(\d+)$/;
 
 /** Tipo do comando -> campo que identifica o DID que assina (precisa ser o da sessão). */
 const CAMPO_SIGNATARIO_POR_COMANDO = Object.freeze({
@@ -30,6 +31,12 @@ const CAMPO_SIGNATARIO_POR_COMANDO = Object.freeze({
 });
 
 const ehObjeto = (valor) => valor !== null && typeof valor === 'object' && !Array.isArray(valor);
+
+/** `did#key-1` -> `did#key-2` (o chaincode exige essa sequência na rotação; o prefixo auth/key se mantém). */
+function proximoIdDeChave(keyId) {
+  const partes = PADRAO_ID_DE_CHAVE.exec(keyId);
+  return `${partes[1]}#${partes[2]}-${Number(partes[3]) + 1}`;
+}
 
 function exigir(condicao, mensagem) {
   if (!condicao) throw requisicaoInvalida(mensagem);
@@ -53,6 +60,9 @@ function exigirJanelaValida(inicioIso, fimIso, agoraMs, descricao) {
 }
 
 class ServicoWallet {
+  /** Chaves candidatas de rotações em curso, destravadas: did -> { keyId, publicKeyMultibase, chavePrivada }. */
+  #candidatas = new Map();
+
   constructor({ armazenamento, sessoes, agora = Date.now, parametrosScrypt = cripto.PARAMETROS_SCRYPT }) {
     this.armazenamento = armazenamento;
     this.sessoes = sessoes;
@@ -200,6 +210,79 @@ class ServicoWallet {
       throw erro;
     }
     return { did, keyId: registro.keyId, algorithm: 'Ed25519', signature: assinarCanonico(comando, chavePrivada) };
+  }
+
+  // ------------------------------------------------------------ rotação de chave (troca de senha)
+
+  /**
+   * Passo 1: gera a chave candidata, cifrada pela NOVA senha, e a guarda à parte. A chave ativa e a senha
+   * antiga continuam valendo até `confirmarRotacao`. Devolve só dados públicos.
+   */
+  async prepararRotacao(handle, { senha }) {
+    const sessao = this.sessoes.obter(handle);
+    exigir(typeof senha === 'string' && senha.length >= cripto.SENHA_MINIMA,
+      `A senha deve ter pelo menos ${cripto.SENHA_MINIMA} caracteres.`);
+    exigir(PADRAO_ID_DE_CHAVE.test(sessao.keyId), 'A chave da sessão não segue o formato de identificador esperado.');
+    const keyId = proximoIdDeChave(sessao.keyId);
+    const { publicKeyMultibase, cifrada, chavePrivada } = await cripto.criarChaveCifrada({
+      did: sessao.did, keyId, senha, parametros: this.parametrosScrypt,
+    });
+    this.armazenamento.guardarCandidata({
+      did: sessao.did, keyId, publicKeyMultibase, cifrada, criadaEm: new Date(this.agora()).toISOString(),
+    });
+    this.#candidatas.set(sessao.did, { keyId, publicKeyMultibase, chavePrivada });
+    return { did: sessao.did, keyId, algorithm: 'Ed25519', publicKeyMultibase };
+  }
+
+  /**
+   * Passo 2: assina o comando de rotação com a chave da sessão (atual) E com a candidata (dupla prova).
+   * O comando precisa descrever exatamente a rotação desta sessão para a candidata preparada.
+   */
+  assinarRotacao(handle, comando) {
+    const sessao = this.sessoes.obter(handle);
+    const candidata = this.#candidatas.get(sessao.did);
+    if (!candidata) {
+      throw new ErroWallet(409, 'WALLET_ROTACAO_NAO_PREPARADA', 'Não há rotação preparada para esta identidade.');
+    }
+    const novoMetodo = ehObjeto(comando) ? comando.newVerificationMethod : undefined;
+    exigir(ehObjeto(comando) && comando.type === 'CustodyChainDidKeyRotation' && comando.version === 1
+      && comando.subjectDid === sessao.did && comando.currentKeyId === sessao.keyId
+      && comando.algorithm === 'Ed25519' && comando.canonicalization === CANONICALIZACAO
+      && typeof comando.nonce === 'string' && PADRAO_NONCE.test(comando.nonce)
+      && ehObjeto(novoMetodo) && novoMetodo.id === candidata.keyId && novoMetodo.type === 'Multikey'
+      && novoMetodo.controller === sessao.did && novoMetodo.publicKeyMultibase === candidata.publicKeyMultibase,
+    'O comando de rotação não corresponde à sessão e à chave candidata preparada.');
+    this.#exigirMetadadosDeComando(comando);
+    this.armazenamento.registrarAssinaturaDeOperacao({
+      operationId: comando.commandId, hash: hashCanonico(comando), did: sessao.did, keyId: sessao.keyId,
+      assinadaEm: new Date(this.agora()).toISOString(),
+    });
+    return {
+      currentKeyProof: { keyId: sessao.keyId, signature: assinarCanonico(comando, sessao.chavePrivada) },
+      newKeyProof: { keyId: candidata.keyId, signature: assinarCanonico(comando, candidata.chavePrivada) },
+    };
+  }
+
+  /**
+   * Passo 3, chamado só depois de o ledger confirmar a rotação: a candidata vira a chave ativa (a antiga é
+   * aposentada) de forma atômica e as sessões vivas do DID passam a assinar com ela. Idempotente.
+   */
+  confirmarRotacao({ did, keyId, publicKeyMultibase }) {
+    exigir(typeof did === 'string' && PADRAO_DID.test(did) && typeof keyId === 'string' && keyId.startsWith(`${did}#`)
+      && typeof publicKeyMultibase === 'string' && publicKeyMultibase.length > 0,
+    'did, keyId e publicKeyMultibase são obrigatórios.');
+    const resultado = this.armazenamento.promoverCandidata({
+      did, keyId, publicKeyMultibase, promovidaEm: new Date(this.agora()).toISOString(),
+    });
+    if (resultado === null) {
+      throw new ErroWallet(404, 'WALLET_ROTACAO_NAO_ENCONTRADA', 'Não há chave candidata com esse identificador.');
+    }
+    const candidata = this.#candidatas.get(did);
+    if (candidata?.keyId === keyId && candidata.publicKeyMultibase === publicKeyMultibase) {
+      this.sessoes.trocarChave(did, candidata);
+      this.#candidatas.delete(did);
+    }
+    return { did, keyId, status: 'ACTIVE' };
   }
 
   #exigirMetadadosDeComando(comando) {

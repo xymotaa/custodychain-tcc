@@ -8,9 +8,12 @@ const CHAVE = 'cc.sessao';
 export const sessao = writable(ler(CHAVE));
 export const perfilAtual = derived(sessao, ($sessao) => $sessao?.perfil ?? null);
 
+/** Verdadeiro enquanto o servidor exige a troca da senha provisória (só existe no modo api). */
+export const trocaDeSenhaPendente = derived(sessao, ($sessao) => $sessao?.deveTrocarSenha === true);
+
 export function definirSessao(usuario) {
-  const { id, nome, login, perfil } = usuario;
-  const dados = { id, nome, login, perfil };
+  const { id, nome, login, perfil, deveTrocarSenha } = usuario;
+  const dados = { id, nome, login, perfil, ...(deveTrocarSenha === undefined ? {} : { deveTrocarSenha }) };
   gravar(CHAVE, dados);
   sessao.set(dados);
 }
