@@ -1,14 +1,15 @@
 {
-    "name": "asset-transfer-basic",
+    "name": "custodychain-gateway",
     "version": "1.0.0",
-    "description": "Asset Transfer Basic Application implemented in JavaScript using fabric-gateway",
+    "description": "Gateway CustodyChain entre a API e o Fabric (derivado de leandroloffi/CustodyChain)",
     "engines": {
         "node": ">=18"
     },
     "scripts": {
         "lint": "eslint src",
         "pretest": "npm run lint",
-        "start": "node src/app.js"
+        "start": "node src/app.js",
+        "test": "node --test"
     },
     "engineStrict": true,
     "author": "Hyperledger",
@@ -16,7 +17,6 @@
     "dependencies": {
         "@grpc/grpc-js": "^1.12.2",
         "@hyperledger/fabric-gateway": "^1.7.0",
-        "cors": "^2.8.5",
         "express": "^4.21.1"
     },
     "devDependencies": {

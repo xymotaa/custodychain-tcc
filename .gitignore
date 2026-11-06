@@ -5,6 +5,7 @@
 !.env.example
 !.env.demo
 backend/wallet/data/
+backend/run/
 backend/**/anexos/
 backend/**/storage/
 *.sql.gz

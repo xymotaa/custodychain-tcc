@@ -1,0 +1,80 @@
+// Autoria: Lucas Barros Mota (2026)
+// Acesso à tabela interveniente (e credencial do próprio interveniente). SQL puro e parametrizado.
+// Usa o papel "app" do banco: SELECT/INSERT/UPDATE apenas (RN03).
+'use strict';
+
+const COLUNAS = `
+  i.id, i.login, i.nome, i.did, i.senha_hash AS senhaHash, i.deve_trocar_senha AS deveTrocarSenha,
+  i.key_id AS keyId, i.public_key_multibase AS publicKeyMultibase,
+  i.identidade_estado AS identidadeEstado, i.situacao, p.codigo AS perfilCodigo, p.nome AS perfilNome,
+  p.metodo_did AS metodoDid`;
+const BASE = `SELECT ${COLUNAS} FROM interveniente i JOIN perfil p ON p.id = i.perfil_id`;
+
+const paraUsuario = (linha) => (linha ? { ...linha, id: String(linha.id), deveTrocarSenha: Boolean(linha.deveTrocarSenha) } : null);
+
+function criarRepositorioDeIntervenientes(executor) {
+  return {
+    async buscarPorLogin(login) {
+      const [linhas] = await executor.query(`${BASE} WHERE i.login = ? LIMIT 1`, [login]);
+      return paraUsuario(linhas[0]);
+    },
+
+    async buscarPorId(id) {
+      const [linhas] = await executor.query(`${BASE} WHERE i.id = ? LIMIT 1`, [id]);
+      return paraUsuario(linhas[0]);
+    },
+
+    async existeAdminAtivo() {
+      const [linhas] = await executor.query(
+        `SELECT 1 FROM interveniente i JOIN perfil p ON p.id = i.perfil_id
+         WHERE p.codigo = 'ADMIN' AND i.situacao = 'ATIVO' LIMIT 1`,
+      );
+      return linhas.length > 0;
+    },
+
+    /** Cria o administrador ainda sem chave: o estado só vira ATIVA depois do registro no ledger. */
+    async criarAdminPendente({ login, nome, did, senhaHash }) {
+      const [resultado] = await executor.query(
+        `INSERT INTO interveniente (perfil_id, login, nome, did, senha_hash, deve_trocar_senha, identidade_estado, situacao)
+         SELECT id, ?, ?, ?, ?, 0, 'PENDENTE_ATIVACAO', 'GERADO' FROM perfil WHERE codigo = 'ADMIN'`,
+        [login, nome, did, senhaHash],
+      );
+      return String(resultado.insertId);
+    },
+
+    /** Preenche a projeção da identidade (chave só pode ser gravada uma vez; trigger RN03). */
+    async ativarIdentidade({ id, keyId, publicKeyMultibase }) {
+      await executor.query(
+        `UPDATE interveniente
+            SET key_id = ?, public_key_multibase = ?, identidade_estado = 'ATIVA', situacao = 'ATIVO',
+                ativado_em = COALESCE(ativado_em, UTC_TIMESTAMP(6))
+          WHERE id = ?`,
+        [keyId, publicKeyMultibase, id],
+      );
+    },
+
+    async atualizarSenhaHash({ id, senhaHash }) {
+      await executor.query('UPDATE interveniente SET senha_hash = ? WHERE id = ?', [senhaHash, id]);
+    },
+
+    async buscarCredencialDePermissaoVigente(titularId) {
+      const [linhas] = await executor.query(
+        `SELECT identificador, valida_ate AS validaAte FROM credencial
+          WHERE titular_id = ? AND tipo = 'PERMISSAO' AND situacao = 'VIGENTE'
+          ORDER BY id DESC LIMIT 1`,
+        [titularId],
+      );
+      return linhas[0] ?? null;
+    },
+
+    async inserirCredencialDePermissao({ identificador, titularId, emissorId, emitidaEm, validaAte }) {
+      await executor.query(
+        `INSERT INTO credencial (identificador, tipo, situacao, titular_id, emissor_id, emitida_em, valida_ate)
+         VALUES (?, 'PERMISSAO', 'VIGENTE', ?, ?, ?, ?)`,
+        [identificador, titularId, emissorId, emitidaEm, validaAte],
+      );
+    },
+  };
+}
+
+module.exports = { criarRepositorioDeIntervenientes };

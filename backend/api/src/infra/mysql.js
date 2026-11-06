@@ -35,4 +35,8 @@ async function conectar(papel, banco) {
   return mysql.createConnection(opcoesConexao(papel, banco));
 }
 
-module.exports = { opcoesConexao, conectar };
+function criarPool(papel, banco) {
+  return mysql.createPool({ ...opcoesConexao(papel, banco), connectionLimit: 10 });
+}
+
+module.exports = { opcoesConexao, conectar, criarPool };

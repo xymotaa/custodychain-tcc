@@ -1,0 +1,11 @@
+{
+  "name": "custodychain-wallet",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Wallet custodial do CustodyChain: guarda as chaves Ed25519 dos usuarios (cifradas pela senha de login) e assina. Nunca exporta chave.",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --env-file-if-exists=../.env src/main.js",
+    "test": "node --test"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "custodychain-chaincode",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chaincode custodychain: DIDs, credenciais de permissao e operacoes assinadas (Fatia 1).",
+  "main": "index.js",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "fabric-chaincode-node start",
+    "test": "node --test",
+    "sync-compartilhado": "cp ../shared/c14n.cjs ../shared/ed25519.cjs lib/compartilhado/"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "fabric-contract-api": "~2.5",
+    "fabric-shim": "~2.5"
+  }
+}

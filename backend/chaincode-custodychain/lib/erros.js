@@ -1,0 +1,33 @@
+// Autoria: Lucas Barros Mota (2026)
+// Todo erro do chaincode começa com `CC_<CODIGO>:`. O gateway mapeia pelo código, nunca por trecho
+// de mensagem. A lista de códigos e o status HTTP correspondente estão em
+// backend/contracts/chaincode-error-codes.json (um teste garante que ambos coincidem).
+'use strict';
+
+const CODIGOS = Object.freeze({
+  ARGUMENTO_INVALIDO: 'CC_ARGUMENTO_INVALIDO',
+  COMANDO_INVALIDO: 'CC_COMANDO_INVALIDO',
+  ENVELOPE_INVALIDO: 'CC_ENVELOPE_INVALIDO',
+  ESCOPO_INVALIDO: 'CC_ESCOPO_INVALIDO',
+  JANELA_TEMPORAL: 'CC_JANELA_TEMPORAL',
+  ASSINATURA_INVALIDA: 'CC_ASSINATURA_INVALIDA',
+  AUTO_REVOGACAO: 'CC_AUTO_REVOGACAO',
+  MSP_NAO_AUTORIZADO: 'CC_MSP_NAO_AUTORIZADO',
+  NAO_AUTORIZADO: 'CC_NAO_AUTORIZADO',
+  DID_NAO_ENCONTRADO: 'CC_DID_NAO_ENCONTRADO',
+  CREDENCIAL_NAO_ENCONTRADA: 'CC_CREDENCIAL_NAO_ENCONTRADA',
+  OPERACAO_NAO_ENCONTRADA: 'CC_OPERACAO_NAO_ENCONTRADA',
+  DID_JA_EXISTE: 'CC_DID_JA_EXISTE',
+  BOOTSTRAP_CONCLUIDO: 'CC_BOOTSTRAP_CONCLUIDO',
+  CONFLITO_IDEMPOTENCIA: 'CC_CONFLITO_IDEMPOTENCIA',
+  VERSAO_CONFLITANTE: 'CC_VERSAO_CONFLITANTE',
+  ESTADO_INVALIDO: 'CC_ESTADO_INVALIDO',
+  ULTIMO_ADMIN: 'CC_ULTIMO_ADMIN',
+  GOVERNANCA_INVALIDA: 'CC_GOVERNANCA_INVALIDA',
+});
+
+function erroCC(codigo, mensagem) {
+  return new Error(`${codigo}: ${mensagem}`);
+}
+
+module.exports = { CODIGOS, erroCC };

@@ -1,20 +1,36 @@
 #!/usr/bin/env bash
 # Autoria: Lucas Barros Mota (2026)
-# Orquestração local do CustodyChain. Nesta fatia: up | stop | status (apenas MySQL cctcc).
+# Orquestração local do CustodyChain: up | stop | status | seed | deploy-cc.
 #
 # Regras de segurança (não negociáveis):
-#   - só opera no projeto compose "cctcc"; jamais usa filtros globais do Docker;
-#   - nunca derruba a rede Fabric, nem toca em contêineres que não sejam do projeto cctcc;
-#   - .env só é criado se não existir; segredos nunca são impressos.
+#   - só opera no projeto compose "cctcc" e nos três processos Node próprios (wallet, gateway, API),
+#     controlados por arquivo de PID em backend/run/ e conferidos pelo diretório de trabalho antes de
+#     qualquer sinal; nunca mata processo por nome e jamais usa filtros globais do Docker;
+#   - nunca derruba a rede Fabric (ela é gerenciada à parte; `stop` não toca nos contêineres dela);
+#   - .env só é criado se não existir e só ganha chaves AUSENTES; segredos nunca são impressos;
+#   - senha nunca vai em argumento de linha de comando nem em variável exportada.
 set -euo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND="$RAIZ/backend"
 ARQUIVO_ENV="$BACKEND/.env"
+MODELO_SERVICOS="$BACKEND/servicos.modelo"
+PASTA_EXECUCAO="$BACKEND/run"
 COMPOSE=(docker compose -p cctcc -f "$BACKEND/compose.yaml" --env-file "$ARQUIVO_ENV")
 CONTEINER_MYSQL="cctcc-mysql"
+SERVICOS=(wallet gateway api)
+
+# Rede Fabric de teste. Por padrão, a deste repositório; defina FABRIC_NETWORK_DIR para usar outra já em
+# execução (o diretório precisa ter organizations/peerOrganizations com o material criptográfico).
+FABRIC_NETWORK_DIR="${FABRIC_NETWORK_DIR:-$BACKEND/network}"
+CANAL="${CHANNEL_NAME:-mychannel}"
+NOME_CHAINCODE="custodychain"
+CC_VERSAO="${CC_VERSION:-1.0}"
+CC_SEQUENCIA="${CC_SEQUENCE:-1}"
 
 gerar_segredo() { openssl rand -hex 24; }
+
+# ---------------------------------------------------------------------------------------------- .env
 
 garantir_env() {
   if [[ -e "$ARQUIVO_ENV" ]]; then
@@ -36,6 +52,32 @@ garantir_env() {
   echo "backend/.env criado com segredos aleatórios (permissão 0600)."
 }
 
+tem_chave_no_env() { grep -q "^$1=" "$ARQUIVO_ENV"; }
+
+# Valor de uma chave do .env, apenas para repassar a um processo filho (nunca impresso).
+valor_do_env() { grep -m1 "^$1=" "$ARQUIVO_ENV" | cut -d= -f2-; }
+
+# Acrescenta ao .env as chaves de servicos.modelo que ainda não existem. As existentes não são tocadas.
+garantir_chaves_dos_servicos() {
+  local acrescentadas=0
+  while IFS= read -r linha || [[ -n "$linha" ]]; do
+    [[ -z "$linha" || "$linha" == \#* ]] && continue
+    local chave="${linha%%=*}"
+    tem_chave_no_env "$chave" && continue
+    # Garante quebra de linha no fim do arquivo antes de acrescentar.
+    if [[ -s "$ARQUIVO_ENV" && -n "$(tail -c1 "$ARQUIVO_ENV")" ]]; then printf '\n' >>"$ARQUIVO_ENV"; fi
+    if [[ "$linha" == *"__gerado_por_custody_sh__"* ]]; then
+      printf '%s=%s\n' "$chave" "$(gerar_segredo)" >>"$ARQUIVO_ENV"
+    else
+      printf '%s\n' "$linha" >>"$ARQUIVO_ENV"
+    fi
+    acrescentadas=$((acrescentadas + 1))
+  done <"$MODELO_SERVICOS"
+  echo "backend/.env: $acrescentadas chave(s) de serviço acrescentada(s); as existentes foram mantidas."
+}
+
+# --------------------------------------------------------------------------------------------- MySQL
+
 aguardar_mysql_saudavel() {
   local tentativas=60
   until [[ "$(docker inspect -f '{{.State.Health.Status}}' "$CONTEINER_MYSQL" 2>/dev/null || true)" == "healthy" ]]; do
@@ -44,28 +86,224 @@ aguardar_mysql_saudavel() {
   done
 }
 
+# ----------------------------------------------------------------------------------- processos Node
+
+diretorio_do_servico() {
+  case "$1" in
+    wallet) echo "$BACKEND/wallet" ;;
+    gateway) echo "$BACKEND/gateway" ;;
+    api) echo "$BACKEND/api" ;;
+  esac
+}
+
+entrada_do_servico() {
+  case "$1" in
+    wallet|api) echo "src/main.js" ;;
+    gateway) echo "src/app.js" ;;
+  esac
+}
+
+arquivo_pid() { echo "$PASTA_EXECUCAO/$1.pid"; }
+arquivo_log() { echo "$PASTA_EXECUCAO/$1.log"; }
+
+porta_do_servico() {
+  case "$1" in
+    wallet) valor_do_env WALLET_PORT ;;
+    gateway) valor_do_env GATEWAY_PORT ;;
+    api) valor_do_env API_PORT ;;
+  esac
+}
+
+# Imprime o PID do serviço SOMENTE se o PID gravado está vivo e roda no diretório esperado.
+# Um PID reaproveitado por outro programa nunca é confundido com o nosso.
+pid_do_servico() {
+  local arquivo pid esperado
+  arquivo="$(arquivo_pid "$1")"
+  [[ -r "$arquivo" ]] || return 1
+  pid="$(<"$arquivo")"
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+  esperado="$(diretorio_do_servico "$1")"
+  [[ "$(readlink "/proc/$pid/cwd" 2>/dev/null || true)" == "$esperado" ]] || return 1
+  # O diretório sozinho não basta (um `npm test` do usuário em backend/api teria o mesmo cwd):
+  # a linha de comando precisa ser a do serviço, `node ... src/<entrada>.js`.
+  local linha
+  linha="$(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null || true)"
+  [[ "$linha" == node\ * && "$linha" == *" $(entrada_do_servico "$1") "* ]] || return 1
+  echo "$pid"
+}
+
+# Variáveis mínimas de cada serviço (o gateway e a wallet não recebem as senhas do MySQL).
+iniciar_servico() {
+  local nome="$1" diretorio porta
+  diretorio="$(diretorio_do_servico "$nome")"
+  porta="$(porta_do_servico "$nome")"
+  if pid_do_servico "$nome" >/dev/null; then
+    echo "$nome já está em execução (PID $(pid_do_servico "$nome"))."
+    return
+  fi
+  mkdir -p "$PASTA_EXECUCAO"
+  chmod 700 "$PASTA_EXECUCAO"
+  (
+    cd "$diretorio"
+    case "$nome" in
+      wallet)
+        export WALLET_SERVICE_TOKEN WALLET_PORT="$porta"
+        WALLET_SERVICE_TOKEN="$(valor_do_env WALLET_SERVICE_TOKEN)"
+        comando=(node src/main.js) ;;
+      gateway)
+        export GATEWAY_SERVICE_TOKEN GATEWAY_PORT="$porta" CHAINCODE_NAME="$NOME_CHAINCODE" CHANNEL_NAME="$CANAL"
+        export CRYPTO_PATH="$FABRIC_NETWORK_DIR/organizations/peerOrganizations/org1.example.com"
+        GATEWAY_SERVICE_TOKEN="$(valor_do_env GATEWAY_SERVICE_TOKEN)"
+        comando=(node src/app.js) ;;
+      api)
+        comando=(node --env-file="$ARQUIVO_ENV" src/main.js) ;;
+    esac
+    : >>"$(arquivo_log "$nome")"
+    chmod 600 "$(arquivo_log "$nome")"
+    setsid "${comando[@]}" >>"$(arquivo_log "$nome")" 2>&1 </dev/null &
+    echo $! >"$(arquivo_pid "$nome")"
+  )
+  echo "$nome iniciado (log: backend/run/$nome.log)."
+}
+
+aguardar_servico() {
+  local nome="$1" url="$2" esperado="$3" tentativas=30 codigo
+  while ((tentativas-- > 0)); do
+    codigo="$(curl -s -o /dev/null -w '%{http_code}' "$url" 2>/dev/null || true)"
+    [[ "$codigo" == "$esperado" ]] && return 0
+    pid_do_servico "$nome" >/dev/null || { echo "$nome terminou durante a partida; veja backend/run/$nome.log" >&2; return 1; }
+    sleep 1
+  done
+  echo "$nome não respondeu a tempo; veja backend/run/$nome.log" >&2
+  return 1
+}
+
+parar_servico() {
+  local nome="$1" pid tentativas=20
+  if ! pid="$(pid_do_servico "$nome")"; then
+    rm -f "$(arquivo_pid "$nome")"
+    echo "$nome não está em execução."
+    return
+  fi
+  kill "$pid"
+  while ((tentativas-- > 0)) && kill -0 "$pid" 2>/dev/null; do sleep 0.5; done
+  if kill -0 "$pid" 2>/dev/null; then
+    echo "$nome (PID $pid) não encerrou após SIGTERM; encerre manualmente." >&2
+    return 1
+  fi
+  rm -f "$(arquivo_pid "$nome")"
+  echo "$nome encerrado."
+}
+
+# ---------------------------------------------------------------------------------------- comandos
+
 cmd_up() {
   garantir_env
+  garantir_chaves_dos_servicos
   "${COMPOSE[@]}" up -d
   aguardar_mysql_saudavel
   (cd "$BACKEND/api" && npm install --no-audit --no-fund --silent && npm run --silent migrate)
+  (cd "$BACKEND/gateway" && npm install --no-audit --no-fund --silent)
   echo "cctcc-mysql no ar em 127.0.0.1:3308; migrations aplicadas."
+
+  iniciar_servico wallet
+  aguardar_servico wallet "http://127.0.0.1:$(porta_do_servico wallet)/health" 200
+  iniciar_servico gateway
+  aguardar_servico gateway "http://127.0.0.1:$(porta_do_servico gateway)/saude" 200
+  iniciar_servico api
+  # Sem cookie, GET /api/sessao responde 401: é a prova de que a API está de pé.
+  aguardar_servico api "http://127.0.0.1:$(porta_do_servico api)/api/sessao" 401
+  echo "Serviços no ar: wallet :$(porta_do_servico wallet), gateway :$(porta_do_servico gateway), API :$(porta_do_servico api) (todos em 127.0.0.1)."
 }
 
-cmd_stop() { docker compose -p cctcc stop; }
+cmd_stop() {
+  local servico
+  for servico in api gateway wallet; do parar_servico "$servico"; done
+  docker compose -p cctcc stop
+}
+
+status_do_servico() {
+  local nome="$1" pid porta
+  porta="$(porta_do_servico "$nome")"
+  if pid="$(pid_do_servico "$nome")"; then
+    echo "  $nome: em execução (PID $pid, 127.0.0.1:$porta)"
+  else
+    echo "  $nome: parado"
+  fi
+}
 
 cmd_status() {
   docker compose -p cctcc ps
   if [[ -r "$ARQUIVO_ENV" ]]; then
+    echo "Serviços Node:"
+    local servico
+    for servico in "${SERVICOS[@]}"; do status_do_servico "$servico"; done
+    local resposta
+    resposta="$(curl -s "http://127.0.0.1:$(porta_do_servico gateway)/saude" 2>/dev/null || true)"
+    echo "  gateway/Fabric: ${resposta:-sem resposta}"
     (cd "$BACKEND/api" && node --env-file="$ARQUIVO_ENV" -e '
       const { conectar } = require("./src/infra/mysql");
       (async () => {
         const c = await conectar("ddl");
         const [r] = await c.query("SELECT versao, aplicada_em FROM schema_migrations ORDER BY versao");
         console.log("Migrations aplicadas:", r.length ? r.map((l) => l.versao).join(", ") : "nenhuma");
+        const [[a]] = await c.query("SELECT COUNT(*) AS n FROM interveniente i JOIN perfil p ON p.id = i.perfil_id WHERE p.codigo = \"ADMIN\" AND i.situacao = \"ATIVO\"");
+        console.log("Administradores ativos:", a.n);
         await c.end();
       })().catch((e) => { console.log("Banco inacessível:", e.code ?? e.message); });')
   fi
+}
+
+# Cria o primeiro administrador (bootstrap do DID e da VC). A senha é lida sem eco e segue por pipe de
+# builtin (printf) para a entrada padrão do Node: não aparece em argv, ambiente nem histórico.
+cmd_seed() {
+  [[ -t 0 ]] || { echo "seed é interativo: execute em um terminal." >&2; exit 1; }
+  pid_do_servico wallet >/dev/null || { echo "A wallet não está em execução; rode ./custody.sh up." >&2; exit 1; }
+  pid_do_servico gateway >/dev/null || { echo "O gateway não está em execução; rode ./custody.sh up." >&2; exit 1; }
+
+  local login nome senha confirmacao
+  read -r -p "Login do administrador (minúsculas, 3 a 60 caracteres): " login
+  read -r -p "Nome completo: " nome
+  read -r -s -p "Senha (mínimo 12 caracteres): " senha; echo
+  read -r -s -p "Confirme a senha: " confirmacao; echo
+  if [[ "$senha" != "$confirmacao" ]]; then echo "As senhas não coincidem." >&2; exit 1; fi
+  if ((${#senha} < 12)); then echo "A senha deve ter pelo menos 12 caracteres." >&2; exit 1; fi
+
+  printf '%s\n%s\n%s\n' "$login" "$nome" "$senha" | (cd "$BACKEND/api" && node --env-file="$ARQUIVO_ENV" scripts/seed-admin.js)
+  unset senha confirmacao
+}
+
+# Implanta o chaincode `custodychain` na rede JÁ EXISTENTE (lifecycle: package, install, approve, commit).
+# Idempotente: se já está commitado na versão/sequência pedidas, não faz nada. Para atualizar, informe
+# CC_VERSION e CC_SEQUENCE maiores. Não derruba nem recria a rede.
+cmd_deploy_cc() {
+  local organizacoes="$FABRIC_NETWORK_DIR/organizations/peerOrganizations/org1.example.com"
+  [[ -d "$organizacoes" ]] || {
+    echo "Material criptográfico não encontrado em $FABRIC_NETWORK_DIR/organizations." >&2
+    echo "Suba a rede (o Fabric é gerenciado à parte) ou defina FABRIC_NETWORK_DIR para a rede em execução." >&2
+    exit 1
+  }
+  (cd "$BACKEND/chaincode-custodychain" && npm install --no-audit --no-fund --silent)
+
+  cd "$FABRIC_NETWORK_DIR"
+  local confirmado
+  confirmado="$(
+    export FABRIC_CFG_PATH="$FABRIC_NETWORK_DIR/../config"
+    export PATH="$FABRIC_NETWORK_DIR/../bin:$PATH"
+    # shellcheck disable=SC1091
+    set +u # os scripts do Fabric usam variáveis não definidas
+    source scripts/utils.sh && source scripts/envVar.sh && setGlobals 1 >/dev/null
+    peer lifecycle chaincode querycommitted -C "$CANAL" -n "$NOME_CHAINCODE" 2>/dev/null || true
+  )"
+  if [[ "$confirmado" == *"Sequence: $CC_SEQUENCIA,"* ]]; then
+    echo "O chaincode $NOME_CHAINCODE (sequência $CC_SEQUENCIA) já está commitado em $CANAL; nada a fazer."
+    return
+  fi
+
+  ./network.sh deployCC -c "$CANAL" -ccn "$NOME_CHAINCODE" -ccp "$BACKEND/chaincode-custodychain" \
+    -ccl javascript -ccv "$CC_VERSAO" -ccs "$CC_SEQUENCIA"
+  rm -f "$FABRIC_NETWORK_DIR/$NOME_CHAINCODE.tar.gz"
+  echo "Chaincode $NOME_CHAINCODE implantado em $CANAL (versão $CC_VERSAO, sequência $CC_SEQUENCIA)."
 }
 
 nao_implementado() { echo "'$1' não implementado nesta fatia." >&2; exit 2; }
@@ -76,6 +314,8 @@ case "${1:-}" in
   up) cmd_up ;;
   stop) cmd_stop ;;
   status) cmd_status ;;
-  seed|deploy-cc|simular-adulteracao|backup) nao_implementado "$1" ;;
+  seed) cmd_seed ;;
+  deploy-cc) cmd_deploy_cc ;;
+  simular-adulteracao|backup) nao_implementado "$1" ;;
   *) uso ;;
 esac

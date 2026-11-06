@@ -2,13 +2,20 @@
   "name": "custodychain-api",
   "version": "0.1.0",
   "private": true,
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
+    "start": "node --env-file-if-exists=../.env src/main.js",
     "migrate": "node --env-file-if-exists=../.env scripts/migrate.js",
+    "seed": "node --env-file-if-exists=../.env scripts/seed-admin.js",
     "test": "node --env-file-if-exists=../.env --test",
-    "test:integration": "CCTCC_TEST_DB=1 node --env-file-if-exists=../.env --test"
+    "test:integration": "CCTCC_TEST_DB=1 node --env-file-if-exists=../.env --test",
+    "e2e:identidade": "CCTCC_E2E=1 node --env-file-if-exists=../.env --test test/e2e-identidade.test.js",
+    "gateway:get": "node --env-file-if-exists=../.env scripts/consulta-gateway.js"
   },
   "dependencies": {
+    "express": "^4.21.1",
     "mysql2": "^3.11.0"
   }
 }

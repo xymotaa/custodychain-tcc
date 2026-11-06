@@ -1,0 +1,11 @@
+# Autoria: Lucas Barros Mota (2026)
+# Chaves de ambiente dos serviços da Fatia 1 (wallet, gateway, API). ./custody.sh up acrescenta ao
+# backend/.env SOMENTE as que estiverem ausentes (nunca reescreve as existentes). Valores
+# "__gerado_por_custody_sh__" viram segredos aleatórios (openssl rand), jamais impressos.
+# Estas linhas devem ser espelhadas em backend/.env.example (documentação das variáveis).
+WALLET_SERVICE_TOKEN=__gerado_por_custody_sh__
+GATEWAY_SERVICE_TOKEN=__gerado_por_custody_sh__
+# 3000 costuma estar ocupada pelo gateway original do Loffi em ambiente de desenvolvimento.
+WALLET_PORT=3010
+GATEWAY_PORT=3001
+API_PORT=3020
