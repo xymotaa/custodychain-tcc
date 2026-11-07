@@ -55,7 +55,7 @@ const LIMITE_OPERACAO = 32768;
 const OPERACOES_PERMITIDAS_EM_VC = new Set([
   'PERICIA_INICIAR', 'PERICIA_RECEBER', 'LACRE_ROMPER', 'LAUDO_EMITIR', 'AMOSTRA_FRACIONAR', 'AMOSTRA_UNIFICAR',
   'AMOSTRA_CONSUMIR', 'AMOSTRA_EXAURIR', 'COLETA_REGISTRAR', 'REMESSA_CRIAR', 'REMESSA_RECEBER',
-  'REMESSA_RECUSAR', 'GUARDA_REGISTRAR', 'DESTINACAO_SOLICITAR',
+  'REMESSA_RECUSAR', 'GUARDA_REGISTRAR', 'DESTINACAO_SOLICITAR', 'DESTINACAO_APROVAR', 'DESTINACAO_RECUSAR',
 ]);
 
 // Perfil da VC -> método do DID do titular e operações que o escopo pode listar.
@@ -72,6 +72,10 @@ const ESCOPO_POR_PERFIL = Object.freeze({
     metodoDid: 'did:legal:custodian', exigeAtivo: true,
     operacoes: ['REMESSA_CRIAR', 'REMESSA_RECEBER', 'REMESSA_RECUSAR', 'GUARDA_REGISTRAR', 'DESTINACAO_SOLICITAR'],
   },
+  // RN20: "credencial de magistrado" = VC de permissão cujo titular tem o método did:legal do perfil que a matriz
+  // autoriza a aprovar a destinação (ADMIN: did:legal:admin; EXTERNO, o órgão judicial externo: did:legal:judge).
+  ADMIN: { metodoDid: 'did:legal:admin', exigeAtivo: false, operacoes: ['DESTINACAO_APROVAR', 'DESTINACAO_RECUSAR'] },
+  EXTERNO: { metodoDid: 'did:legal:judge', exigeAtivo: false, operacoes: ['DESTINACAO_APROVAR', 'DESTINACAO_RECUSAR'] },
 });
 
 const ehObjetoSimples = (valor) => valor !== null && typeof valor === 'object' && !Array.isArray(valor);

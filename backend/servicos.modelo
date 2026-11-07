@@ -9,3 +9,8 @@ GATEWAY_SERVICE_TOKEN=__gerado_por_custody_sh__
 WALLET_PORT=3010
 GATEWAY_PORT=3001
 API_PORT=3020
+# Gateway só em HTTPS (RNF03). A API valida o certificado dele com a CA LOCAL do projeto: custody.sh up gera a CA e o
+# certificado em backend/certs (gitignored, chaves 0600) e preenche o caminho da CA abaixo. Nunca desligue a validação.
+GATEWAY_CA_CERT=__caminho_da_ca_local__
+# Definidas por custody.sh só para o processo do gateway (não vão ao .env): GATEWAY_TLS_CERT e GATEWAY_TLS_KEY.
+# A wallet continua em HTTP em loopback (127.0.0.1) com token de serviço; TLS nela não faz parte desta fatia.

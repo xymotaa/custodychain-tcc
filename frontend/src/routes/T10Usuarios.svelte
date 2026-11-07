@@ -4,6 +4,7 @@
   import Card from '../lib/ui/Card.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Modal from '../lib/ui/Modal.svelte';
+  import ConfirmDialog from '../lib/ui/ConfirmDialog.svelte';
   import Input from '../lib/ui/Input.svelte';
   import Select from '../lib/ui/Select.svelte';
   import Skeleton from '../lib/ui/Skeleton.svelte';
@@ -13,8 +14,9 @@
   import SimuladoBadge from '../lib/ui/SimuladoBadge.svelte';
   import { criarCarga } from '../lib/ui/carga.svelte.js';
   import { avisar } from '../lib/ui/toast.js';
-  import { listarUsuarios, criarUsuario } from '../lib/data/index.js';
+  import { listarUsuarios, criarUsuario, revogarPermissao, resetarSenha, suportaAdministracaoDeUsuarios } from '../lib/data/index.js';
   import { PERFIS, ROTULO_PERFIL } from '../lib/policy.js';
+  import { sessao } from '../lib/stores/session.js';
 
   const carga = criarCarga(listarUsuarios);
   const colunas = [
@@ -31,6 +33,50 @@
   let perfil = $state('');
   let erro = $state('');
   let enviando = $state(false);
+
+  // Ações administrativas (só no modo api): revogar a VC de permissão (RN17) e redefinir a senha (D1).
+  let alvoDaRevogacao = $state(null);
+  let revogarAberto = $state(false);
+  let revogando = $state(false);
+  let alvoDoReset = $state(null);
+  let resetAberto = $state(false);
+  let senhaProvisoria = $state('');
+  let erroDoReset = $state('');
+  let redefinindo = $state(false);
+
+  async function revogar() {
+    revogando = true;
+    try {
+      await revogarPermissao(alvoDaRevogacao.id);
+      avisar('sucesso', 'Credencial revogada. O usuário segue autenticado, mas não consegue mais registrar operações.');
+      revogarAberto = false;
+    } catch (e) {
+      avisar('erro', e.message);
+    } finally {
+      revogando = false;
+    }
+  }
+
+  function abrirReset(usuario) {
+    alvoDoReset = usuario;
+    senhaProvisoria = erroDoReset = '';
+    resetAberto = true;
+  }
+
+  async function redefinir(evento) {
+    evento.preventDefault();
+    redefinindo = true;
+    try {
+      await resetarSenha(alvoDoReset.id, senhaProvisoria);
+      resetAberto = false;
+      avisar('sucesso', 'Senha redefinida. O usuário precisa trocá-la no próximo acesso.');
+    } catch (e) {
+      erroDoReset = e.message;
+    } finally {
+      senhaProvisoria = '';
+      redefinindo = false;
+    }
+  }
 
   function abrir() {
     nome = login = senha = perfil = erro = '';
@@ -76,9 +122,37 @@
         {:else if coluna.chave === 'nome'}{u.nome}{#if u.simulado !== false}<span class="ml-2"><SimuladoBadge /></span>{/if}{#if u.situacao === 'GERADO'}<span class="ml-2 text-xs text-muted">Ativação pendente</span>{/if}
         {:else}{u[coluna.chave]}{/if}
       {/snippet}
+      {#snippet acoes(u)}
+        {#if suportaAdministracaoDeUsuarios && u.situacao === 'ATIVO'}
+          <Button tamanho="sm" variante="secundaria" onclick={() => { alvoDaRevogacao = u; revogarAberto = true; }}>Revogar permissão</Button>
+          {#if u.id !== $sessao.id}<Button tamanho="sm" variante="secundaria" onclick={() => abrirReset(u)}>Redefinir senha</Button>{/if}
+        {/if}
+      {/snippet}
     </DataTable>
   {/if}
 </Card>
+
+<ConfirmDialog
+  bind:aberto={revogarAberto}
+  titulo="Revogar permissão"
+  mensagem={`A credencial de permissão de ${alvoDaRevogacao?.nome ?? ''} será revogada no ledger. O usuário continua entrando, mas suas próximas operações serão recusadas.`}
+  rotuloConfirmar="Revogar"
+  perigo
+  carregando={revogando}
+  onconfirmar={revogar}
+/>
+
+<Modal bind:aberto={resetAberto} titulo="Redefinir senha">
+  <form id="form-reset" onsubmit={redefinir} class="space-y-4" novalidate>
+    <p class="text-sm text-muted">{alvoDoReset?.nome}: defina uma senha provisória (mínimo de 12 caracteres). A chave dele é substituída e ele precisa trocar a senha no próximo acesso.</p>
+    <Input rotulo="Senha provisória" type="password" bind:value={senhaProvisoria} autocomplete="new-password" ajuda="Até a troca, o administrador conhece a senha que abre a chave do usuário." obrigatorio />
+    {#if erroDoReset}<p role="alert" class="text-sm font-medium text-danger">{erroDoReset}</p>{/if}
+  </form>
+  {#snippet rodape()}
+    <Button variante="secundaria" desabilitado={redefinindo} onclick={() => (resetAberto = false)}>Cancelar</Button>
+    <Button tipo="submit" form="form-reset" carregando={redefinindo}>Redefinir</Button>
+  {/snippet}
+</Modal>
 
 <Modal bind:aberto titulo="Novo usuário">
   <form id="form-usuario" onsubmit={criar} class="space-y-4" novalidate>

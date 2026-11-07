@@ -52,7 +52,7 @@ function exigirJsonNasEscritas(req, res, next) {
  */
 function criarApp({
   casosDeUsoDeSessao, casosDeUsoDeUsuarios, casosDeUsoDeTrocaDeSenha, casosDeUsoDeOperacoes,
-  casosDeUsoDeVestigios, casosDeUsoDeCustodia, casosDeUsoDeAnexos, casosDoVerificador, limiteDeAnexoBytes = LIMITE_PADRAO_DE_ANEXO_BYTES,
+  casosDeUsoDeVestigios, casosDeUsoDeCustodia, casosDoArquivo, casosDeUsoDeAnexos, casosDoVerificador, limiteDeAnexoBytes = LIMITE_PADRAO_DE_ANEXO_BYTES,
   cookieSeguro = false, registrarErro = console.error,
 }) {
   const app = express();
@@ -135,6 +135,17 @@ function criarApp({
       const { ator, origem } = req.contexto;
       res.status(202).json(await casosDeUsoDeUsuarios.criarUsuario({ ator, login, nome, perfil, senha, origem }));
     }));
+
+    app.post('/api/usuarios/:id/revogar-permissao', autenticada(), rota(async (req, res) => {
+      const { ator, origem } = req.contexto;
+      res.status(202).json(await casosDeUsoDeUsuarios.revogarPermissao({ ator, usuarioId: req.params.id, origem }));
+    }));
+
+    app.post('/api/usuarios/:id/resetar-senha', autenticada(), rota(async (req, res) => {
+      const { ator, origem } = req.contexto;
+      const { senhaProvisoria } = corpoDaRequisicao(req);
+      res.status(202).json(await casosDeUsoDeUsuarios.resetarSenha({ ator, usuarioId: req.params.id, senhaProvisoria, origem }));
+    }));
   }
 
   if (casosDeUsoDeOperacoes) {
@@ -178,6 +189,13 @@ function criarApp({
 
     app.get('/api/destinatarios', autenticada(), rota(async (req, res) => {
       res.json({ destinatarios: await casosDeUsoDeCustodia.listarDestinatarios({ ator: req.contexto.ator }) });
+    }));
+  }
+
+  if (casosDoArquivo) {
+    // Pesquisa paginada; os filtros chegam como query string e são validados no caso de uso.
+    app.get('/api/arquivo', autenticada(), rota(async (req, res) => {
+      res.json(await casosDoArquivo.consultar({ ator: req.contexto.ator, filtros: req.query }));
     }));
   }
 

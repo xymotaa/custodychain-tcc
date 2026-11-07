@@ -14,12 +14,14 @@ const { criarCasosDeUsoDeOperacoes } = require('../src/application/operacoes');
 const { criarCasosDeUsoDeVestigios } = require('../src/application/vestigios');
 const { criarCasosDeUsoDeCustodia } = require('../src/application/custodia');
 const { criarCasosDeUsoDeAnexos } = require('../src/application/anexos');
+const { criarCasosDeUsoDoArquivo } = require('../src/application/arquivo');
 const { criarCasosDoVerificador } = require('../src/application/verificador');
 const { criarArmazemDeAnexos } = require('../src/infra/armazemDeAnexos');
 const { criarProjetores, criarProjetoresDeFalha } = require('../src/application/projetores');
 const { criarProcessadorDaOutbox, criarWorkerDaOutbox } = require('../src/application/outbox');
 const { SessoesEmMemoria } = require('../src/infra/sessoesEmMemoria');
 const { LimitadorDeFalhas } = require('../src/domain/limitadorDeFalhas');
+const { LimitadorPorIp, AgregadorDeFalhasDeLogin } = require('../src/domain/limitadoresDeLogin');
 const { gerarHashDeSenha, conferirSenha, criarConferidorFalso } = require('../src/infra/hashSenha');
 const { ErroDeServico } = require('../src/infra/clienteDeServico');
 const { criarBancoEmMemoria } = require('./bancoEmMemoria');
@@ -122,6 +124,21 @@ function criarCarteiraFalsa() {
         newKeyProof: { keyId: candidatas.get(did).keyId, signature: `nova-${comando.commandId}` },
       };
     }),
+    /** Reset administrativo: candidata do TITULAR sob a senha provisória (a chave e a senha atuais seguem valendo). */
+    prepararRecuperacao: comFalha('prepararRecuperacao', async ({ did, senha }) => {
+      chamadas.prepararRecuperacao = (chamadas.prepararRecuperacao ?? 0) + 1;
+      const identidade = identidades.get(did);
+      if (!identidade) throw erroDaWallet(404, 'WALLET_IDENTIDADE_NAO_ENCONTRADA');
+      const keyId = proximoIdDeChave(identidade.keyId);
+      const candidata = { senha, keyId, publicKeyMultibase: chaveDeTeste(keyId + senha) };
+      candidatas.set(did, candidata);
+      return { did, keyId, algorithm: 'Ed25519', publicKeyMultibase: candidata.publicKeyMultibase };
+    }),
+    assinarRecuperacao: comFalha('assinarRecuperacao', async (handle, comando) => {
+      const admin = didDoHandle(handle);
+      if (!candidatas.has(comando.recoveryRequest?.subjectDid)) throw erroDaWallet(409, 'WALLET_ROTACAO_NAO_PREPARADA');
+      return { adminKeyId: identidades.get(admin).keyId, adminSignature: `admin-${comando.commandId}`, candidateSignature: `candidata-${comando.commandId}` };
+    }),
     /** Idempotente como a real: a candidata vira a chave ativa e a senha nova passa a valer. */
     confirmarRotacao: comFalha('confirmarRotacao', async ({ did, keyId, publicKeyMultibase }) => {
       chamadas.confirmarRotacao.push({ did, keyId, publicKeyMultibase });
@@ -181,9 +198,14 @@ async function iniciarApi(opcoes = {}) {
       return conferidorFalso(senha);
     },
     carteira, limitador, sessoes, auditoria: banco.auditoria, registrarErro,
+    limitadorPorIp: new LimitadorPorIp({ agora: () => relogio.agora, ...opcoes.limiteDeLogin }),
+    agregadorDeFalhas: new AgregadorDeFalhasDeLogin({ agora: () => relogio.agora }),
   });
 
-  const projetoresReais = criarProjetores({ carteira, agora });
+  const encerrarSessoesDoUsuario = async (intervenienteId) => {
+    for (const sessao of sessoes.destruirDoInterveniente(intervenienteId)) await carteira.encerrarSessao(sessao.handleDaWallet);
+  };
+  const projetoresReais = criarProjetores({ carteira, agora, encerrarSessoesDoUsuario });
   const falhas = { projecao: opcoes.projecaoFalha ?? null };
   const projetores = Object.fromEntries(Object.entries(projetoresReais).map(([evento, projetar]) => [
     evento,
@@ -211,7 +233,8 @@ async function iniciarApi(opcoes = {}) {
     casosDeUsoDeTrocaDeSenha: criarCasosDeUsoDeTrocaDeSenha({ ...dependenciasDeEscrita, limitador }),
     casosDeUsoDeOperacoes: criarCasosDeUsoDeOperacoes({ unidade: banco.unidade }),
     casosDeUsoDeVestigios: criarCasosDeUsoDeVestigios({ ...dependenciasDeEscrita, armazem }),
-    casosDeUsoDeCustodia: criarCasosDeUsoDeCustodia(dependenciasDeEscrita),
+    casosDeUsoDeCustodia: criarCasosDeUsoDeCustodia({ ...dependenciasDeEscrita, armazem }),
+    casosDoArquivo: criarCasosDeUsoDoArquivo({ unidade: banco.unidade }),
     casosDeUsoDeAnexos: criarCasosDeUsoDeAnexos({ armazem }),
     casosDoVerificador: criarCasosDoVerificador({ unidade: banco.unidade, gateway, armazem }),
     limiteDeAnexoBytes: opcoes.limiteDeAnexoBytes,
@@ -239,7 +262,7 @@ async function iniciarApi(opcoes = {}) {
   };
 
   return {
-    relogio, carteira, repositorio, admin, banco, gateway, processador, worker, falhas, logsDeErro, sessoes, limitador, falsoChamadas,
+    casosDeUsoDeSessao, relogio, carteira, repositorio, admin, banco, gateway, processador, worker, falhas, logsDeErro, sessoes, limitador, falsoChamadas,
     get eventosDeAuditoria() { return banco.auditoria.eventos; },
     drenar: () => worker.drenar(),
     avancar: (ms) => { relogio.agora += ms; },

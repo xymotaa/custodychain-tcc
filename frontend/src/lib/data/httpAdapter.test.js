@@ -311,8 +311,8 @@ test('registrarEvento: 409 por agregado ocupado, RN16, transição inválida e F
   await assert.rejects(http.registrarEvento({ vestigioId: '5', tipo: 'armazenar' }), (erro) => erro.status === 409 && erro.codigo === 'OPERACAO_EM_ANDAMENTO');
   falso(resposta(403, { codigo: 'RN16_MESMO_ATOR', mensagem: 'RN16: quem registrou a transferência não pode aprová-la.' }));
   await assert.rejects(http.registrarEvento({ vestigioId: '5', tipo: 'receber', lacreInformado: 'x' }), /RN16/);
-  falso(resposta(501, { codigo: 'EVENTO_NAO_SUPORTADO', mensagem: 'A destinação final ainda não está disponível.' }));
-  await assert.rejects(http.registrarEvento({ vestigioId: '5', tipo: 'autorizarDestinacao', numeroAutorizacao: 'X' }), /destinação final/);
+  falso(resposta(409, { codigo: 'DESTINACAO_INEXISTENTE', mensagem: 'Não há solicitação de destinação aguardando resposta para este vestígio.' }));
+  await assert.rejects(http.registrarEvento({ vestigioId: '5', tipo: 'aprovarDestinacao' }), (erro) => erro.codigo === 'DESTINACAO_INEXISTENTE');
   falso(resposta(202, { operationId: OP1 }), resposta(200, { operationId: OP1, estado: 'FALHA', erro: { codigo: 'CC_TRANSICAO_INVALIDA', mensagem: 'Transição inválida' } }));
   await assert.rejects(http.registrarEvento({ vestigioId: '5', tipo: 'armazenar' }), /CC_TRANSICAO_INVALIDA/);
 });
@@ -321,4 +321,52 @@ test('listarDestinatarios: GET /api/destinatarios', async () => {
   falso(resposta(200, { destinatarios: [{ id: '2', nome: 'Carlos', perfil: 'central' }] }));
   assert.deepEqual(await http.listarDestinatarios(), [{ id: '2', nome: 'Carlos', perfil: 'central' }]);
   assert.equal(chamadas[0].url, '/api/destinatarios');
+});
+
+const ANEXO = { nome: 'decisao.pdf', tamanho: 3, sha256: 'a'.repeat(64) };
+
+test('destinação: solicitar envia antes o arquivo da decisão judicial (octet-stream) e depois só os parâmetros do contrato', async () => {
+  const arquivoAnexo = { arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer };
+  falso(resposta(201, {}), resposta(202, { operationId: OP1 }), estado('PUBLICADO'), resposta(200, { vestigio: VESTIGIO }));
+  await http.registrarEvento({ vestigioId: '5', tipo: 'solicitarDestinacao', tipoDestinacao: 'DESCARTE', anexo: ANEXO, arquivoAnexo, observacao: 'ofício' });
+  assert.deepEqual([chamadas[0].method, chamadas[0].url, chamadas[0].headers['Content-Type']], ['PUT', `/api/anexos/${ANEXO.sha256}`, 'application/octet-stream']);
+  assert.deepEqual(JSON.parse(chamadas[1].body), { tipo: 'solicitarDestinacao', tipoDestinacao: 'DESCARTE', anexo: ANEXO, observacao: 'ofício' });
+  assert.ok(!('arquivoAnexo' in JSON.parse(chamadas[1].body)));
+
+  falso();
+  await assert.rejects(http.registrarEvento({ vestigioId: '5', tipo: 'solicitarDestinacao', tipoDestinacao: 'DESCARTE', anexo: ANEXO }), /decisão judicial/);
+  assert.equal(chamadas.length, 0, 'sem o arquivo nada é enviado');
+});
+
+test('destinação: aprovar e recusar viram POST /eventos e esperam o ledger', async () => {
+  for (const corpo of [{ tipo: 'aprovarDestinacao' }, { tipo: 'recusarDestinacao', justificativa: 'Decisão ilegível, reenviar.' }]) {
+    falso(resposta(202, { operationId: OP1 }), estado('PUBLICADO'), resposta(200, { vestigio: { ...VESTIGIO, estado: 'Descartado' } }));
+    const retorno = await http.registrarEvento({ vestigioId: '5', ...corpo });
+    assert.deepEqual(JSON.parse(chamadas[0].body), corpo);
+    assert.equal(retorno.para, 'Descartado');
+  }
+});
+
+test('consultarArquivo: GET /api/arquivo só com os filtros preenchidos, codificados', async () => {
+  const pagina = { itens: [], total: 0, pagina: 1, limite: 20, categorias: [] };
+  falso(resposta(200, pagina));
+  assert.deepEqual(await http.consultarArquivo({ hash: ' ', processo: 'Caso Ipê', responsavel: '', categoria: 'ARMA', pagina: 2 }), pagina);
+  assert.equal(chamadas[0].url, `/api/arquivo?${new URLSearchParams({ processo: 'Caso Ipê', categoria: 'ARMA', pagina: '2' })}`);
+  falso(resposta(200, pagina));
+  await http.consultarArquivo();
+  assert.equal(chamadas[0].url, '/api/arquivo');
+  falso(resposta(403, { codigo: 'ACESSO_NEGADO', mensagem: 'Seu perfil não tem permissão para esta operação.' }));
+  await assert.rejects(http.consultarArquivo({}), (erro) => erro.status === 403);
+});
+
+test('administração de usuários: revogar permissão e resetar senha (202 + polling); a senha só vai no corpo', async () => {
+  falso(resposta(202, { operationId: OP1 }), estado('PUBLICADO'));
+  await http.revogarPermissao('7');
+  assert.deepEqual([chamadas[0].method, chamadas[0].url], ['POST', '/api/usuarios/7/revogar-permissao']);
+  falso(resposta(202, { operationId: OP1 }), estado('PUBLICADO'));
+  await http.resetarSenha('7', 'provisoria-12345');
+  assert.deepEqual([chamadas[0].url, JSON.parse(chamadas[0].body)], ['/api/usuarios/7/resetar-senha', { senhaProvisoria: 'provisoria-12345' }]);
+  assert.ok(!chamadas.some((c) => c.url.includes('provisoria')), 'a senha nunca vai na URL');
+  falso(resposta(409, { codigo: 'ULTIMO_ADMIN', mensagem: 'Não é permitido revogar a credencial do último administrador ativo.' }));
+  await assert.rejects(http.revogarPermissao('1'), (erro) => erro.codigo === 'ULTIMO_ADMIN');
 });

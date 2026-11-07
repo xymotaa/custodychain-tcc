@@ -73,7 +73,7 @@ describe('banco MySQL (RN03, esquema, auditoria)', { skip: !habilitado && 'defin
     const [aplicadas] = await app.query('SELECT versao FROM schema_migrations ORDER BY versao');
     assert.deepEqual(aplicadas.map((l) => l.versao),
       ['001_esquema.sql', '002_protecao_rn03.sql', '003_seed_dominio.sql', '004_revisao_rn16_perfil.sql',
-        '005_outbox_e_rotacao_de_chave.sql', '006_cadastro_de_vestigio.sql', '007_ciclo_de_custodia.sql']);
+        '005_outbox_e_rotacao_de_chave.sql', '006_cadastro_de_vestigio.sql', '007_ciclo_de_custodia.sql', '008_destinacao_final.sql']);
     assert.deepEqual(await aplicarMigrations(ddl), []);
 
     const [perfis] = await app.query('SELECT codigo FROM perfil ORDER BY id');
@@ -227,6 +227,36 @@ describe('banco MySQL (RN03, esquema, auditoria)', { skip: !habilitado && 'defin
     await assert.rejects(app.query('UPDATE movimentacao SET lacre_confere = 1 WHERE id = ?', [m.insertId]), rejeitadoCom(ERRNO_SIGNAL));
     await app.query("UPDATE movimentacao SET situacao = 'FALHA' WHERE id = ?", [m.insertId]);
     await assert.rejects(app.query("UPDATE movimentacao SET situacao = 'INVENTADA' WHERE id = ?", [m.insertId]), (erro) => erro.errno === 3819);
+  });
+
+  test('descarte (migration 008): situação válida, operação única, did_magistrado nulo até a aprovação e imutável depois; nada se apaga (RN11)', async () => {
+    const solicitante = await criarInterveniente();
+    const aprovador = await criarInterveniente();
+    const vestigioId = await criarVestigio();
+    const [a] = await app.query(
+      "INSERT INTO anexo (vestigio_id, tipo, nome_arquivo, hash_sha256) VALUES (?, 'AUTORIZACAO', 'decisao.pdf', ?)", [vestigioId, HASH_A]);
+    const operacao = `urn:uuid:${crypto.randomUUID()}`;
+    const [d] = await app.query(
+      `INSERT INTO descarte (vestigio_id, tipo, autorizacao_anexo_id, solicitado_por_id, observacao, solicitacao_operation_id)
+       VALUES (?, 'DESCARTE', ?, ?, 'ofício sintético', ?)`, [vestigioId, a.insertId, solicitante, operacao]);
+    const [[linha]] = await app.query('SELECT situacao, did_magistrado AS didMagistrado FROM descarte WHERE id = ?', [d.insertId]);
+    assert.deepEqual({ ...linha }, { situacao: 'PENDENTE', didMagistrado: null });
+    await assert.rejects(app.query(
+      `INSERT INTO descarte (vestigio_id, tipo, autorizacao_anexo_id, solicitado_por_id, solicitacao_operation_id)
+       VALUES (?, 'DESCARTE', ?, ?, ?)`, [vestigioId, a.insertId, solicitante, operacao]), (erro) => erro.code === 'ER_DUP_ENTRY');
+    await assert.rejects(app.query("UPDATE descarte SET situacao = 'INVENTADA' WHERE id = ?", [d.insertId]), (erro) => erro.errno === 3819);
+
+    await app.query("UPDATE descarte SET situacao = 'SOLICITADA' WHERE id = ?", [d.insertId]);
+    await assert.rejects(app.query("UPDATE descarte SET observacao = 'outra' WHERE id = ?", [d.insertId]), rejeitadoCom(ERRNO_SIGNAL));
+    await assert.rejects(app.query("UPDATE descarte SET tipo = 'RESTITUICAO' WHERE id = ?", [d.insertId]), rejeitadoCom(ERRNO_SIGNAL));
+    await assert.rejects(app.query('UPDATE descarte SET solicitacao_operation_id = ? WHERE id = ?', [`urn:uuid:${crypto.randomUUID()}`, d.insertId]), rejeitadoCom(ERRNO_SIGNAL));
+    await assert.rejects(app.query(
+      "UPDATE descarte SET situacao = 'APROVADA', aprovado_por_id = ? WHERE id = ?", [solicitante, d.insertId]), (erro) => erro.errno === 3819);
+    await app.query(
+      "UPDATE descarte SET situacao = 'APROVADA', aprovado_por_id = ?, did_magistrado = 'did:legal:judge:x', executado_em = UTC_TIMESTAMP(6) WHERE id = ?", [aprovador, d.insertId]);
+    await assert.rejects(app.query("UPDATE descarte SET did_magistrado = 'did:legal:judge:y' WHERE id = ?", [d.insertId]), rejeitadoCom(ERRNO_SIGNAL));
+    await assert.rejects(ddl.query('DELETE FROM descarte WHERE id = ?', [d.insertId]), rejeitadoCom(ERRNO_SIGNAL));
+    await assert.rejects(app.query('DELETE FROM descarte WHERE id = ?', [d.insertId]), rejeitadoCom(ERRNO_PRIVILEGIO));
   });
 
   test('REPLACE e INSERT ... ON DUPLICATE KEY UPDATE não contornam a proteção', async () => {

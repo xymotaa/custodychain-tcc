@@ -13,12 +13,13 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const { requisicaoInvalida, acessoNegado, conflito } = require('../domain/erros');
+const { requisicaoInvalida, acessoNegado, conflito, naoEncontrado } = require('../domain/erros');
 const { JANELA_DE_VALIDADE_MS } = require('../domain/envelopeAssinado');
 const { exigirLoginNovo, exigirSenhaNova } = require('../domain/senha');
 const { perfilParaBanco, perfilParaFrontend } = require('../domain/perfis');
 const {
-  montarComandoDeRegistro, montarComandoDeAtivacao, montarCredencialDePermissao,
+  montarComandoDeRegistro, montarComandoDeAtivacao, montarCredencialDePermissao, montarComandoDeRecuperacao,
+  montarComandoDeRevogacaoDeCredencial,
 } = require('../domain/comandosDid');
 const { TIPOS_DE_OPERACAO, EVENTOS, eventoNumerado } = require('../domain/tiposDeOperacao');
 const { hashCanonico } = require('../../../shared/c14n.cjs');
@@ -27,6 +28,7 @@ const { comWallet, comoServicoIndisponivel } = require('./errosDeServico');
 
 const LIMITE_NOME = 120;
 const ERRNO_DUPLICADO = 'ER_DUP_ENTRY';
+const PADRAO_ID_DE_USUARIO = /^[1-9][0-9]{0,17}$/;
 
 const LOGIN_EM_USO = () => conflito('LOGIN_EM_USO', 'Este login já está em uso.');
 const OPERACAO_EM_ANDAMENTO = () => conflito('OPERACAO_EM_ANDAMENTO', 'Há uma operação em andamento para este usuário. Aguarde a conclusão.');
@@ -217,7 +219,131 @@ function criarCasosDeUsoDeUsuarios({
     };
   }
 
-  return { listarUsuarios, criarUsuario };
+  // ------------------------------------------------------------------ revogação de VC e reset de senha (admin)
+
+  async function exigirUsuarioExistente(usuarioId) {
+    const usuario = PADRAO_ID_DE_USUARIO.test(String(usuarioId)) ? await unidade.intervenientes.buscarPorId(usuarioId) : null;
+    if (!usuario) throw naoEncontrado('USUARIO_NAO_ENCONTRADO', 'Usuário não encontrado.');
+    return usuario;
+  }
+
+  /** Grava na TX1 a operação de um usuário já ativo (travando a linha dele) e audita. Devolve o operationId. */
+  async function enfileirarOperacaoAdministrativa({ ator, alvo, origem, etapa, comandoPrivado, auditoria }) {
+    return unidade.executar(async (tx) => {
+      await tx.intervenientes.travarPorId(alvo.id);
+      if (await tx.ledger.existeOperacaoAberta(alvo.did)) throw OPERACAO_EM_ANDAMENTO();
+      const ordinal = 1 + await tx.ledger.contarEventos({
+        entidadeOrigem: 'interveniente', registroOrigemId: alvo.id, prefixoDoEvento: etapa.evento,
+      });
+      await tx.ledger.inserirPendente({
+        operationId: etapa.operationId, tipoEnvelope: etapa.tipo, envelopeJson: JSON.stringify(etapa.corpo),
+        hashCanonico: hashCanonico(etapa.corpo), comandoJson: JSON.stringify(comandoPrivado),
+        agregadoId: alvo.did, solicitanteId: ator.id, entidadeOrigem: 'interveniente', registroOrigemId: alvo.id,
+        evento: eventoNumerado(etapa.evento, ordinal), expiraEm: etapa.expiraEm,
+      });
+      await tx.auditoria.registrar({ ...origem, intervenienteId: ator.id, acao: auditoria, registroId: alvo.id });
+      return etapa.operationId;
+    });
+  }
+
+  /**
+   * RN17: revoga a VC de permissão do usuário no ledger (comando assinado pela sessão do admin). O usuário continua
+   * autenticado; a próxima operação dele no chaincode falha com CC_CREDENCIAL_INVALIDA (a outbox marca FALHA sem mudar
+   * o domínio) e, confirmada a revogação, a projeção marca credencial.situacao = REVOGADA. Nunca revoga o último
+   * administrador apto: sem ele ninguém mais emitiria nem revogaria credenciais.
+   */
+  async function revogarPermissao({ ator, usuarioId, origem = {} }) {
+    exigirAdministrador(ator);
+    const alvo = await exigirUsuarioExistente(usuarioId);
+    const credencial = await unidade.intervenientes.buscarCredencialDePermissaoVigente(alvo.id);
+    if (!credencial) throw conflito('SEM_CREDENCIAL_VIGENTE', 'Este usuário não possui credencial de permissão vigente.');
+    if (alvo.perfilCodigo === 'ADMIN' && await unidade.intervenientes.contarAdministradoresAptos(agora()) <= 1) {
+      throw conflito('ULTIMO_ADMIN', 'Não é permitido revogar a credencial do último administrador ativo.');
+    }
+    if (await unidade.ledger.existeOperacaoAberta(alvo.did)) throw OPERACAO_EM_ANDAMENTO();
+
+    const comando = montarComandoDeRevogacaoDeCredencial({ issuerDid: ator.did, credentialId: credencial.identificador }, relogio());
+    const prova = await naWallet(ator, () => carteira.assinarComando(ator.handleDaWallet, comando));
+    const operationId = await enfileirarOperacaoAdministrativa({
+      ator, alvo, origem,
+      etapa: {
+        tipo: TIPOS_DE_OPERACAO.VC_REVOGACAO, evento: EVENTOS.USUARIO_REVOGAR_VC, operationId: comando.commandId,
+        corpo: { command: comando, keyId: prova.keyId, signature: prova.signature }, expiraEm: new Date(comando.expiresAt),
+      },
+      comandoPrivado: { intervenienteId: alvo.id, credencialId: credencial.identificador, emissorId: ator.id },
+      auditoria: 'VC_REVOGACAO_SOLICITADA',
+    });
+    acordarWorker();
+    return { operationId };
+  }
+
+  // Dois resets simultâneos do mesmo usuário prepararam candidatas diferentes na wallet (a segunda substitui a primeira).
+  const emReset = new Set();
+
+  /** O ledger precisa estar na versão de chave que a API conhece; senão a recuperação assinada não teria efeito. */
+  async function lerDocumentoAtivoDoAlvo(alvo) {
+    const documento = await consultarDidNoLedger(alvo.did);
+    const chaveAtiva = documento?.verificationMethod?.find((metodo) => metodo.status === 'ACTIVE');
+    if (!documento || documento.status !== 'ATIVO' || chaveAtiva?.id !== alvo.keyId || chaveAtiva.publicKeyMultibase !== alvo.publicKeyMultibase) {
+      throw conflito('IDENTIDADE_DIVERGENTE', 'A chave deste usuário no ledger não corresponde à registrada.');
+    }
+    return documento;
+  }
+
+  /**
+   * Reset de senha pelo administrador (D1): a wallet gera uma chave NOVA sob a senha provisória definida pelo admin, o
+   * admin assina a recuperação administrativa no ledger (a chave antiga deixa de valer) e, confirmada, senha_hash e chave
+   * mudam JUNTOS na projeção, com deve_trocar_senha = 1. Limite conhecido (b2): até o usuário trocar a senha no próximo
+   * login, o administrador conhece a senha que abre a chave dele. A senha nunca é registrada em log.
+   */
+  async function resetarSenha(pedido) {
+    if (emReset.has(String(pedido.usuarioId))) throw OPERACAO_EM_ANDAMENTO();
+    emReset.add(String(pedido.usuarioId));
+    try {
+      return await resetarSenhaExclusivo(pedido);
+    } finally {
+      emReset.delete(String(pedido.usuarioId));
+    }
+  }
+
+  async function resetarSenhaExclusivo({ ator, usuarioId, senhaProvisoria, origem = {} }) {
+    exigirAdministrador(ator);
+    exigirSenhaNova(senhaProvisoria);
+    const alvo = await exigirUsuarioExistente(usuarioId);
+    if (alvo.id === ator.id) throw requisicaoInvalida('Use a troca de senha da sua própria conta.');
+    if (alvo.situacao !== 'ATIVO' || alvo.identidadeEstado !== 'ATIVA' || !alvo.keyId) {
+      throw conflito('USUARIO_INATIVO', 'Só é possível redefinir a senha de um usuário ativo.');
+    }
+    if (await unidade.ledger.existeOperacaoAberta(alvo.did)) throw OPERACAO_EM_ANDAMENTO();
+
+    const documento = await lerDocumentoAtivoDoAlvo(alvo);
+    const candidata = await naWallet(ator, () => carteira.prepararRecuperacao({ did: alvo.did, senha: senhaProvisoria }));
+    const comando = montarComandoDeRecuperacao({
+      actorDid: ator.did, subjectDid: alvo.did, expectedDocumentVersion: documento.documentVersion,
+      newKeyId: candidata.keyId, newPublicKeyMultibase: candidata.publicKeyMultibase,
+    }, relogio());
+    const provas = await naWallet(ator, () => carteira.assinarRecuperacao(ator.handleDaWallet, comando));
+    const novaSenhaHash = await gerarHashDeSenha(senhaProvisoria);
+
+    const operationId = await enfileirarOperacaoAdministrativa({
+      ator, alvo, origem,
+      etapa: {
+        tipo: TIPOS_DE_OPERACAO.DID_RECUPERACAO, evento: EVENTOS.SENHA_RESETAR, operationId: comando.commandId,
+        corpo: {
+          command: comando, adminKeyId: provas.adminKeyId, adminSignature: provas.adminSignature, candidateSignature: provas.candidateSignature,
+        },
+        expiraEm: new Date(comando.expiresAt),
+      },
+      comandoPrivado: {
+        intervenienteId: alvo.id, did: alvo.did, novaSenhaHash, novaChaveId: candidata.keyId, novaChavePublica: candidata.publicKeyMultibase,
+      },
+      auditoria: 'SENHA_RESET_SOLICITADA',
+    });
+    acordarWorker();
+    return { operationId };
+  }
+
+  return { listarUsuarios, criarUsuario, revogarPermissao, resetarSenha };
 }
 
 module.exports = { criarCasosDeUsoDeUsuarios, paraUsuarioListado };

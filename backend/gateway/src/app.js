@@ -10,11 +10,13 @@
 //   - sem rotas legadas: as rotas /asset, /assets e /transferAsset do Loffi foram removidas (o chaincode
 //     `basic` usa new Date(), não determinístico).
 //
-// PENDÊNCIA EXPLÍCITA (Fatia 5): este processo fala HTTP em loopback, sem TLS. HTTPS/mTLS entre API e
-// gateway será configurado na Fatia 5; até lá o isolamento é o endereço 127.0.0.1 + token de serviço.
+//   - fala SOMENTE HTTPS (RNF03), com certificado de uma CA local do projeto (./custody.sh up a gera); a API valida
+//     o certificado com essa CA. Sem mTLS: a autenticação do cliente é o token de serviço.
 'use strict';
 
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const https = require('node:https');
 const express = require('express');
 const { lerConfig, validarConfig } = require('./config');
 const { conectarFabric } = require('./fabric');
@@ -252,13 +254,19 @@ function criarApp({ ledger, serviceToken, mspId = 'Org1MSP', registrarErro = con
   return app;
 }
 
+/** Servidor HTTPS para o `app`; chave e certificado vêm de arquivos (a chave nunca é registrada em log). */
+function criarServidorHttps(app, { certificado, chave }) {
+  return https.createServer({ cert: fs.readFileSync(certificado), key: fs.readFileSync(chave), minVersion: 'TLSv1.2' }, app);
+}
+
 async function iniciar() {
   const config = lerConfig();
   validarConfig(config);
   const ledger = await conectarFabric(config);
   const app = criarApp({ ledger, serviceToken: config.serviceToken, mspId: config.mspId });
-  const servidor = app.listen(config.port, config.host, () => {
-    console.log(`Gateway CustodyChain em http://${config.host}:${config.port} (canal=${config.channelName}, chaincode=${config.chaincodeName})`);
+  const servidor = criarServidorHttps(app, { certificado: config.tlsServidorCertPath, chave: config.tlsServidorKeyPath });
+  servidor.listen(config.port, config.host, () => {
+    console.log(`Gateway CustodyChain em https://${config.host}:${config.port} (canal=${config.channelName}, chaincode=${config.chaincodeName})`);
   });
   const encerrar = () => {
     servidor.close();
@@ -276,4 +284,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { criarApp, tokenConfere };
+module.exports = { criarApp, criarServidorHttps, tokenConfere };

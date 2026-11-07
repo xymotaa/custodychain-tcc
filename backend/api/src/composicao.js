@@ -18,6 +18,7 @@ const { criarCasosDeUsoDeOperacoes } = require('./application/operacoes');
 const { criarCasosDeUsoDeVestigios } = require('./application/vestigios');
 const { criarCasosDeUsoDeCustodia } = require('./application/custodia');
 const { criarCasosDeUsoDeAnexos } = require('./application/anexos');
+const { criarCasosDeUsoDoArquivo } = require('./application/arquivo');
 const { criarCasosDoVerificador } = require('./application/verificador');
 const { criarProjetores, criarProjetoresDeFalha } = require('./application/projetores');
 const { criarProcessadorDaOutbox, criarWorkerDaOutbox } = require('./application/outbox');
@@ -46,8 +47,15 @@ function comporAplicacao({ config, pool, registrarErro = (linha) => console.erro
 
   const armazem = criarArmazemDeAnexos({ diretorio: config.anexos.diretorio });
 
+  // Reset de senha: as sessões do usuário (API e handles da wallet) caem quando o ledger confirma a nova chave.
+  const encerrarSessoesDoUsuario = async (intervenienteId) => {
+    for (const sessao of sessoes.destruirDoInterveniente(intervenienteId)) {
+      await carteira.encerrarSessao(sessao.handleDaWallet).catch(() => {});
+    }
+  };
   const processador = criarProcessadorDaOutbox({
-    unidade, gateway, projetores: criarProjetores({ carteira }), projetoresDeFalha: criarProjetoresDeFalha(), registrarErro,
+    unidade, gateway, projetores: criarProjetores({ carteira, encerrarSessoesDoUsuario }),
+    projetoresDeFalha: criarProjetoresDeFalha(), registrarErro,
   });
   const worker = criarWorkerDaOutbox({ processador, registrarErro });
 
@@ -62,14 +70,15 @@ function comporAplicacao({ config, pool, registrarErro = (linha) => console.erro
     casosDeUsoDeTrocaDeSenha: criarCasosDeUsoDeTrocaDeSenha({ ...dependenciasDeEscrita, limitador }),
     casosDeUsoDeOperacoes: criarCasosDeUsoDeOperacoes({ unidade }),
     casosDeUsoDeVestigios: criarCasosDeUsoDeVestigios({ ...dependenciasDeEscrita, armazem }),
-    casosDeUsoDeCustodia: criarCasosDeUsoDeCustodia(dependenciasDeEscrita),
+    casosDeUsoDeCustodia: criarCasosDeUsoDeCustodia({ ...dependenciasDeEscrita, armazem }),
+    casosDoArquivo: criarCasosDeUsoDoArquivo({ unidade }),
     casosDeUsoDeAnexos: criarCasosDeUsoDeAnexos({ armazem }),
     casosDoVerificador: criarCasosDoVerificador({ unidade, gateway, armazem }),
     limiteDeAnexoBytes: config.anexos.limiteBytes,
     cookieSeguro: config.cookieSeguro,
     registrarErro,
   });
-  return { app, worker, sessoes, carteira, gateway };
+  return { app, worker, sessoes, carteira, gateway, descarregarAuditoriaAgregada: casosDeUsoDeSessao.descarregarAuditoriaAgregada };
 }
 
 module.exports = { comporAplicacao };

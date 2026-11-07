@@ -67,6 +67,59 @@ function criarRepositorioDeCustodia(executor) {
       };
     },
 
+    // ---------------------------------------------------------------- destinação final (D3, tabela descarte)
+
+    /** TX1 da solicitação: a decisão judicial (anexo AUTORIZACAO) e a observação ficam só no MySQL; nasce PENDENTE. */
+    async inserirDestinacao({ vestigioId, tipo, autorizacaoAnexoId, solicitadoPorId, observacao, solicitacaoOperationId }) {
+      const [resultado] = await executor.query(
+        `INSERT INTO descarte (vestigio_id, tipo, did_magistrado, autorizacao_anexo_id, solicitado_por_id, observacao,
+           situacao, solicitacao_operation_id)
+         VALUES (?, ?, NULL, ?, ?, ?, 'PENDENTE', ?)`,
+        [vestigioId, tipo, autorizacaoAnexoId, solicitadoPorId, observacao, solicitacaoOperationId],
+      );
+      return String(resultado.insertId);
+    },
+
+    /** TX2 da solicitação: o ledger confirmou, então ela passa a aguardar resposta. */
+    async projetarDestinacaoSolicitada(id) {
+      await executor.query("UPDATE descarte SET situacao = 'SOLICITADA' WHERE id = ? AND situacao = 'PENDENTE'", [id]);
+    },
+
+    /** TX2 da aprovação (RN20): quem decidiu e o DID dele. O CHECK ck_descarte_rn16 recusa aprovador = solicitante. */
+    async projetarDestinacaoAprovada({ id, aprovadoPorId, didMagistrado, em }) {
+      await executor.query(
+        `UPDATE descarte SET situacao = 'APROVADA', aprovado_por_id = ?, did_magistrado = ?, executado_em = ?
+          WHERE id = ? AND situacao = 'SOLICITADA'`,
+        [aprovadoPorId, didMagistrado, em, id],
+      );
+    },
+
+    /** TX2 da recusa: o texto fica só aqui; ao ledger foi o hash. */
+    async projetarDestinacaoRecusada({ id, recusadaPorId, motivo }) {
+      await executor.query(
+        "UPDATE descarte SET situacao = 'RECUSADA', aprovado_por_id = ?, motivo_recusa = ? WHERE id = ? AND situacao = 'SOLICITADA'",
+        [recusadaPorId, motivo, id],
+      );
+    },
+
+    /** O ledger recusou a solicitação em definitivo: o estado do vestígio não mudou e a solicitação não vale. */
+    async marcarDestinacaoFalha(id) {
+      await executor.query("UPDATE descarte SET situacao = 'FALHA' WHERE id = ? AND situacao = 'PENDENTE'", [id]);
+    },
+
+    async buscarDestinacao(id) {
+      const [linhas] = await executor.query(
+        `SELECT id, vestigio_id AS vestigioId, tipo, situacao, aprovado_por_id AS aprovadoPorId, did_magistrado AS didMagistrado,
+                motivo_recusa AS motivoRecusa, executado_em AS executadoEm, solicitacao_operation_id AS solicitacaoOperationId
+           FROM descarte WHERE id = ?`, [id],
+      );
+      if (!linhas[0]) return null;
+      return {
+        ...linhas[0], id: String(linhas[0].id), vestigioId: String(linhas[0].vestigioId),
+        aprovadoPorId: linhas[0].aprovadoPorId === null ? null : String(linhas[0].aprovadoPorId),
+      };
+    },
+
     // ---------------------------------------------------------------- perícia e laudo
 
     /** TX2 do início da perícia: a perícia só existe depois da confirmação do ledger. */

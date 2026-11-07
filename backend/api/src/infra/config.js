@@ -16,6 +16,15 @@ function exigirToken(env, nome) {
   return valor;
 }
 
+/** O gateway só fala HTTPS (RNF03): a URL precisa ser https e a CA local do projeto é obrigatória. */
+function lerConfigDoGateway(env) {
+  const url = env.GATEWAY_URL ?? `https://127.0.0.1:${env.GATEWAY_PORT ?? 3000}`;
+  if (!url.startsWith('https://')) throw new Error('GATEWAY_URL deve usar https:// (o gateway só escuta em HTTPS).');
+  const caminhoDaCa = env.GATEWAY_CA_CERT ?? '';
+  if (!caminhoDaCa) throw new Error('GATEWAY_CA_CERT ausente: informe a CA local do projeto; rode ./custody.sh up para gerá-la.');
+  return { url, token: exigirToken(env, 'GATEWAY_SERVICE_TOKEN'), caminhoDaCa };
+}
+
 /** Lê e valida a configuração dos serviços. Falha cedo se faltar token de serviço. */
 function lerConfig(env = process.env) {
   const porta = Number(env.API_PORT ?? 3020);
@@ -30,7 +39,7 @@ function lerConfig(env = process.env) {
     // Diretório gitignored (backend/**/anexos/), criado com permissão 0700 no primeiro envio.
     anexos: { diretorio: env.ANEXOS_DIR ?? DIRETORIO_PADRAO_DE_ANEXOS, limiteBytes: Math.floor(limiteDeAnexoMb * BYTES_POR_MB) },
     wallet: { url: env.WALLET_URL ?? `http://127.0.0.1:${env.WALLET_PORT ?? 3010}`, token: exigirToken(env, 'WALLET_SERVICE_TOKEN') },
-    gateway: { url: env.GATEWAY_URL ?? `http://127.0.0.1:${env.GATEWAY_PORT ?? 3000}`, token: exigirToken(env, 'GATEWAY_SERVICE_TOKEN') },
+    gateway: lerConfigDoGateway(env),
   };
 }
 

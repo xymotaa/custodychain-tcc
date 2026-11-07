@@ -6,7 +6,6 @@
   import Modal from '../lib/ui/Modal.svelte';
   import ConfirmDialog from '../lib/ui/ConfirmDialog.svelte';
   import Textarea from '../lib/ui/Textarea.svelte';
-  import Input from '../lib/ui/Input.svelte';
   import Skeleton from '../lib/ui/Skeleton.svelte';
   import ErrorState from '../lib/ui/ErrorState.svelte';
   import EmptyState from '../lib/ui/EmptyState.svelte';
@@ -38,7 +37,6 @@
     iniciarPericia: 'Iniciar perícia',
     emitirLaudo: 'Emitir laudo (rompe o lacre)',
     armazenar: 'Armazenar',
-    autorizarDestinacao: 'Autorizar destinação',
   };
 
   // Detalhe do vestígio selecionado (reexecuta ao trocar de id).
@@ -67,7 +65,7 @@
 
   let confirmarAdulteracao = $state(false);
   let adulterando = $state(false);
-  let dialogoAcao = $state(null); // 'emitirLaudo' | 'autorizarDestinacao'
+  let dialogoAcao = $state(null); // 'emitirLaudo'
   let abertoAcao = $state(false);
   let textoAcao = $state('');
   let erroAcao = $state('');
@@ -106,7 +104,7 @@
   }
 
   function abrirAcao(acao) {
-    if (acao === 'emitirLaudo' || acao === 'autorizarDestinacao') {
+    if (acao === 'emitirLaudo') {
       dialogoAcao = acao;
       textoAcao = erroAcao = '';
       abertoAcao = true;
@@ -121,7 +119,7 @@
       erroAcao = 'Este campo é obrigatório.';
       return;
     }
-    executarAcao(dialogoAcao, dialogoAcao === 'emitirLaudo' ? { conclusao: textoAcao } : { numeroAutorizacao: textoAcao });
+    executarAcao(dialogoAcao, { conclusao: textoAcao });
   }
 </script>
 
@@ -232,7 +230,7 @@
       {:else}
         <div class="flex flex-wrap gap-2">
           {#each acoesDisponiveis as acao (acao)}
-            <Button variante={acao === 'autorizarDestinacao' ? 'secundaria' : 'primaria'} carregando={executando && !abertoAcao} onclick={() => abrirAcao(acao)}>{ROTULO_ACAO[acao]}</Button>
+            <Button carregando={executando && !abertoAcao} onclick={() => abrirAcao(acao)}>{ROTULO_ACAO[acao]}</Button>
           {/each}
         </div>
       {/if}
@@ -259,13 +257,8 @@
 
   <Modal bind:aberto={abertoAcao} titulo={ROTULO_ACAO[dialogoAcao] ?? ''}>
     <form id="form-acao" onsubmit={confirmarDialogoAcao} class="space-y-4" novalidate>
-      {#if dialogoAcao === 'emitirLaudo'}
-        <p class="text-sm text-muted">Emitir o laudo rompe o lacre do vestígio e o move para Periciado.</p>
-        <Textarea rotulo="Conclusão do laudo" bind:value={textoAcao} obrigatorio erro={erroAcao} />
-      {:else}
-        <p class="text-sm text-muted">Registra a autorização para destinar (descartar) o vestígio. O registro permanece na cadeia.</p>
-        <Input rotulo="Referência da autorização judicial" bind:value={textoAcao} obrigatorio erro={erroAcao} placeholder="Ex.: Ofício sintético 12/2026" autocomplete="off" />
-      {/if}
+      <p class="text-sm text-muted">Emitir o laudo rompe o lacre do vestígio e o move para Periciado.</p>
+      <Textarea rotulo="Conclusão do laudo" bind:value={textoAcao} obrigatorio erro={erroAcao} />
     </form>
     {#snippet rodape()}
       <Button variante="secundaria" desabilitado={executando} onclick={() => (abertoAcao = false)}>Cancelar</Button>

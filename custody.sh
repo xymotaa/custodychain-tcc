@@ -8,7 +8,9 @@
 #     qualquer sinal; nunca mata processo por nome e jamais usa filtros globais do Docker;
 #   - nunca derruba a rede Fabric (ela é gerenciada à parte; `stop` não toca nos contêineres dela);
 #   - .env só é criado se não existir e só ganha chaves AUSENTES; segredos nunca são impressos;
-#   - senha nunca vai em argumento de linha de comando nem em variável exportada.
+#   - senha nunca vai em argumento de linha de comando nem em variável exportada;
+#   - o gateway só escuta em HTTPS (RNF03): a CA local e o certificado dele são gerados aqui, SOMENTE se ausentes, em
+#     backend/certs (gitignored, diretório 0700, chaves 0600, nunca impressas). A API valida o certificado com essa CA.
 set -euo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,6 +18,7 @@ BACKEND="$RAIZ/backend"
 ARQUIVO_ENV="$BACKEND/.env"
 MODELO_SERVICOS="$BACKEND/servicos.modelo"
 PASTA_EXECUCAO="$BACKEND/run"
+PASTA_CERTIFICADOS="$BACKEND/certs"
 COMPOSE=(docker compose -p cctcc -f "$BACKEND/compose.yaml" --env-file "$ARQUIVO_ENV")
 CONTEINER_MYSQL="cctcc-mysql"
 SERVICOS=(wallet gateway api)
@@ -32,6 +35,18 @@ CC_SEQUENCIA="${CC_SEQUENCE:-}"
 
 gerar_segredo() { openssl rand -hex 24; }
 
+# Valor de uma linha de modelo (servicos.modelo / .env.example): segredo aleatório ou caminho da CA local; nunca impresso.
+valor_do_modelo() {
+  local linha="$1"
+  if [[ "$linha" == *"__gerado_por_custody_sh__"* ]]; then
+    gerar_segredo
+  elif [[ "$linha" == *"__caminho_da_ca_local__"* ]]; then
+    echo "$PASTA_CERTIFICADOS/ca.pem"
+  else
+    echo "${linha#*=}"
+  fi
+}
+
 # ---------------------------------------------------------------------------------------------- .env
 
 garantir_env() {
@@ -44,8 +59,8 @@ garantir_env() {
   temporario="$(mktemp "$BACKEND/.env.XXXXXX")"
   chmod 600 "$temporario"
   while IFS= read -r linha || [[ -n "$linha" ]]; do
-    if [[ "$linha" == *"__gerado_por_custody_sh__"* ]]; then
-      printf '%s=%s\n' "${linha%%=*}" "$(gerar_segredo)" >>"$temporario"
+    if [[ "$linha" == *"__gerado_por_custody_sh__"* || "$linha" == *"__caminho_da_ca_local__"* ]]; then
+      printf '%s=%s\n' "${linha%%=*}" "$(valor_do_modelo "$linha")" >>"$temporario"
     else
       printf '%s\n' "$linha" >>"$temporario"
     fi
@@ -68,14 +83,42 @@ garantir_chaves_dos_servicos() {
     tem_chave_no_env "$chave" && continue
     # Garante quebra de linha no fim do arquivo antes de acrescentar.
     if [[ -s "$ARQUIVO_ENV" && -n "$(tail -c1 "$ARQUIVO_ENV")" ]]; then printf '\n' >>"$ARQUIVO_ENV"; fi
-    if [[ "$linha" == *"__gerado_por_custody_sh__"* ]]; then
-      printf '%s=%s\n' "$chave" "$(gerar_segredo)" >>"$ARQUIVO_ENV"
-    else
-      printf '%s\n' "$linha" >>"$ARQUIVO_ENV"
-    fi
+    printf '%s=%s\n' "$chave" "$(valor_do_modelo "$linha")" >>"$ARQUIVO_ENV"
     acrescentadas=$((acrescentadas + 1))
   done <"$MODELO_SERVICOS"
   echo "backend/.env: $acrescentadas chave(s) de serviço acrescentada(s); as existentes foram mantidas."
+}
+
+# ------------------------------------------------------------------------------------------ TLS do gateway
+
+# Gera a CA local do projeto e o certificado do gateway (SAN: 127.0.0.1 e localhost) SOMENTE se ausentes. Sem arquivos
+# temporários (CSR e extensões por substituição de processo, serial aleatório) e sem imprimir chave. Se a CA é nova, o
+# certificado antigo do gateway não vale mais e é reemitido. Vencido ou comprometido: apague backend/certs e rode `up`.
+garantir_certificados() {
+  local ca_chave="$PASTA_CERTIFICADOS/ca.key" ca_cert="$PASTA_CERTIFICADOS/ca.pem"
+  local gw_chave="$PASTA_CERTIFICADOS/gateway.key" gw_cert="$PASTA_CERTIFICADOS/gateway.pem"
+  mkdir -p "$PASTA_CERTIFICADOS"
+  chmod 700 "$PASTA_CERTIFICADOS"
+  (
+    umask 077
+    if [[ ! -s "$ca_chave" || ! -s "$ca_cert" ]]; then
+      openssl ecparam -genkey -name prime256v1 -noout -out "$ca_chave"
+      openssl req -x509 -new -key "$ca_chave" -sha256 -days 3650 -subj "/CN=CustodyChain CA local" \
+        -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" -out "$ca_cert"
+      : >"$gw_cert"
+    fi
+    if [[ ! -s "$gw_chave" || ! -s "$gw_cert" ]]; then
+      openssl ecparam -genkey -name prime256v1 -noout -out "$gw_chave"
+      openssl x509 -req -in <(openssl req -new -key "$gw_chave" -subj "/CN=localhost") -CA "$ca_cert" -CAkey "$ca_chave" \
+        -set_serial "0x$(openssl rand -hex 8)" -days 825 -sha256 \
+        -extfile <(printf 'subjectAltName=IP:127.0.0.1,DNS:localhost\nbasicConstraints=CA:FALSE\nkeyUsage=digitalSignature\nextendedKeyUsage=serverAuth\n') \
+        -out "$gw_cert"
+    fi
+  ) 2>/dev/null || { echo "Falha ao gerar os certificados TLS em backend/certs (openssl instalado?)." >&2; return 1; }
+  chmod 600 "$ca_chave" "$gw_chave"
+  chmod 644 "$ca_cert" "$gw_cert"
+  [[ -s "$ca_cert" && -s "$gw_cert" && -s "$gw_chave" ]] || { echo "Certificados TLS incompletos em backend/certs." >&2; return 1; }
+  echo "TLS do gateway: CA local e certificado prontos em backend/certs (chaves 0600; nenhuma é impressa)."
 }
 
 # --------------------------------------------------------------------------------------------- MySQL
@@ -154,6 +197,7 @@ iniciar_servico() {
         comando=(node src/main.js) ;;
       gateway)
         export GATEWAY_SERVICE_TOKEN GATEWAY_PORT="$porta" CHAINCODE_NAME="$NOME_CHAINCODE" CHANNEL_NAME="$CANAL"
+        export GATEWAY_TLS_CERT="$PASTA_CERTIFICADOS/gateway.pem" GATEWAY_TLS_KEY="$PASTA_CERTIFICADOS/gateway.key"
         export CRYPTO_PATH="$FABRIC_NETWORK_DIR/organizations/peerOrganizations/org1.example.com"
         GATEWAY_SERVICE_TOKEN="$(valor_do_env GATEWAY_SERVICE_TOKEN)"
         comando=(node src/app.js) ;;
@@ -170,8 +214,9 @@ iniciar_servico() {
 
 aguardar_servico() {
   local nome="$1" url="$2" esperado="$3" tentativas=30 codigo
+  local opcoes_curl=("${@:4}")
   while ((tentativas-- > 0)); do
-    codigo="$(curl -s -o /dev/null -w '%{http_code}' "$url" 2>/dev/null || true)"
+    codigo="$(curl -s -o /dev/null -w '%{http_code}' "${opcoes_curl[@]}" "$url" 2>/dev/null || true)"
     [[ "$codigo" == "$esperado" ]] && return 0
     pid_do_servico "$nome" >/dev/null || { echo "$nome terminou durante a partida; veja backend/run/$nome.log" >&2; return 1; }
     sleep 1
@@ -201,6 +246,7 @@ parar_servico() {
 
 cmd_up() {
   garantir_env
+  garantir_certificados
   garantir_chaves_dos_servicos
   "${COMPOSE[@]}" up -d
   aguardar_mysql_saudavel
@@ -212,12 +258,12 @@ cmd_up() {
   iniciar_servico wallet
   aguardar_servico wallet "http://127.0.0.1:$(porta_do_servico wallet)/health" 200
   iniciar_servico gateway
-  aguardar_servico gateway "http://127.0.0.1:$(porta_do_servico gateway)/saude" 200
+  aguardar_servico gateway "https://127.0.0.1:$(porta_do_servico gateway)/saude" 200 --cacert "$PASTA_CERTIFICADOS/ca.pem"
   iniciar_servico api
   # O worker da outbox sobe junto, no mesmo processo da API (src/main.js); `status` mostra a fila.
   # Sem cookie, GET /api/sessao responde 401: é a prova de que a API está de pé.
   aguardar_servico api "http://127.0.0.1:$(porta_do_servico api)/api/sessao" 401
-  echo "Serviços no ar: wallet :$(porta_do_servico wallet), gateway :$(porta_do_servico gateway), API :$(porta_do_servico api) (todos em 127.0.0.1)."
+  echo "Serviços no ar: wallet :$(porta_do_servico wallet) (HTTP em loopback), gateway :$(porta_do_servico gateway) (HTTPS), API :$(porta_do_servico api) (todos em 127.0.0.1)."
 }
 
 cmd_stop() {
@@ -243,7 +289,7 @@ cmd_status() {
     local servico
     for servico in "${SERVICOS[@]}"; do status_do_servico "$servico"; done
     local resposta
-    resposta="$(curl -s "http://127.0.0.1:$(porta_do_servico gateway)/saude" 2>/dev/null || true)"
+    resposta="$(curl -s --cacert "$PASTA_CERTIFICADOS/ca.pem" "https://127.0.0.1:$(porta_do_servico gateway)/saude" 2>/dev/null || true)"
     echo "  gateway/Fabric: ${resposta:-sem resposta}"
     (cd "$BACKEND/api" && node --env-file="$ARQUIVO_ENV" -e '
       const { conectar } = require("./src/infra/mysql");

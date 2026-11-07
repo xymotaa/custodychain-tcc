@@ -9,10 +9,11 @@
 'use strict';
 
 const {
-  requisicaoInvalida, credenciaisInvalidas, sessaoInvalida, servicoIndisponivel, identidadeInconsistente,
+  requisicaoInvalida, credenciaisInvalidas, sessaoInvalida, servicoIndisponivel, identidadeInconsistente, ErroAplicacao,
 } = require('../domain/erros');
 const { perfilParaFrontend } = require('../domain/perfis');
 const { ErroDeServico } = require('../infra/clienteDeServico');
+const { LimitadorPorIp, AgregadorDeFalhasDeLogin } = require('../domain/limitadoresDeLogin');
 
 const LIMITE_LOGIN = 60;
 const LIMITE_SENHA = 200;
@@ -34,8 +35,11 @@ function paraUsuarioPublico(usuario) {
   };
 }
 
+const MUITAS_TENTATIVAS = () => new ErroAplicacao(429, 'MUITAS_TENTATIVAS', 'Muitas tentativas. Aguarde alguns minutos.');
+
 function criarCasosDeUsoDeSessao({
   repositorio, conferirSenha, conferirSenhaFalsa, carteira, limitador, sessoes, auditoria, registrarErro = () => {},
+  limitadorPorIp = new LimitadorPorIp(), agregadorDeFalhas = new AgregadorDeFalhasDeLogin(),
 }) {
   /** Falha de auditoria de um evento NEGATIVO não pode mudar a resposta nem derrubar a API. */
   async function auditarFalha(evento) {
@@ -69,7 +73,27 @@ function criarCasosDeUsoDeSessao({
     }
   }
 
+  /**
+   * Falha de usuário INEXISTENTE: só a primeira da janela por IP vira linha (as demais são contadas) e a janela anterior
+   * deixa um resumo. Usuário real continua com uma linha por falha, que o bloqueio por login já limita.
+   */
+  async function auditarFalhaDeUsuarioInexistente(origem, acao) {
+    const { registrar, resumo } = agregadorDeFalhas.avaliar(origem.ip);
+    if (resumo) await auditarResumoDeFalhas(resumo);
+    if (registrar) await auditarFalha({ ...origem, intervenienteId: null, acao, registroId: null });
+  }
+
+  const auditarResumoDeFalhas = ({ ip, quantidade }) => auditarFalha({
+    ip, intervenienteId: null, acao: 'LOGIN_FALHA_AGREGADA', entidade: 'sessao', registroId: quantidade,
+  });
+
+  /** Grava os resumos das janelas encerradas (chamado periodicamente pela API). */
+  async function descarregarAuditoriaAgregada() {
+    for (const resumo of agregadorDeFalhas.descarregarEncerrados()) await auditarResumoDeFalhas(resumo);
+  }
+
   async function autenticar({ login, senha, ip, userAgent }) {
+    if (!limitadorPorIp.permitir(ip)) throw MUITAS_TENTATIVAS();
     if (typeof login !== 'string' || typeof senha !== 'string'
         || login.trim().length === 0 || login.length > LIMITE_LOGIN || senha.length === 0 || senha.length > LIMITE_SENHA) {
       throw requisicaoInvalida('Informe usuário e senha.');
@@ -85,7 +109,9 @@ function criarCasosDeUsoDeSessao({
 
     if (!senhaConfere) {
       const iniciouBloqueio = !bloqueado && limitador.registrarFalha(chave);
-      await auditarFalha({ ...origem, intervenienteId: usuario?.id ?? null, acao: iniciouBloqueio ? 'LOGIN_BLOQUEADO' : 'LOGIN_FALHA', registroId: usuario?.id ?? null });
+      const acao = iniciouBloqueio ? 'LOGIN_BLOQUEADO' : 'LOGIN_FALHA';
+      if (usuario) await auditarFalha({ ...origem, intervenienteId: usuario.id, acao, registroId: usuario.id });
+      else await auditarFalhaDeUsuarioInexistente(origem, acao);
       throw credenciaisInvalidas();
     }
     if (!usuarioPodeEntrar(usuario)) {
@@ -133,7 +159,7 @@ function criarCasosDeUsoDeSessao({
     await auditarFalha({ ip, userAgent, intervenienteId: sessao.intervenienteId, acao: 'LOGOUT', registroId: sessao.intervenienteId });
   }
 
-  return { autenticar, obterSessaoAtual, encerrar };
+  return { autenticar, obterSessaoAtual, encerrar, descarregarAuditoriaAgregada };
 }
 
 module.exports = { criarCasosDeUsoDeSessao, usuarioPodeEntrar, paraUsuarioPublico };

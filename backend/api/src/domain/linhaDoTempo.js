@@ -24,6 +24,13 @@ const DESCRICOES = Object.freeze({
   [EVENTOS.VESTIGIO_LAUDO_EMITIR]: (c) => ({
     tipo: 'emitirLaudo', de: c.de, para: c.para, detalhes: { lacreRompido: true, laudoVersao: c.laudoVersao },
   }),
+  [EVENTOS.VESTIGIO_DESTINACAO_SOLICITAR]: (c) => ({
+    tipo: 'solicitarDestinacao', de: c.de, para: c.para, detalhes: { tipoDestinacao: c.tipoDestinacao },
+  }),
+  [EVENTOS.VESTIGIO_DESTINACAO_APROVAR]: (c) => ({ tipo: 'aprovarDestinacao', de: c.de, para: c.para, detalhes: {} }),
+  [EVENTOS.VESTIGIO_DESTINACAO_RECUSAR]: (c) => ({
+    tipo: 'recusarDestinacao', de: c.de, para: c.para, detalhes: { justificativa: c.motivo },
+  }),
   [EVENTOS.VESTIGIO_GUARDA_REGISTRAR]: (c) => ({ tipo: 'armazenar', de: c.de, para: c.para, detalhes: {} }),
 });
 

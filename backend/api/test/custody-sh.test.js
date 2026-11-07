@@ -148,3 +148,93 @@ test('deploy-cc: "não commitado" (primeira instalação) é distinto de erro de
   assert.doesNotMatch(deploy, /querycommitted[^\n]*\|\| true/, 'a falha da consulta não pode mais ser engolida');
   assert.ok(deploy.indexOf('classificar_consulta_commitada') < deploy.indexOf('./network.sh deployCC'), 'o erro aborta antes de implantar');
 });
+
+// ------------------------------------------------------------- Fatia 5: TLS do gateway (CA local do projeto)
+
+const os = require('node:os');
+const crypto = require('node:crypto');
+
+test('custody.sh: gateway só em HTTPS, validado com a CA local; nunca -k, --insecure nem validação desligada', () => {
+  assert.doesNotMatch(codigo, /curl[^\n]*(\s-k\b|--insecure)/);
+  assert.doesNotMatch(codigo, /NODE_TLS_REJECT_UNAUTHORIZED|rejectUnauthorized/);
+  assert.doesNotMatch(codigo, /http:\/\/127\.0\.0\.1:\$\(porta_do_servico gateway\)/);
+  assert.match(codigo, /https:\/\/127\.0\.0\.1:\$\(porta_do_servico gateway\)\/saude" 200 --cacert "\$PASTA_CERTIFICADOS\/ca\.pem"/);
+  assert.match(corpoDaFuncao('cmd_status'), /curl -s --cacert "\$PASTA_CERTIFICADOS\/ca\.pem" "https:\/\/127\.0\.0\.1:/);
+  assert.match(corpoDaFuncao('iniciar_servico'), /export GATEWAY_TLS_CERT="\$PASTA_CERTIFICADOS\/gateway\.pem" GATEWAY_TLS_KEY="\$PASTA_CERTIFICADOS\/gateway\.key"/);
+  const up = corpoDaFuncao('cmd_up');
+  assert.ok(up.indexOf('garantir_certificados') >= 0 && up.indexOf('garantir_certificados') < up.indexOf('iniciar_servico gateway'), 'certificados antes do gateway');
+  assert.ok(up.indexOf('garantir_certificados') < up.indexOf('garantir_chaves_dos_servicos'), 'a CA existe quando o caminho vai ao .env');
+});
+
+test('custody.sh: a geração de certificados é só quando ausente, sem imprimir chave e sem arquivo temporário nem rm', () => {
+  const funcao = corpoDaFuncao('garantir_certificados');
+  assert.match(funcao, /if \[\[ ! -s "\$ca_chave" \|\| ! -s "\$ca_cert" \]\]/);
+  assert.match(funcao, /if \[\[ ! -s "\$gw_chave" \|\| ! -s "\$gw_cert" \]\]/);
+  assert.match(funcao, /umask 077/);
+  assert.match(funcao, /chmod 600 "\$ca_chave" "\$gw_chave"/);
+  assert.match(funcao, /subjectAltName=IP:127\.0\.0\.1,DNS:localhost/);
+  assert.doesNotMatch(funcao, /\brm\b|\bcat\b|echo[^\n]*(chave|key)\b[^\n]*\$/i);
+  assert.doesNotMatch(funcao, /-passout|-passin|pass:/);
+});
+
+const rodarGarantirCertificados = (pasta) => spawnSync('bash', ['-c', `
+  set -euo pipefail
+  PASTA_CERTIFICADOS="$2"
+  source <(sed -n '/^garantir_certificados() {/,/^}/p' "$1")
+  garantir_certificados`, '_', path.join(RAIZ, 'custody.sh'), pasta], { encoding: 'utf8', timeout: 60_000 });
+const sha = (arquivo) => crypto.createHash('sha256').update(fs.readFileSync(arquivo)).digest('hex');
+
+test('garantir_certificados (executado de verdade em diretório descartável): cria CA e certificado, permissões restritas, idempotente', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'cctcc-certs-'));
+  const pasta = path.join(base, 'certs');
+  try {
+    const primeira = rodarGarantirCertificados(pasta);
+    assert.equal(primeira.status, 0, primeira.stderr);
+    for (const arquivo of ['ca.key', 'ca.pem', 'gateway.key', 'gateway.pem']) assert.ok(fs.statSync(path.join(pasta, arquivo)).size > 0, arquivo);
+    const modo = (arquivo) => (fs.statSync(path.join(pasta, arquivo)).mode & 0o777).toString(8);
+    assert.deepEqual([modo('.'), modo('ca.key'), modo('gateway.key')], ['700', '600', '600']);
+    assert.ok(!primeira.stdout.includes('PRIVATE KEY') && !primeira.stderr.includes('PRIVATE KEY'), 'chave nunca impressa');
+
+    const texto = (...args) => spawnSync('openssl', args, { encoding: 'utf8' });
+    assert.equal(texto('verify', '-CAfile', path.join(pasta, 'ca.pem'), path.join(pasta, 'gateway.pem')).status, 0, 'o certificado é da CA do projeto');
+    const detalhes = texto('x509', '-in', path.join(pasta, 'gateway.pem'), '-noout', '-ext', 'subjectAltName,extendedKeyUsage').stdout;
+    assert.match(detalhes, /IP Address:127\.0\.0\.1/);
+    assert.match(detalhes, /DNS:localhost/);
+    assert.match(detalhes, /TLS Web Server Authentication/);
+
+    const antes = ['ca.key', 'ca.pem', 'gateway.key', 'gateway.pem'].map((arquivo) => sha(path.join(pasta, arquivo)));
+    assert.equal(rodarGarantirCertificados(pasta).status, 0);
+    assert.deepEqual(['ca.key', 'ca.pem', 'gateway.key', 'gateway.pem'].map((arquivo) => sha(path.join(pasta, arquivo))), antes, 'nada é regerado quando já existe');
+
+    // Só o certificado do gateway ausente: reemitido pela MESMA CA (a CA e a chave do gateway não mudam).
+    fs.writeFileSync(path.join(pasta, 'gateway.pem'), '');
+    assert.equal(rodarGarantirCertificados(pasta).status, 0);
+    assert.equal(sha(path.join(pasta, 'ca.pem')), antes[1]);
+    assert.equal(texto('verify', '-CAfile', path.join(pasta, 'ca.pem'), path.join(pasta, 'gateway.pem')).status, 0);
+
+    // CA ausente: CA nova e o certificado do gateway é reemitido por ela (o antigo não valeria).
+    fs.writeFileSync(path.join(pasta, 'ca.pem'), '');
+    assert.equal(rodarGarantirCertificados(pasta).status, 0);
+    assert.notEqual(sha(path.join(pasta, 'ca.pem')), antes[1]);
+    assert.equal(texto('verify', '-CAfile', path.join(pasta, 'ca.pem'), path.join(pasta, 'gateway.pem')).status, 0);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('servicos.modelo e .gitignore: só nomes e o caminho da CA; certs/ fora do git; nada de segredo fixo', () => {
+  const modelo = fs.readFileSync(path.join(RAIZ, 'backend', 'servicos.modelo'), 'utf8');
+  assert.match(modelo, /^GATEWAY_CA_CERT=__caminho_da_ca_local__$/m);
+  assert.doesNotMatch(modelo, /PRIVATE KEY|NODE_TLS_REJECT_UNAUTHORIZED/);
+  assert.match(fs.readFileSync(path.join(RAIZ, '.gitignore'), 'utf8'), /^backend\/certs\/$/m);
+});
+
+test('valor_do_modelo: segredo aleatório, caminho da CA local ou valor literal do modelo (nunca imprime em lugar nenhum além do .env)', () => {
+  const valor = (linha) => spawnSync('bash', ['-c', `
+    PASTA_CERTIFICADOS=/pasta/certs
+    source <(sed -n '/^gerar_segredo() {/p;/^valor_do_modelo() {/,/^}/p' "$1")
+    valor_do_modelo "$2"`, '_', path.join(RAIZ, 'custody.sh'), linha], { encoding: 'utf8' }).stdout.trim();
+  assert.equal(valor('GATEWAY_CA_CERT=__caminho_da_ca_local__'), '/pasta/certs/ca.pem');
+  assert.match(valor('WALLET_SERVICE_TOKEN=__gerado_por_custody_sh__'), /^[0-9a-f]{48}$/);
+  assert.equal(valor('WALLET_PORT=3010'), '3010');
+});

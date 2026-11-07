@@ -4,7 +4,9 @@
 // `ledger` representa o registro ancorado (só recebe hashes, nunca é reescrito).
 // Sem DOM, armazenamento ou sessão: quem chama fornece ator e instante.
 import { ESTADOS, transitar, estadoAposRecusa } from '../domain/estados.js';
-import { dadosAncoraveis, gerarRotulos, exigirAprovadorDistinto, lacresConferem } from '../domain/vestigio.js';
+import {
+  dadosAncoraveis, gerarRotulos, exigirAprovadorDistinto, lacresConferem, TIPOS_DE_DESTINACAO, CATEGORIA_DO_TIPO,
+} from '../domain/vestigio.js';
 import { sha256DeObjeto } from '../crypto/hash.js';
 import { pode } from '../policy.js';
 
@@ -18,7 +20,9 @@ export const TIPOS_EVENTO = Object.freeze({
   INICIAR_PERICIA: 'iniciarPericia',
   EMITIR_LAUDO: 'emitirLaudo',
   ARMAZENAR: 'armazenar',
-  AUTORIZAR_DESTINACAO: 'autorizarDestinacao',
+  SOLICITAR_DESTINACAO: 'solicitarDestinacao',
+  APROVAR_DESTINACAO: 'aprovarDestinacao',
+  RECUSAR_DESTINACAO: 'recusarDestinacao',
 });
 
 export const hashDoVestigio = (vestigio) => sha256DeObjeto(dadosAncoraveis(vestigio));
@@ -137,10 +141,40 @@ const comandos = {
     return { novoEstado: transitar(vestigio.estado, ESTADOS.ARMAZENADO), detalhes: {} };
   },
 
-  async [TIPOS_EVENTO.AUTORIZAR_DESTINACAO](base, vestigio, ator, { numeroAutorizacao }) {
+  // D3, etapa 1: a Central solicita anexando a decisão judicial (o mock guarda só nome, tamanho e hash, como a API).
+  async [TIPOS_EVENTO.SOLICITAR_DESTINACAO](base, vestigio, ator, { tipoDestinacao, anexo, observacao }) {
+    exigirAcao(ator, 'solicitarDestinacao');
+    exigirResponsavel(vestigio, ator);
+    transitar(vestigio.estado, ESTADOS.DESCARTADO);
+    exigir(!vestigio.destinacao, 'Já existe uma solicitação de destinação aguardando resposta.');
+    exigir(TIPOS_DE_DESTINACAO.includes(tipoDestinacao), 'Escolha descarte ou restituição.');
+    exigir(anexo?.sha256 && anexo.nome, 'Anexe a decisão judicial.');
+    const destinacao = {
+      id: `d-${base.db.vestigios.indexOf(vestigio) + 1}-${(base.db.eventos[vestigio.id]?.length ?? 0) + 1}`,
+      tipo: tipoDestinacao, situacao: 'SOLICITADA', observacao: observacao?.trim() || null, solicitanteId: ator.id,
+      anexo: { nome: anexo.nome, tamanho: anexo.tamanho, sha256: anexo.sha256 },
+    };
+    return { novoEstado: vestigio.estado, destinacao, detalhes: { tipoDestinacao, anexoSha256: anexo.sha256 } };
+  },
+
+  // D3, etapa 2: um ator DISTINTO do solicitante (RN16), com a permissão `autorizar destinação`, aprova. O vestígio físico
+  // vai a Descartado; o registro digital permanece (RN11).
+  async [TIPOS_EVENTO.APROVAR_DESTINACAO](base, vestigio, ator) {
     exigirAcao(ator, 'autorizarDestinacao');
-    exigirTexto(numeroAutorizacao, 'a referência da autorização judicial');
-    return { novoEstado: transitar(vestigio.estado, ESTADOS.DESCARTADO), detalhes: { autorizacao: numeroAutorizacao.trim() } };
+    const destinacao = exigirSolicitacaoAguardando(vestigio);
+    exigirAprovadorDistinto(destinacao.solicitanteId, ator.id);
+    return {
+      novoEstado: transitar(vestigio.estado, ESTADOS.DESCARTADO), destinacao: { ...destinacao, situacao: 'APROVADA' },
+      detalhes: { tipoDestinacao: destinacao.tipo, anexoSha256: destinacao.anexo.sha256 },
+    };
+  },
+
+  async [TIPOS_EVENTO.RECUSAR_DESTINACAO](base, vestigio, ator, { justificativa }) {
+    exigirAcao(ator, 'autorizarDestinacao');
+    const destinacao = exigirSolicitacaoAguardando(vestigio);
+    exigirAprovadorDistinto(destinacao.solicitanteId, ator.id);
+    exigir(typeof justificativa === 'string' && justificativa.trim().length >= JUSTIFICATIVA_MINIMA, `Informe uma justificativa com pelo menos ${JUSTIFICATIVA_MINIMA} caracteres.`);
+    return { novoEstado: vestigio.estado, destinacao: null, detalhes: { justificativa: justificativa.trim() } };
   },
 };
 
@@ -150,6 +184,11 @@ function exigirTransferenciaParaMim(vestigio, ator) {
   exigir(vestigio.transferencia.destinoId === ator.id, 'Este vestígio foi enviado a outro responsável.');
   exigirAprovadorDistinto(vestigio.transferencia.registradaPor, ator.id);
   return vestigio;
+}
+
+function exigirSolicitacaoAguardando(vestigio) {
+  exigir(vestigio.estado === ESTADOS.ARMAZENADO && vestigio.destinacao?.situacao === 'SOLICITADA', 'Não há solicitação de destinação aguardando resposta.');
+  return vestigio.destinacao;
 }
 
 function exigirResponsavel(vestigio, ator) {
@@ -166,6 +205,7 @@ export async function aplicarEvento(base, { vestigioId, tipo, ...parametros }, a
   vestigio.estado = resultado.novoEstado;
   if ('responsavelId' in resultado) vestigio.responsavelId = resultado.responsavelId;
   if ('transferencia' in resultado) vestigio.transferencia = resultado.transferencia;
+  if ('destinacao' in resultado) vestigio.destinacao = resultado.destinacao;
   return anexarEvento(base, vestigio, { tipo, de, para: resultado.novoEstado, ator, detalhes: resultado.detalhes, em });
 }
 
@@ -188,6 +228,39 @@ export async function verificar(base, vestigioId) {
     hashRegistrado: ancorado.hashVestigio, hashRecalculado, eventos: resultadoEventos,
     ancoradoEm: ancorado.ancoradoEm, txId: ancorado.txId,
   };
+}
+
+const incluiTexto = (texto, trecho) => String(texto ?? '').toLowerCase().includes(trecho.trim().toLowerCase());
+
+/**
+ * T-06 simulada: inventário do que está Armazenado, com os mesmos filtros e o mesmo formato da API (hash do vestígio ou
+ * do anexo exato; processo e responsável "contém"; categoria). Cada item é rotulado como simulado.
+ */
+export async function consultarArquivo(base, filtros, ator) {
+  exigirAcao(ator, 'consultarArquivo');
+  const { hash = '', processo = '', responsavel = '', categoria = '', pagina = 1, limite = 20 } = filtros ?? {};
+  const armazenados = base.db.vestigios.filter((v) => v.estado === ESTADOS.ARMAZENADO);
+  const itens = [];
+  for (const v of armazenados) {
+    const nomeDoProcesso = base.db.processos.find((p) => p.id === v.processoId)?.pseudonimo ?? '';
+    const nomeDoResponsavel = base.db.usuarios.find((u) => u.id === v.responsavelId)?.nome ?? '';
+    const hashDoVestigioAtual = hash ? await hashDoVestigio(v) : null;
+    const casa = (!hash || hash === hashDoVestigioAtual || hash === v.anexo?.sha256)
+      && (!processo || incluiTexto(nomeDoProcesso, processo))
+      && (!responsavel || incluiTexto(nomeDoResponsavel, responsavel))
+      && (!categoria || CATEGORIA_DO_TIPO[v.tipo] === categoria);
+    if (casa) {
+      itens.push({
+        id: v.id, rotuloRE: v.rotuloRE, rotuloRC: v.rotuloRC, tipo: v.tipo, categoria: CATEGORIA_DO_TIPO[v.tipo] ?? null,
+        processoId: v.processoId, pseudonimo: nomeDoProcesso, descricao: v.descricao, estado: v.estado,
+        responsavelId: v.responsavelId, responsavelNome: nomeDoResponsavel, hashVestigio: base.ledger[v.id].hashVestigio,
+        anexo: v.anexo, simulado: true,
+      });
+    }
+  }
+  itens.reverse();
+  const categorias = Object.entries(CATEGORIA_DO_TIPO).map(([rotulo, codigo]) => ({ codigo, rotulo })).sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR'));
+  return { itens: itens.slice((pagina - 1) * limite, pagina * limite), total: itens.length, pagina, limite, categorias };
 }
 
 /** Simula um administrador de banco alterando o dado sem passar pelo ledger. */

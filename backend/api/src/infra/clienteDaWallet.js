@@ -17,6 +17,11 @@ function criarClienteDaWallet(opcoes) {
     /** Gera a chave candidata sob a NOVA senha. Devolve só dados públicos: { keyId, publicKeyMultibase }. */
     prepararRotacao: (handle, { senha }) => chamar('POST', `${sessao(handle)}/rotation-candidate`, { password: senha }),
     assinarRotacao: (handle, command) => chamar('POST', `${sessao(handle)}/sign-rotation`, { command }),
+    /** Reset administrativo: chave candidata do TITULAR sob a senha provisória (sem a senha atual). Só dados públicos. */
+    prepararRecuperacao: ({ did, senha }) =>
+      chamar('POST', `/v1/identities/${encodeURIComponent(did)}/recovery-candidate`, { password: senha }),
+    /** A sessão do ADMIN assina o comando; a candidata assina o pedido. Devolve { adminKeyId, adminSignature, candidateSignature }. */
+    assinarRecuperacao: (handle, command) => chamar('POST', `${sessao(handle)}/sign-recovery`, { command }),
     /** Chamada só depois de o ledger confirmar a rotação: a candidata vira a chave ativa. Idempotente. */
     confirmarRotacao: ({ did, keyId, publicKeyMultibase }) =>
       chamar('POST', `/v1/identities/${encodeURIComponent(did)}/rotation-commit`, { keyId, publicKeyMultibase }),

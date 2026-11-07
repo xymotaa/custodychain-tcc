@@ -128,12 +128,19 @@ test('auditoria: hash do registro encadeia o anterior e muda com qualquer campo'
 });
 
 test('configuração exige tokens de serviço fortes e usa loopback', () => {
-  const tokens = { WALLET_SERVICE_TOKEN: 'a'.repeat(32), GATEWAY_SERVICE_TOKEN: 'b'.repeat(32) };
+  const tokens = { WALLET_SERVICE_TOKEN: 'a'.repeat(32), GATEWAY_SERVICE_TOKEN: 'b'.repeat(32), GATEWAY_CA_CERT: '/x/ca.pem' };
   const config = lerConfig(tokens);
   assert.equal(config.host, '127.0.0.1');
   assert.equal(config.cookieSeguro, false);
   assert.match(config.wallet.url, /^http:\/\/127\.0\.0\.1:\d+$/);
   assert.throws(() => lerConfig({ ...tokens, WALLET_SERVICE_TOKEN: 'curto' }), /WALLET_SERVICE_TOKEN/);
   assert.throws(() => lerConfig({ GATEWAY_SERVICE_TOKEN: 'b'.repeat(32) }), /WALLET_SERVICE_TOKEN/);
-  assert.equal(lerConfig({ ...tokens, GATEWAY_PORT: '3001' }).gateway.url, 'http://127.0.0.1:3001');
+  assert.equal(lerConfig({ ...tokens, GATEWAY_PORT: '3001' }).gateway.url, 'https://127.0.0.1:3001');
+  assert.equal(config.gateway.caminhoDaCa, '/x/ca.pem');
+});
+
+test('o gateway só é acessado por HTTPS e com a CA local do projeto (RNF03)', () => {
+  const tokens = { WALLET_SERVICE_TOKEN: 'a'.repeat(32), GATEWAY_SERVICE_TOKEN: 'b'.repeat(32) };
+  assert.throws(() => lerConfig(tokens), /GATEWAY_CA_CERT/);
+  assert.throws(() => lerConfig({ ...tokens, GATEWAY_CA_CERT: '/x/ca.pem', GATEWAY_URL: 'http://127.0.0.1:3001' }), /https/);
 });

@@ -13,7 +13,9 @@ const ACOES_POR_PERFIL = Object.freeze({
   iniciarPericia: ['PERITO'],
   emitirLaudo: ['PERITO'],
   armazenar: ['CUSTODIA'],
-  autorizarDestinacao: ['ADMIN', 'EXTERNO'],
+  solicitarDestinacao: ['CUSTODIA'], // D3, etapa 1: a Central solicita anexando a decisão judicial
+  autorizarDestinacao: ['ADMIN', 'EXTERNO'], // D3, etapa 2: aprovar ou recusar (distinto de quem solicitou, RN16)
+  consultarArquivo: ['ADMIN', 'CUSTODIA', 'PERITO', 'EXTERNO'],
   verificar: ['ADMIN', 'CUSTODIA', 'PERITO', 'EXTERNO'],
   gerirUsuarios: ['ADMIN'],
 });

@@ -17,7 +17,14 @@ export const ROTULO_EVENTO = Object.freeze({
   iniciarPericia: 'Início da perícia',
   emitirLaudo: 'Laudo emitido (lacre rompido)',
   armazenar: 'Armazenamento',
-  autorizarDestinacao: 'Destinação autorizada',
+  solicitarDestinacao: 'Destinação solicitada',
+  aprovarDestinacao: 'Destinação aprovada',
+  recusarDestinacao: 'Destinação recusada',
+});
+
+export const ROTULO_DESTINACAO = Object.freeze({
+  DESCARTE: 'Descarte',
+  RESTITUICAO: 'Restituição',
 });
 
 export const rotuloEvento = (tipo) => ROTULO_EVENTO[tipo] ?? tipo;

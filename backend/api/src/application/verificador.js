@@ -31,6 +31,7 @@ const DIVERGENCIAS = Object.freeze({
   SEQUENCIA_DO_LEDGER: 'SEQUENCIA_DO_LEDGER',
   REMESSA_DIVERGENTE: 'REMESSA_DIVERGENTE',
   LAUDO_DIVERGENTE: 'LAUDO_DIVERGENTE',
+  DESTINACAO_DIVERGENTE: 'DESTINACAO_DIVERGENTE',
 });
 
 const CODIGOS_DE_AUSENCIA = new Set(['CC_ATIVO_NAO_ENCONTRADO', 'CC_OPERACAO_NAO_ENCONTRADA']);
@@ -70,6 +71,14 @@ function criarCasosDoVerificador({ unidade, gateway, armazem }) {
     return emDisco === vestigio.anexo.sha256 ? [] : [DIVERGENCIAS.ANEXO_ALTERADO];
   }
 
+  /** A decisão judicial anexada à destinação também tem de continuar intacta no armazém (RN11: nada é apagado). */
+  async function conferirAnexoDaDestinacao(vestigio) {
+    if (!vestigio.destinacao) return [];
+    const emDisco = await armazem.calcularSha256(vestigio.destinacao.anexo.sha256);
+    if (emDisco === null) return [DIVERGENCIAS.ANEXO_AUSENTE];
+    return emDisco === vestigio.destinacao.anexo.sha256 ? [] : [DIVERGENCIAS.ANEXO_ALTERADO];
+  }
+
   /**
    * O ASSET do ledger contra o MySQL. Se o ledger já aplicou operações cuja projeção (TX2) ainda não terminou no
    * MySQL, o banco está só ATRASADO, não adulterado: estado, custodiante, remessa e laudo não são comparados até a
@@ -86,8 +95,32 @@ function criarCasosDoVerificador({ unidade, gateway, armazem }) {
     }
     if (vestigio.estado !== ativo.estado) divergencias.push(DIVERGENCIAS.ESTADO);
     if (vestigio.responsavelDid !== ativo.custodianDid) divergencias.push(DIVERGENCIAS.CUSTODIANTE);
-    divergencias.push(...conferirRemessa(vestigio, ativo), ...conferirLaudo(ativo, laudo, hashRecalculado));
+    divergencias.push(...conferirRemessa(vestigio, ativo), ...conferirLaudo(ativo, laudo, hashRecalculado), ...conferirDestinacao(vestigio, ativo));
     return divergencias;
+  }
+
+  /**
+   * D3: a solicitação pendente e a destinação concluída (Descartado) do MySQL têm de reproduzir o que o ledger guarda:
+   * tipo, hash da decisão judicial, solicitante, aprovador e a operação que solicitou.
+   */
+  function conferirDestinacao(vestigio, ativo) {
+    const decisao = vestigio.destinacao;
+    const noBancoPendente = decisao?.situacao === 'SOLICITADA' ? decisao : null;
+    const noBancoConcluida = decisao?.situacao === 'APROVADA' ? decisao : null;
+    const pendenteNoLedger = ativo.destinacaoPendente ?? null;
+    const concluidaNoLedger = ativo.destinacao ?? null;
+    const pendenteConfere = !noBancoPendente && !pendenteNoLedger
+      || (noBancoPendente && pendenteNoLedger && pendenteNoLedger.tipo === noBancoPendente.tipo
+        && pendenteNoLedger.anexoSha256 === noBancoPendente.anexo.sha256
+        && pendenteNoLedger.solicitanteDid === noBancoPendente.solicitanteDid
+        && pendenteNoLedger.operationId === noBancoPendente.solicitacaoOperationId);
+    const concluidaConfere = !noBancoConcluida && !concluidaNoLedger
+      || (noBancoConcluida && concluidaNoLedger && concluidaNoLedger.tipo === noBancoConcluida.tipo
+        && concluidaNoLedger.anexoSha256 === noBancoConcluida.anexo.sha256
+        && concluidaNoLedger.solicitanteDid === noBancoConcluida.solicitanteDid
+        && concluidaNoLedger.aprovadorDid === noBancoConcluida.aprovadorDid
+        && concluidaNoLedger.solicitacaoOperationId === noBancoConcluida.solicitacaoOperationId);
+    return pendenteConfere && concluidaConfere ? [] : [DIVERGENCIAS.DESTINACAO_DIVERGENTE];
   }
 
   function conferirRemessa(vestigio, ativo) {
@@ -140,7 +173,7 @@ function criarCasosDoVerificador({ unidade, gateway, armazem }) {
     const publicados = new Set(registros.filter((registro) => registro.estado === 'PUBLICADO').map((registro) => registro.operationId));
     const estadoProjetado = historico.findLast((item) => publicados.has(item.operationId))?.estadoApos;
     const divergencias = [
-      ...conferirAtivo(vestigio, ativo, hashRecalculado, { laudo, bancoAtrasado, estadoProjetado }), ...await conferirAnexo(vestigio, ativo),
+      ...conferirAtivo(vestigio, ativo, hashRecalculado, { laudo, bancoAtrasado, estadoProjetado }), ...await conferirAnexo(vestigio, ativo), ...await conferirAnexoDaDestinacao(vestigio),
       ...conferirSequencia(ativo, historico),
     ];
     divergencias.push(...conferirConjuntoDeOperacoes(historico, registros));

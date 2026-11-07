@@ -68,6 +68,27 @@ function criarGatewayFalso({ agora = () => new Date() } = {}) {
       credenciais.set(credential.id, credential);
       return { credencialId: credential.id };
     },
+    [TIPOS_DE_OPERACAO.DID_RECUPERACAO]({ command, adminSignature, candidateSignature }) {
+      if (reenvio(command)) return doc(command.subjectDid);
+      exigirJanela(command);
+      if (!adminSignature || !candidateSignature) throw erro(400, 'CC_ASSINATURA_INVALIDA');
+      if (exigirDoc(command.actorDid).status !== 'ATIVO') throw erro(403, 'CC_NAO_AUTORIZADO');
+      const alvo = exigirDoc(command.subjectDid);
+      if (alvo.status !== 'ATIVO') throw erro(409, 'CC_ESTADO_INVALIDO');
+      if (alvo.documentVersion !== command.recoveryRequest.expectedDocumentVersion) throw erro(400, 'CC_COMANDO_INVALIDO');
+      comandos.set(command.commandId, hashCanonico(command));
+      for (const metodo of alvo.verificationMethod) if (metodo.status === 'ACTIVE') metodo.status = 'COMPROMISED';
+      const novo = command.recoveryRequest.newVerificationMethod;
+      alvo.verificationMethod.push({ id: novo.id, publicKeyMultibase: novo.publicKeyMultibase, status: 'ACTIVE' });
+      alvo.documentVersion += 1;
+      return alvo;
+    },
+    [TIPOS_DE_OPERACAO.VC_REVOGACAO]({ command }) {
+      exigirJanela(command);
+      if (!credenciais.has(command.credentialId)) throw erro(404, 'CC_CREDENCIAL_NAO_ENCONTRADA');
+      credenciais.get(command.credentialId).revogada = true;
+      return { revogada: true };
+    },
     [TIPOS_DE_OPERACAO.DID_ROTACAO]({ command, currentKeyProof, newKeyProof }) {
       if (reenvio(command)) return doc(command.subjectDid);
       exigirJanela(command);

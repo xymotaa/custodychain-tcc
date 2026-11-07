@@ -127,6 +127,31 @@ function criarRepositorioDeIntervenientes(executor) {
       );
     },
 
+    /** Reset administrativo confirmado no ledger: senha provisória, chave nova e troca obrigatória (D1), de uma vez. */
+    async aplicarResetDeSenha({ id, senhaHash, keyId, publicKeyMultibase }) {
+      await executor.query(
+        'UPDATE interveniente SET senha_hash = ?, key_id = ?, public_key_multibase = ?, deve_trocar_senha = 1 WHERE id = ?',
+        [senhaHash, keyId, publicKeyMultibase, id],
+      );
+    },
+
+    /** Administradores ativos com VC vigente: quem ainda consegue assinar as ações administrativas (RN17). */
+    async contarAdministradoresAptos(agora) {
+      const [[{ total }]] = await executor.query(
+        `SELECT COUNT(*) AS total FROM interveniente i JOIN perfil p ON p.id = i.perfil_id
+          WHERE p.codigo = 'ADMIN' AND i.situacao = 'ATIVO' AND i.identidade_estado = 'ATIVA'
+            AND EXISTS (SELECT 1 FROM credencial c WHERE c.titular_id = i.id AND c.tipo = 'PERMISSAO'
+                          AND c.situacao = 'VIGENTE' AND c.valida_ate > ?)`,
+        [formatarInstante(agora)],
+      );
+      return Number(total);
+    },
+
+    /** Confirmada a revogação no ledger (RN17): a VC deixa de ser vigente. Condicional, então reaplicar é inofensivo. */
+    async revogarCredencial({ identificador }) {
+      await executor.query("UPDATE credencial SET situacao = 'REVOGADA' WHERE identificador = ? AND situacao = 'VIGENTE'", [identificador]);
+    },
+
     async atualizarSenhaHash({ id, senhaHash }) {
       await executor.query('UPDATE interveniente SET senha_hash = ? WHERE id = ?', [senhaHash, id]);
     },

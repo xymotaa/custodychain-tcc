@@ -139,18 +139,85 @@ test('transição inválida é rejeitada e não altera o estado', async () => {
   assert.equal((await api.obterVestigio(v.id)).estado, E.COLETADO);
 });
 
-test('só perito emite laudo e só admin/externo autorizam descarte', async () => {
+test('só o perito emite laudo', async () => {
   await entrar('perito');
   const emPericia = (await api.listarVestigios()).find((v) => v.estado === E.EM_PERICIA);
   await api.registrarEvento({ vestigioId: emPericia.id, tipo: 'emitirLaudo', conclusao: 'Sem indícios de violação.' });
   assert.equal((await api.obterVestigio(emPericia.id)).estado, E.PERICIADO);
+});
 
-  const armazenado = (await api.listarVestigios()).find((v) => v.estado === E.ARMAZENADO);
-  await assert.rejects(api.registrarEvento({ vestigioId: armazenado.id, tipo: 'autorizarDestinacao', numeroAutorizacao: 'X' }), /permissão/);
+const ANEXO_DA_DECISAO = { nome: 'decisao.pdf', tamanho: 12, sha256: 'd'.repeat(64) };
+const pedido = (armazenado, extras = {}) => ({ vestigioId: armazenado.id, tipo: 'solicitarDestinacao', tipoDestinacao: 'DESCARTE', anexo: ANEXO_DA_DECISAO, ...extras });
+const armazenadoDaCentral = async () => (await api.listarVestigios()).find((v) => v.estado === E.ARMAZENADO);
+
+test('D3: a Central solicita com a decisão judicial e Admin ou Externo aprovam; o vestígio permanece registrado (RN11)', async () => {
+  await entrar('central');
+  const armazenado = await armazenadoDaCentral();
+  await api.registrarEvento(pedido(armazenado, { observacao: 'Ofício sintético 1/2026' }));
+  let atual = await api.obterVestigio(armazenado.id);
+  assert.equal(atual.estado, E.ARMAZENADO, 'solicitar não muda o estado');
+  assert.deepEqual([atual.destinacao.situacao, atual.destinacao.tipo, atual.destinacao.solicitanteId, atual.destinacao.anexo], ['SOLICITADA', 'DESCARTE', 'u-central', ANEXO_DA_DECISAO]);
+  await assert.rejects(api.registrarEvento({ vestigioId: armazenado.id, tipo: 'aprovarDestinacao' }), /permissão/);
+  await assert.rejects(api.registrarEvento(pedido(armazenado)), /aguardando resposta/);
+
   await entrar('externo');
-  await api.registrarEvento({ vestigioId: armazenado.id, tipo: 'autorizarDestinacao', numeroAutorizacao: 'Ofício sintético 1/2026' });
-  assert.equal((await api.obterVestigio(armazenado.id)).estado, E.DESCARTADO);
+  await api.registrarEvento({ vestigioId: armazenado.id, tipo: 'aprovarDestinacao' });
+  atual = await api.obterVestigio(armazenado.id);
+  assert.deepEqual([atual.estado, atual.destinacao.situacao], [E.DESCARTADO, 'APROVADA']);
   assert.ok((await api.listarVestigios()).some((v) => v.id === armazenado.id), 'vestígio permanece registrado');
+  const linha = await api.linhaDoTempo(armazenado.id);
+  assert.deepEqual(linha.slice(-2).map((e) => [e.tipo, e.para]), [['solicitarDestinacao', E.ARMAZENADO], ['aprovarDestinacao', E.DESCARTADO]]);
+  assert.equal((await api.verificarIntegridade(armazenado.id)).integro, true);
+});
+
+test('D3: quem não tem a permissão não solicita nem aprova; recusa limpa a pendência e permite nova solicitação', async () => {
+  await entrar('admin');
+  const armazenado = await armazenadoDaCentral();
+  await assert.rejects(api.registrarEvento(pedido(armazenado)), /permissão/);
+  await entrar('perito');
+  await assert.rejects(api.registrarEvento({ vestigioId: armazenado.id, tipo: 'aprovarDestinacao' }), /permissão/);
+
+  await entrar('central');
+  await assert.rejects(api.registrarEvento(pedido(armazenado, { tipoDestinacao: 'INCINERAR' })), /descarte ou restituição/);
+  await assert.rejects(api.registrarEvento(pedido(armazenado, { anexo: null })), /decisão judicial/);
+  await api.registrarEvento(pedido(armazenado));
+  await entrar('admin');
+  await assert.rejects(api.registrarEvento({ vestigioId: armazenado.id, tipo: 'recusarDestinacao', justificativa: 'curta' }), /justificativa/);
+  await api.registrarEvento({ vestigioId: armazenado.id, tipo: 'recusarDestinacao', justificativa: 'A decisão não cita este material.' });
+  const atual = await api.obterVestigio(armazenado.id);
+  assert.deepEqual([atual.estado, atual.destinacao], [E.ARMAZENADO, null]);
+  await assert.rejects(api.registrarEvento({ vestigioId: armazenado.id, tipo: 'aprovarDestinacao' }), /aguardando resposta/);
+
+  await entrar('central');
+  await api.registrarEvento(pedido(armazenado, { tipoDestinacao: 'RESTITUICAO' }));
+  assert.equal((await api.obterVestigio(armazenado.id)).destinacao.tipo, 'RESTITUICAO');
+});
+
+test('D3/RN16: quem solicitou não responde à própria solicitação, mesmo com a permissão (regra do núcleo do mock)', async () => {
+  const { aplicarEvento } = await import('./mockCore.js');
+  await entrar('central');
+  const armazenado = await armazenadoDaCentral();
+  const baseEmMemoria = { db: { vestigios: [{ ...armazenado, destinacao: { situacao: 'SOLICITADA', solicitanteId: 'u-externo', tipo: 'DESCARTE', anexo: ANEXO_DA_DECISAO } }], eventos: {}, usuarios: [], processos: [] }, ledger: { [armazenado.id]: { eventos: [] } } };
+  const externo = { id: 'u-externo', nome: 'Elisa', perfil: 'externo' };
+  await assert.rejects(aplicarEvento(baseEmMemoria, { vestigioId: armazenado.id, tipo: 'aprovarDestinacao' }, externo, '2026-10-10T10:00:00.000Z'), /RN16/);
+});
+
+test('T-06: o arquivo lista só o Armazenado, filtra por hash, processo, responsável e categoria, e rotula tudo como simulado', async () => {
+  await entrar('perito');
+  const tudo = await api.consultarArquivo({});
+  assert.ok(tudo.itens.length >= 1 && tudo.itens.every((v) => v.estado === E.ARMAZENADO && v.simulado === true));
+  assert.equal(tudo.total, tudo.itens.length);
+  const [item] = tudo.itens;
+  assert.deepEqual((await api.consultarArquivo({ hash: item.hashVestigio })).itens.map((v) => v.id), [item.id]);
+  assert.deepEqual((await api.consultarArquivo({ hash: item.anexo.sha256 })).itens.map((v) => v.id), [item.id]);
+  assert.equal((await api.consultarArquivo({ hash: 'e'.repeat(64) })).total, 0);
+  assert.equal((await api.consultarArquivo({ processo: item.pseudonimo.toUpperCase() })).total >= 1, true);
+  assert.equal((await api.consultarArquivo({ responsavel: item.responsavelNome.slice(0, 5) })).total >= 1, true);
+  assert.equal((await api.consultarArquivo({ categoria: item.categoria })).total >= 1, true);
+  assert.equal((await api.consultarArquivo({ categoria: 'ARMA' })).total, 0);
+  assert.ok(tudo.categorias.some((c) => c.codigo === 'MATERIAL_BIOLOGICO'));
+  await entrar('coletor');
+  await assert.rejects(api.consultarArquivo({}), /permissão/);
 });
 
 test('simular adulteração do banco torna a verificação Divergente; o hash registrado permanece', async () => {

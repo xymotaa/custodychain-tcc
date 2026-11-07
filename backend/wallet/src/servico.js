@@ -263,6 +263,65 @@ class ServicoWallet {
     };
   }
 
+  // ------------------------------------------------------------ recuperação administrativa (reset de senha pelo admin)
+
+  /**
+   * Gera a chave candidata de um DID que o ADMINISTRADOR vai recuperar, cifrada pela senha provisória que ele
+   * definiu. Não exige a senha atual (o titular não participa) e não exporta nada: devolve só dados públicos. A chave
+   * ativa e a senha antiga continuam valendo até `confirmarRotacao`, que reutiliza o mesmo caminho da rotação.
+   */
+  async prepararRecuperacao({ did, senha }) {
+    exigir(typeof did === 'string' && PADRAO_DID.test(did), 'DID inválido.');
+    exigir(typeof senha === 'string' && senha.length >= cripto.SENHA_MINIMA,
+      `A senha deve ter pelo menos ${cripto.SENHA_MINIMA} caracteres.`);
+    const ativa = this.armazenamento.buscarChaveAtivaPublica(did);
+    if (!ativa) throw new ErroWallet(404, 'WALLET_IDENTIDADE_NAO_ENCONTRADA', 'Identidade não encontrada.');
+    exigir(PADRAO_ID_DE_CHAVE.test(ativa.keyId), 'A chave ativa não segue o formato de identificador esperado.');
+    const keyId = proximoIdDeChave(ativa.keyId);
+    const { publicKeyMultibase, cifrada, chavePrivada } = await cripto.criarChaveCifrada({
+      did, keyId, senha, parametros: this.parametrosScrypt,
+    });
+    this.armazenamento.guardarCandidata({
+      did, keyId, publicKeyMultibase, cifrada, criadaEm: new Date(this.agora()).toISOString(),
+    });
+    this.#candidatas.set(did, { keyId, publicKeyMultibase, chavePrivada });
+    return { did, keyId, algorithm: 'Ed25519', publicKeyMultibase };
+  }
+
+  /**
+   * Assina a recuperação: a chave da sessão do ADMINISTRADOR assina o comando e a candidata (do DID recuperado)
+   * assina o pedido. O comando precisa descrever exatamente a candidata preparada.
+   */
+  assinarRecuperacao(handle, comando) {
+    const sessao = this.sessoes.obter(handle);
+    const pedido = ehObjeto(comando) ? comando.recoveryRequest : undefined;
+    const candidata = ehObjeto(pedido) ? this.#candidatas.get(pedido.subjectDid) : undefined;
+    if (!candidata) {
+      throw new ErroWallet(409, 'WALLET_ROTACAO_NAO_PREPARADA', 'Não há recuperação preparada para esta identidade.');
+    }
+    const novoMetodo = pedido.newVerificationMethod;
+    exigir(comando.type === 'CustodyChainDidKeyRecovery' && comando.version === 1
+      && comando.actorDid === sessao.did && PADRAO_DID_ADMIN.test(sessao.did)
+      && comando.subjectDid === pedido.subjectDid && pedido.type === 'CustodyChainDidKeyRecoveryRequest' && pedido.version === 1
+      && pedido.algorithm === 'Ed25519' && pedido.canonicalization === CANONICALIZACAO && pedido.audience === AUDIENCIA
+      && typeof pedido.nonce === 'string' && PADRAO_NONCE.test(pedido.nonce)
+      && ehObjeto(novoMetodo) && novoMetodo.id === candidata.keyId && novoMetodo.type === 'Multikey'
+      && novoMetodo.controller === pedido.subjectDid && novoMetodo.publicKeyMultibase === candidata.publicKeyMultibase,
+    'O comando de recuperação não corresponde ao administrador da sessão e à chave candidata preparada.');
+    this.#exigirMetadadosDeComando(comando);
+    exigirJanelaValida(pedido.issuedAt, pedido.expiresAt, this.agora(), 'pedido de recuperação');
+    exigirCanonicalizavel(pedido);
+    this.armazenamento.registrarAssinaturaDeOperacao({
+      operationId: comando.commandId, hash: hashCanonico(comando), did: sessao.did, keyId: sessao.keyId,
+      assinadaEm: new Date(this.agora()).toISOString(),
+    });
+    return {
+      adminKeyId: sessao.keyId,
+      adminSignature: assinarCanonico(comando, sessao.chavePrivada),
+      candidateSignature: assinarCanonico(pedido, candidata.chavePrivada),
+    };
+  }
+
   /**
    * Passo 3, chamado só depois de o ledger confirmar a rotação: a candidata vira a chave ativa (a antiga é
    * aposentada) de forma atômica e as sessões vivas do DID passam a assinar com ela. Idempotente.

@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const { criarClienteDeServico, ErroDeServico } = require('../src/infra/clienteDeServico');
 const { criarClienteDoGateway } = require('../src/infra/clienteDoGateway');
 const { criarClienteDaWallet } = require('../src/infra/clienteDaWallet');
+const { criarFetchComCa } = require('../src/infra/fetchHttps');
 
 const BYTES = '{"b": 2,\n "a":   1}';
 
@@ -88,4 +89,38 @@ test('o cliente da wallet expõe a prova de posse e os passos da rotação sem n
     '/v1/identities/did%3Alegal%3Aexpert%3Aabc/rotation-commit',
   ]);
   assert.deepEqual(Object.keys(carteira).filter((nome) => /export|privat|key$/i.test(nome)), []);
+});
+
+test('TLS: o cliente do gateway valida o certificado com a CA local; CA errada e HTTP puro falham; o token continua exigido', async () => {
+  const fs = require('node:fs');
+  const { criarApp, criarServidorHttps } = require('../../gateway/src/app');
+  const { ledgerComChaincode, TOKEN_DE_TESTE } = require('../../gateway/suporte-teste/suporte');
+  const { criarCertificadosDeTeste } = require('../../gateway/suporte-teste/certificados');
+  const certificados = criarCertificadosDeTeste(2);
+  const [certa, outra] = certificados.pares;
+  const app = criarApp({ ledger: ledgerComChaincode(), serviceToken: TOKEN_DE_TESTE, registrarErro: () => {} });
+  const servidor = criarServidorHttps(app, { certificado: certa.certificado, chave: certa.chave });
+  await new Promise((resolver) => servidor.listen(0, '127.0.0.1', resolver));
+  const porta = servidor.address().port;
+  try {
+    const url = `https://127.0.0.1:${porta}`;
+    const governanca = await criarClienteDeServico({
+      nome: 'gateway', url, token: TOKEN_DE_TESTE, fetchImpl: criarFetchComCa(certa.ca),
+    })('GET', '/v2/governanca/identidades').catch((erro) => erro);
+    assert.ok(!(governanca instanceof ErroDeServico && governanca.status === 0), 'a CA certa conecta (qualquer resposta HTTP serve)');
+
+    const semToken = criarClienteDeServico({ nome: 'gateway', url, token: 'x'.repeat(40), fetchImpl: criarFetchComCa(certa.ca) });
+    await assert.rejects(semToken('GET', '/v2/governanca/identidades'), (erro) => erro.status === 401 && erro.codigo === 'GW_NAO_AUTENTICADO');
+
+    const caErrada = criarClienteDeServico({ nome: 'gateway', url, token: TOKEN_DE_TESTE, fetchImpl: criarFetchComCa(outra.ca) });
+    await assert.rejects(caErrada('GET', '/saude'), (erro) => erro instanceof ErroDeServico && erro.status === 0);
+
+    const http = criarClienteDeServico({ nome: 'gateway', url: `http://127.0.0.1:${porta}`, token: TOKEN_DE_TESTE, fetchImpl: criarFetchComCa(certa.ca) });
+    await assert.rejects(http('GET', '/saude'), (erro) => erro instanceof ErroDeServico && erro.status === 0);
+
+    assert.ok(!/rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED/.test(fs.readFileSync(require.resolve('../src/infra/fetchHttps'), 'utf8')));
+  } finally {
+    await new Promise((resolver) => servidor.close(resolver));
+    certificados.limpar();
+  }
 });

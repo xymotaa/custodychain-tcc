@@ -73,13 +73,15 @@ test('POST sem application/json é recusado e rotas legadas do Loffi não existe
 });
 
 test('configuração: exige token forte, MSP Org1MSP e escuta em loopback por padrão', () => {
-  const base = lerConfig({ GATEWAY_SERVICE_TOKEN: 'a'.repeat(32) });
+  const tls = { GATEWAY_TLS_CERT: '/x/cert.pem', GATEWAY_TLS_KEY: '/x/chave.pem' };
+  const com = (extras) => lerConfig({ GATEWAY_SERVICE_TOKEN: 'a'.repeat(32), ...tls, ...extras });
+  const base = com({});
   assert.equal(base.host, '127.0.0.1');
   assert.doesNotThrow(() => validarConfig(base));
-  assert.throws(() => validarConfig(lerConfig({})), /GATEWAY_SERVICE_TOKEN/);
-  assert.throws(() => validarConfig(lerConfig({ GATEWAY_SERVICE_TOKEN: 'curto' })), /GATEWAY_SERVICE_TOKEN/);
-  assert.throws(() => validarConfig(lerConfig({ GATEWAY_SERVICE_TOKEN: 'a'.repeat(32), MSP_ID: 'Org2MSP' })), /Org1MSP/);
-  assert.throws(() => validarConfig(lerConfig({ GATEWAY_SERVICE_TOKEN: 'a'.repeat(32), GATEWAY_PORT: '0' })), /GATEWAY_PORT/);
+  assert.throws(() => validarConfig(lerConfig(tls)), /GATEWAY_SERVICE_TOKEN/);
+  assert.throws(() => validarConfig(lerConfig({ GATEWAY_SERVICE_TOKEN: 'curto', ...tls })), /GATEWAY_SERVICE_TOKEN/);
+  assert.throws(() => validarConfig(com({ MSP_ID: 'Org2MSP' })), /Org1MSP/);
+  assert.throws(() => validarConfig(com({ GATEWAY_PORT: '0' })), /GATEWAY_PORT/);
   assert.equal(lerConfig({ GATEWAY_PORT: '3001' }).port, 3001);
 });
 

@@ -8,23 +8,40 @@ const { prefixoDoRE } = require('../domain/rotulos');
 const { ETAPA_E_FASE_POR_ESTADO } = require('../domain/estadosDoVestigio');
 const { lerInstante } = require('./instantes');
 
-const SELECIONAR_VESTIGIO = `
+const COLUNAS_DO_VESTIGIO = `
   SELECT v.id, v.rotulo_evidencia AS rotuloRE, v.rotulo_conjunto AS rotuloRC, v.processo_id AS processoId,
-         t.descricao AS tipo, v.descricao, l.numero AS lacre, l.situacao AS lacreSituacao, v.estado, v.etapa_atual AS etapa, v.fase_atual AS fase,
+         t.descricao AS tipo, t.categoria, pr.nome_operacao AS pseudonimo, v.descricao, l.numero AS lacre, l.situacao AS lacreSituacao, v.estado, v.etapa_atual AS etapa, v.fase_atual AS fase,
          v.ancoragem, v.asset_ref AS assetRef,
          v.hash_sha256 AS hashGravado, v.criador_id AS criadorId, v.custodiante_atual_id AS custodianteId,
          v.criado_em AS criadoEm, resp.id AS responsavelId, resp.nome AS responsavelNome, resp.did AS responsavelDid,
          a.nome_arquivo AS anexoNome, a.tamanho_bytes AS anexoTamanho, a.hash_sha256 AS anexoSha256,
          m.id AS remessaId, m.origem_id AS remessaOrigemId, m.destino_id AS remessaDestinoId,
          m.data_hora_saida AS remessaEm, m.estado_anterior AS remessaEstadoAnterior,
-         m.remessa_operation_id AS remessaOperationId, destino.did AS remessaDestinoDid
+         m.remessa_operation_id AS remessaOperationId, destino.did AS remessaDestinoDid,
+         d.id AS destinacaoId, d.tipo AS destinacaoTipo, d.situacao AS destinacaoSituacao, d.observacao AS destinacaoObservacao,
+         d.solicitacao_operation_id AS destinacaoOperationId, d.solicitado_por_id AS destinacaoSolicitanteId,
+         d.executado_em AS destinacaoExecutadaEm, ds.did AS destinacaoSolicitanteDid, da.did AS destinacaoAprovadorDid,
+         aa.nome_arquivo AS destinacaoAnexoNome, aa.tamanho_bytes AS destinacaoAnexoTamanho, aa.hash_sha256 AS destinacaoAnexoSha256`;
+
+// FROM comum à listagem e à busca do arquivo (mesmas junções, para a contagem e a página não divergirem).
+// O anexo do CADASTRO ignora os de AUTORIZACAO (decisão judicial da destinação), que entram em `destinacao`.
+const JUNCOES_DO_VESTIGIO = `
     FROM vestigio v
     JOIN tipo_vestigio t ON t.id = v.tipo_vestigio_id
+    JOIN processo pr ON pr.id = v.processo_id
     JOIN lacre l ON l.id = (SELECT MIN(id) FROM lacre WHERE vestigio_id = v.id)
-    LEFT JOIN anexo a ON a.id = (SELECT MIN(id) FROM anexo WHERE vestigio_id = v.id)
+    LEFT JOIN anexo a ON a.id = (SELECT MIN(id) FROM anexo WHERE vestigio_id = v.id AND tipo <> 'AUTORIZACAO')
     LEFT JOIN interveniente resp ON resp.id = COALESCE(v.custodiante_atual_id, v.criador_id)
     LEFT JOIN movimentacao m ON m.id = (SELECT MAX(id) FROM movimentacao WHERE vestigio_id = v.id AND situacao = 'PENDENTE')
-    LEFT JOIN interveniente destino ON destino.id = m.destino_id`;
+    LEFT JOIN interveniente destino ON destino.id = m.destino_id
+    LEFT JOIN descarte d ON d.id = (SELECT MAX(id) FROM descarte WHERE vestigio_id = v.id AND situacao IN ('SOLICITADA','APROVADA'))
+    LEFT JOIN anexo aa ON aa.id = d.autorizacao_anexo_id
+    LEFT JOIN interveniente ds ON ds.id = d.solicitado_por_id
+    LEFT JOIN interveniente da ON da.id = d.aprovado_por_id`;
+const SELECIONAR_VESTIGIO = `${COLUNAS_DO_VESTIGIO}${JUNCOES_DO_VESTIGIO}`;
+
+/** Padrão LIKE "contém" com os curingas do texto digitado neutralizados ('|' é o caractere de escape). */
+const contem = (texto) => `%${texto.replace(/[|%_]/g, (c) => `|${c}`)}%`;
 
 const textoOuNulo = (valor) => (valor === null || valor === undefined ? null : String(valor));
 
@@ -52,6 +69,21 @@ const paraVestigio = (linha) => (linha ? {
   anexo: linha.anexoSha256
     ? { nome: linha.anexoNome, tamanho: Number(linha.anexoTamanho), sha256: linha.anexoSha256 }
     : null,
+  categoria: linha.categoria,
+  pseudonimo: linha.pseudonimo ?? null,
+  // Destinação final (D3) já confirmada pelo ledger: SOLICITADA (aguarda resposta) ou APROVADA.
+  destinacao: linha.destinacaoId === null || linha.destinacaoId === undefined ? null : {
+    id: String(linha.destinacaoId),
+    tipo: linha.destinacaoTipo,
+    situacao: linha.destinacaoSituacao,
+    observacao: linha.destinacaoObservacao ?? null,
+    solicitanteId: String(linha.destinacaoSolicitanteId),
+    solicitanteDid: linha.destinacaoSolicitanteDid,
+    aprovadorDid: linha.destinacaoAprovadorDid ?? null,
+    solicitacaoOperationId: linha.destinacaoOperationId,
+    executadaEm: linha.destinacaoExecutadaEm ? lerInstante(linha.destinacaoExecutadaEm) : null,
+    anexo: { nome: linha.destinacaoAnexoNome, tamanho: Number(linha.destinacaoAnexoTamanho), sha256: linha.destinacaoAnexoSha256 },
+  },
   // Remessa PENDENTE mais recente. Só vale como "em trânsito" quando o estado já é EmTransporte (TX2 aplicada).
   remessaPendente: linha.remessaId === null || linha.remessaId === undefined ? null : {
     movimentacaoId: String(linha.remessaId),
@@ -124,12 +156,14 @@ function criarRepositorioDeVestigios(executor) {
       );
     },
 
+    /** Devolve o id do anexo (a decisão judicial da destinação precisa referenciá-lo). */
     async inserirAnexo({ vestigioId, tipo, nomeArquivo, caminhoRelativo, hashSha256, tamanhoBytes, enviadoPorId }) {
-      await executor.query(
+      const [resultado] = await executor.query(
         `INSERT INTO anexo (vestigio_id, tipo, nome_arquivo, caminho_relativo, hash_sha256, tamanho_bytes, enviado_por_id)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [vestigioId, tipo, nomeArquivo, caminhoRelativo, hashSha256, tamanhoBytes, enviadoPorId],
       );
+      return String(resultado.insertId);
     },
 
     /** TX2 do cadastro: só agora o estado muda. Condicional a PENDENTE, então reaplicar é inofensivo. */
@@ -182,6 +216,45 @@ function criarRepositorioDeVestigios(executor) {
     async buscarPorId(id) {
       const [linhas] = await executor.query(`${SELECIONAR_VESTIGIO} WHERE v.id = ? LIMIT 1`, [id]);
       return paraVestigio(linhas[0]);
+    },
+
+    /**
+     * Inventário do que está ARMAZENADO (T-06). Filtros combináveis, todos com parâmetros ligados (nada concatenado):
+     * hash exato do vestígio ou de QUALQUER anexo dele; pseudônimo do processo e nome do responsável (contém,
+     * sem diferenciar caixa); categoria do tipo. Devolve a página e o total.
+     */
+    async buscarNoArquivo({ hash, processo, responsavel, categoria, limite, deslocamento }) {
+      const condicoes = ["v.estado = 'Armazenado'"];
+      const valores = [];
+      if (hash) {
+        condicoes.push('(v.hash_sha256 = ? OR EXISTS (SELECT 1 FROM anexo ax WHERE ax.vestigio_id = v.id AND ax.hash_sha256 = ?))');
+        valores.push(hash, hash);
+      }
+      if (processo) {
+        // Só o PSEUDÔNIMO: o número real do processo não sai por nenhuma tela e a busca por ele viraria um oráculo.
+        condicoes.push("pr.nome_operacao LIKE ? ESCAPE '|'");
+        valores.push(contem(processo));
+      }
+      if (responsavel) {
+        condicoes.push("resp.nome LIKE ? ESCAPE '|'");
+        valores.push(contem(responsavel));
+      }
+      if (categoria) {
+        condicoes.push('t.categoria = ?');
+        valores.push(categoria);
+      }
+      const onde = ` WHERE ${condicoes.join(' AND ')}`;
+      const [[{ total }]] = await executor.query(`SELECT COUNT(*) AS total${JUNCOES_DO_VESTIGIO}${onde}`, valores);
+      const [linhas] = await executor.query(
+        `${SELECIONAR_VESTIGIO}${onde} ORDER BY v.id DESC LIMIT ? OFFSET ?`, [...valores, limite, deslocamento],
+      );
+      return { total: Number(total), itens: linhas.map(paraVestigio) };
+    },
+
+    /** Categorias de tipo de vestígio (filtro do arquivo): código estável e rótulo da tela. */
+    async listarCategorias() {
+      const [linhas] = await executor.query('SELECT categoria AS codigo, descricao AS rotulo FROM tipo_vestigio ORDER BY descricao');
+      return linhas.map((linha) => ({ codigo: linha.codigo, rotulo: linha.rotulo }));
     },
 
     async buscarPorRotuloDeEvidencia(rotulo) {

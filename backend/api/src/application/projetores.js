@@ -66,6 +66,29 @@ function criarProjetoresDeCustodia(agora) {
       await auditar(tx, 'LAUDO_EMITIDO', comando);
     },
 
+    // Destinação final (D3). A solicitação não muda o estado; a aprovação leva o vestígio FÍSICO a Descartado e a
+    // custódia fica com quem o guardava (RN11: o registro digital e os anexos permanecem).
+    [EVENTOS.VESTIGIO_DESTINACAO_SOLICITAR]: async (tx, operacao) => {
+      const comando = lerComando(operacao);
+      await tx.custodia.projetarDestinacaoSolicitada(comando.descarteId);
+      await auditar(tx, 'DESTINACAO_SOLICITADA', comando);
+    },
+
+    [EVENTOS.VESTIGIO_DESTINACAO_APROVAR]: async (tx, operacao) => {
+      const comando = lerComando(operacao);
+      await tx.custodia.projetarDestinacaoAprovada({
+        id: comando.descarteId, aprovadoPorId: comando.autorId, didMagistrado: comando.didAprovador, em: agora(),
+      });
+      await mudarEstado(tx, comando, comando.custodianteId);
+      await auditar(tx, 'DESTINACAO_APROVADA', comando);
+    },
+
+    [EVENTOS.VESTIGIO_DESTINACAO_RECUSAR]: async (tx, operacao) => {
+      const comando = lerComando(operacao);
+      await tx.custodia.projetarDestinacaoRecusada({ id: comando.descarteId, recusadaPorId: comando.autorId, motivo: comando.motivo });
+      await auditar(tx, 'DESTINACAO_RECUSADA', comando);
+    },
+
     [EVENTOS.VESTIGIO_GUARDA_REGISTRAR]: async (tx, operacao) => {
       const comando = lerComando(operacao);
       await tx.custodia.inserirArmazenamento({ vestigioId: comando.vestigioId, recebidoPorId: comando.autorId, em: agora() });
@@ -75,7 +98,7 @@ function criarProjetoresDeCustodia(agora) {
   };
 }
 
-function criarProjetores({ carteira, agora = () => new Date() }) {
+function criarProjetores({ carteira, agora = () => new Date(), encerrarSessoesDoUsuario = async () => {} }) {
   return {
     [EVENTOS.USUARIO_REGISTRAR_DID]: async (tx, operacao) => {
       const { intervenienteId, keyId, publicKeyMultibase } = lerComando(operacao);
@@ -109,6 +132,25 @@ function criarProjetores({ carteira, agora = () => new Date() }) {
       await tx.auditoria.registrar({ acao: 'SENHA_TROCADA', intervenienteId, registroId: intervenienteId });
     },
 
+    // Reset administrativo: o mesmo caminho da rotação (wallet primeiro, MySQL depois, idempotentes), mas com
+    // deve_trocar_senha = 1. As sessões vivas do usuário caem: quem entra de novo usa a senha provisória.
+    [EVENTOS.SENHA_RESETAR]: async (tx, operacao) => {
+      const { intervenienteId, did, novaSenhaHash, novaChaveId, novaChavePublica } = lerComando(operacao);
+      await carteira.confirmarRotacao({ did, keyId: novaChaveId, publicKeyMultibase: novaChavePublica });
+      await tx.intervenientes.aplicarResetDeSenha({
+        id: intervenienteId, senhaHash: novaSenhaHash, keyId: novaChaveId, publicKeyMultibase: novaChavePublica,
+      });
+      await tx.auditoria.registrar({ acao: 'SENHA_RESETADA', intervenienteId: operacao.solicitanteId, registroId: intervenienteId });
+      await encerrarSessoesDoUsuario(intervenienteId);
+    },
+
+    // RN17: depois da confirmação do ledger a VC deixa de ser vigente também para a API.
+    [EVENTOS.USUARIO_REVOGAR_VC]: async (tx, operacao) => {
+      const { intervenienteId, credencialId, emissorId } = lerComando(operacao);
+      await tx.intervenientes.revogarCredencial({ identificador: credencialId });
+      await tx.auditoria.registrar({ acao: 'VC_REVOGADA', intervenienteId: emissorId, registroId: intervenienteId });
+    },
+
     ...criarProjetoresDeCustodia(agora),
 
     // Só depois da confirmação do ledger o vestígio deixa de ser "intenção": estado, custodiante e ancoragem.
@@ -136,6 +178,11 @@ function criarProjetoresDeFalha() {
     // (o laudo recusado fica sem `assinado_em`, ou seja, nunca foi confirmado).
     [EVENTOS.VESTIGIO_REMESSA_CRIAR]: async (tx, operacao) => {
       await tx.custodia.marcarRemessaFalha(lerComando(operacao).movimentacaoId);
+    },
+
+    // A solicitação de destinação recusada em definitivo não vale; a Central pode solicitar de novo.
+    [EVENTOS.VESTIGIO_DESTINACAO_SOLICITAR]: async (tx, operacao) => {
+      await tx.custodia.marcarDestinacaoFalha(lerComando(operacao).descarteId);
     },
   };
 }

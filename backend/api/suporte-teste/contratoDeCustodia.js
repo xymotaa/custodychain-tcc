@@ -6,6 +6,7 @@
 
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const { anoUnico } = require('./anoUnico');
 
 const HASH = 'a'.repeat(64);
 const AGORA = new Date('2027-01-15T08:00:00.000Z');
@@ -23,7 +24,6 @@ function definirContratoDeCustodia({ test, criarAmbiente }) {
 
   let sequencia = 0;
   const unico = () => `${Date.now().toString(36)}${(sequencia += 1)}${crypto.randomBytes(3).toString('hex')}`;
-  const anoUnico = () => 5000 + (sequencia += 1) + Math.floor(Math.random() * 3000);
   const novaOperacao = () => `urn:uuid:${crypto.randomUUID()}`;
 
   const criarUsuario = (unidade, perfilCodigo) => {
@@ -189,6 +189,89 @@ function definirContratoDeCustodia({ test, criarAmbiente }) {
     assert.ok(!aptos.includes(semCredencial) && !aptos.includes(c.perito) && !aptos.includes(c.coletor));
     const expirados = (await unidade.intervenientes.listarAptosPorPerfis({ perfisCodigos: ['CUSTODIA'], agora: new Date('2100-01-01T00:00:00.000Z') })).map((u) => u.id);
     assert.ok(!expirados.includes(c.central), 'VC expirada não habilita o destinatário');
+  }));
+  // ------------------------------------------------------------------ Fatia 5: destinação final, revogação e reset
+
+  async function solicitarDestinacao(unidade, c, extras = {}) {
+    const anexoId = await unidade.vestigios.inserirAnexo({
+      vestigioId: c.id, tipo: 'AUTORIZACAO', nomeArquivo: 'decisao.pdf', caminhoRelativo: 'b'.repeat(64), hashSha256: 'b'.repeat(64),
+      tamanhoBytes: 10, enviadoPorId: c.central,
+    });
+    const operacao = novaOperacao();
+    const id = await unidade.custodia.inserirDestinacao({
+      vestigioId: c.id, tipo: 'DESCARTE', autorizacaoAnexoId: anexoId, solicitadoPorId: c.central, observacao: 'ofício sintético',
+      solicitacaoOperationId: operacao, ...extras,
+    });
+    return { id, operacao, anexoId };
+  }
+
+  test('destinação: nasce PENDENTE sem aparecer no vestígio, vira SOLICITADA e depois APROVADA; a decisão judicial não é o anexo do cadastro', () => comAmbiente(async (unidade) => {
+    const c = await cenario(unidade);
+    const { id, operacao } = await solicitarDestinacao(unidade, c);
+    let v = await unidade.vestigios.buscarPorId(c.id);
+    assert.equal(v.destinacao, null, 'a intenção da TX1 ainda não vale');
+    assert.equal(v.anexo, null, 'AUTORIZACAO não é o anexo do cadastro (hashVestigio)');
+
+    await unidade.custodia.projetarDestinacaoSolicitada(id);
+    v = await unidade.vestigios.buscarPorId(c.id);
+    assert.deepEqual([v.destinacao.situacao, v.destinacao.tipo, v.destinacao.solicitanteId, v.destinacao.observacao, v.destinacao.solicitacaoOperationId],
+      ['SOLICITADA', 'DESCARTE', c.central, 'ofício sintético', operacao]);
+    assert.deepEqual([v.destinacao.anexo.sha256, v.destinacao.anexo.nome, v.destinacao.anexo.tamanho], ['b'.repeat(64), 'decisao.pdf', 10]);
+    assert.match(v.destinacao.solicitanteDid, /^did:legal:/);
+
+    await assert.rejects(unidade.custodia.projetarDestinacaoAprovada({ id, aprovadoPorId: c.central, didMagistrado: 'did:legal:judge:x', em: DEPOIS }), (erro) => /rn16/i.test(erro.message));
+    await unidade.custodia.projetarDestinacaoAprovada({ id, aprovadoPorId: c.perito, didMagistrado: 'did:legal:judge:x', em: DEPOIS });
+    await unidade.custodia.projetarDestinacaoAprovada({ id, aprovadoPorId: c.coletor, didMagistrado: 'did:legal:judge:y', em: DEPOIS });
+    const d = await unidade.custodia.buscarDestinacao(id);
+    assert.deepEqual([d.situacao, d.aprovadoPorId, d.didMagistrado], ['APROVADA', c.perito, 'did:legal:judge:x'], 'reaplicar não muda o já confirmado');
+    v = await unidade.vestigios.buscarPorId(c.id);
+    assert.deepEqual([v.destinacao.situacao, v.destinacao.aprovadorDid !== null], ['APROVADA', true]);
+  }));
+
+  test('destinação: recusa guarda o texto só no MySQL e libera nova solicitação; falha do ledger vira FALHA; operação única', () => comAmbiente(async (unidade) => {
+    const c = await cenario(unidade);
+    const recusada = await solicitarDestinacao(unidade, c);
+    await unidade.custodia.projetarDestinacaoSolicitada(recusada.id);
+    await unidade.custodia.projetarDestinacaoRecusada({ id: recusada.id, recusadaPorId: c.perito, motivo: 'Decisão ilegível.' });
+    const d = await unidade.custodia.buscarDestinacao(recusada.id);
+    assert.deepEqual([d.situacao, d.motivoRecusa, d.aprovadoPorId], ['RECUSADA', 'Decisão ilegível.', c.perito]);
+    assert.equal((await unidade.vestigios.buscarPorId(c.id)).destinacao, null);
+
+    const falha = await solicitarDestinacao(unidade, c);
+    await unidade.custodia.marcarDestinacaoFalha(falha.id);
+    await unidade.custodia.projetarDestinacaoSolicitada(falha.id);
+    assert.equal((await unidade.custodia.buscarDestinacao(falha.id)).situacao, 'FALHA', 'só a PENDENTE vira SOLICITADA ou FALHA');
+    await assert.rejects(solicitarDestinacao(unidade, c, { solicitacaoOperationId: recusada.operacao }), (erro) => erro.code === 'ER_DUP_ENTRY');
+  }));
+
+  test('revogação de VC e reset de senha: a VC revogada deixa de habilitar; contagem de administradores aptos; senha e chave mudam juntas', () => comAmbiente(async (unidade) => {
+    const admin = await criarUsuario(unidade, 'ADMIN');
+    const ativar = async (id) => {
+      await unidade.intervenientes.projetarRegistroDeDid({ id, keyId: `did:legal:x:k#${unico()}`, publicKeyMultibase: `z6Mk${unico()}` });
+      await unidade.intervenientes.projetarAtivacaoDeDid({ id });
+      await unidade.intervenientes.projetarUsuarioAtivo({ id });
+    };
+    await ativar(admin);
+    const antes = await unidade.intervenientes.contarAdministradoresAptos(DEPOIS);
+    const vc = novaOperacao();
+    await unidade.intervenientes.inserirCredencialDePermissao({ identificador: vc, titularId: admin, emissorId: admin, emitidaEm: AGORA, validaAte: new Date('2099-01-01T00:00:00.000Z') });
+    assert.equal(await unidade.intervenientes.contarAdministradoresAptos(DEPOIS), antes + 1);
+    assert.equal((await unidade.intervenientes.buscarCredencialDePermissaoVigente(admin)).identificador, vc);
+
+    await unidade.intervenientes.revogarCredencial({ identificador: vc });
+    await unidade.intervenientes.revogarCredencial({ identificador: vc });
+    assert.equal(await unidade.intervenientes.buscarCredencialDePermissaoVigente(admin), null);
+    assert.equal(await unidade.intervenientes.contarAdministradoresAptos(DEPOIS), antes);
+    const aptos = (await unidade.intervenientes.listarAptosPorPerfis({ perfisCodigos: ['ADMIN'], agora: DEPOIS })).map((u) => u.id);
+    assert.ok(!aptos.includes(admin), 'VC revogada não habilita');
+
+    const novaChave = { keyId: `did:legal:x:k#${unico()}`, publicKeyMultibase: `z6Mk${unico()}` };
+    await unidade.intervenientes.aplicarRotacaoDeChave({ id: admin, senhaHash: 'definitiva', ...novaChave });
+    assert.equal((await unidade.intervenientes.buscarPorId(admin)).deveTrocarSenha, false);
+    const reset = { keyId: `did:legal:x:k#${unico()}`, publicKeyMultibase: `z6Mk${unico()}` };
+    await unidade.intervenientes.aplicarResetDeSenha({ id: admin, senhaHash: 'provisoria', ...reset });
+    const depois = await unidade.intervenientes.buscarPorId(admin);
+    assert.deepEqual([depois.senhaHash, depois.keyId, depois.publicKeyMultibase, depois.deveTrocarSenha], ['provisoria', reset.keyId, reset.publicKeyMultibase, true]);
   }));
 }
 

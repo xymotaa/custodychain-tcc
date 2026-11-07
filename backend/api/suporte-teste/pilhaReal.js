@@ -14,9 +14,23 @@ const { harness } = require('../../gateway/suporte-teste/suporte');
 const { criarClienteDaWallet } = require('../src/infra/clienteDaWallet');
 const { criarClienteDoGateway } = require('../src/infra/clienteDoGateway');
 const { iniciarApi, SENHA_ADMIN, SCRYPT_RAPIDO, INSTANTE_INICIAL } = require('./falsos');
+const { montarCredencialDePermissao } = require('../src/domain/comandosDid');
 
 const TOKEN_DA_WALLET = 'w'.repeat(40);
 const DID_ADMIN = 'did:legal:admin:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
+/** O administrador também precisa de VC de permissão (RN17) para aprovar a destinação: emitida no ledger e projetada no banco. */
+async function emitirCredencialDoAdmin({ carteira, ledger, api, relogio }) {
+  const { handle } = await carteira.abrirSessao({ did: DID_ADMIN, senha: SENHA_ADMIN });
+  const { credencial, emitidaEm, validaAte } = montarCredencialDePermissao(
+    { emissorDid: DID_ADMIN, titularDid: DID_ADMIN, perfilCodigo: 'ADMIN' }, { agora: () => new Date(relogio.agora) },
+  );
+  await ledger.submeter('EmitirCredencialPermissaoV2', JSON.stringify(await carteira.assinarCredencial(handle, credencial)));
+  await api.repositorio.inserirCredencialDePermissao({
+    identificador: credencial.id, titularId: api.admin.id, emissorId: api.admin.id, emitidaEm, validaAte,
+  });
+  await carteira.encerrarSessao(handle);
+}
 
 async function iniciarPilhaReal(opcoes = {}) {
   const relogio = { agora: INSTANTE_INICIAL };
@@ -39,6 +53,7 @@ async function iniciarPilhaReal(opcoes = {}) {
     carteira, gateway, relogio, admin: { did: DID_ADMIN, keyId: identidade.keyId, publicKeyMultibase: identidade.publicKeyMultibase },
     limiteDeAnexoBytes: opcoes.limiteDeAnexoBytes, projecaoFalha: opcoes.projecaoFalha,
   });
+  await emitirCredencialDoAdmin({ carteira, ledger, api, relogio });
   return {
     ...api, ledger, armazenamento, servicoDaWallet: servico,
     /** O relógio do ledger acompanha o da API (o chaincode só conhece o horário do stub). */

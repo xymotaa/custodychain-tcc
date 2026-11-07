@@ -21,7 +21,7 @@ const { TIPOS_DE_OPERACAO, EVENTOS, eventoNumerado } = require('../domain/tiposD
 const { descreverEvento } = require('../domain/linhaDoTempo');
 const { hashCanonico } = require('../../../shared/c14n.cjs');
 const { comWallet } = require('./errosDeServico');
-const { exigirVestigio, exigirCredencialVigente, PADRAO_ID } = require('./precondicoes');
+const { exigirVestigio, exigirCredencialVigente, exigirAnexoEnviado, exigirDescricaoDeAnexo, PADRAO_ID } = require('./precondicoes');
 
 const LIMITE_DESCRICAO = 5000;
 const LIMITE_LACRE = 40;
@@ -40,6 +40,12 @@ const emTransito = ({ estado, remessaPendente }) => (estado === ESTADOS_DO_VESTI
   }
   : null);
 
+/** Decisão de destinação já confirmada pelo ledger (D3). A observação é texto do MySQL; os DIDs ficam de fora. */
+const destinacaoDaApi = (destinacao) => (destinacao ? {
+  id: destinacao.id, tipo: destinacao.tipo, situacao: destinacao.situacao, observacao: destinacao.observacao,
+  solicitanteId: destinacao.solicitanteId, anexo: destinacao.anexo, executadaEm: destinacao.executadaEm?.toISOString() ?? null,
+} : null);
+
 const paraVestigioDaApi = (vestigio) => ({
   id: vestigio.id,
   rotuloRE: vestigio.rotuloRE,
@@ -50,7 +56,9 @@ const paraVestigioDaApi = (vestigio) => ({
   lacre: vestigio.lacre,
   anexo: vestigio.anexo,
   estado: vestigio.estado,
+  categoria: vestigio.categoria,
   ancoragem: vestigio.ancoragem,
+  destinacao: destinacaoDaApi(vestigio.destinacao),
   responsavelId: vestigio.responsavelId,
   responsavelNome: vestigio.responsavelNome,
   transferencia: emTransito(vestigio),
@@ -67,10 +75,7 @@ function validarEntrada(entrada) {
   if (!texto(descricao, LIMITE_DESCRICAO)) throw requisicaoInvalida(`Informe a descrição (até ${LIMITE_DESCRICAO} caracteres).`);
   if (!texto(lacre, LIMITE_LACRE)) throw requisicaoInvalida(`Informe o número do lacre (até ${LIMITE_LACRE} caracteres).`);
   if (typeof hashVestigio !== 'string' || !PADRAO_SHA256.test(hashVestigio)) throw requisicaoInvalida('Informe o hash do vestígio.');
-  if (anexo !== null && !(typeof anexo === 'object' && PADRAO_SHA256.test(anexo.sha256 ?? '')
-      && Number.isSafeInteger(anexo.tamanho) && anexo.tamanho > 0 && texto(anexo.nome, 255))) {
-    throw requisicaoInvalida('Anexo inválido: informe nome, tamanho e sha256.');
-  }
+  if (anexo !== null) exigirDescricaoDeAnexo(anexo);
   return { processoId, tipo: tipo.trim(), descricao: descricao.trim(), lacre: lacre.trim(), anexo, hashVestigio };
 }
 
@@ -117,12 +122,6 @@ function criarCasosDeUsoDeVestigios({
       });
     }
     return eventos;
-  }
-
-  async function exigirAnexoEnviado(anexo) {
-    const tamanho = await armazem.tamanho(anexo.sha256);
-    if (tamanho === null) throw new ErroAplicacao(422, 'ANEXO_NAO_ENVIADO', 'Envie o arquivo do anexo antes de cadastrar o vestígio.');
-    if (tamanho !== anexo.tamanho) throw new ErroAplicacao(422, 'ANEXO_DIVERGENTE', 'O tamanho informado não confere com o arquivo enviado.');
   }
 
   /** TX1. Tenta de novo se outra requisição tomou o mesmo número de RE (o UNIQUE do banco decide). */
@@ -177,7 +176,7 @@ function criarCasosDeUsoDeVestigios({
     if (!processo) throw requisicaoInvalida('Selecione um processo válido.');
     const tipo = await unidade.vestigios.buscarTipoPorDescricao(dados.tipo);
     if (!tipo) throw requisicaoInvalida('Tipo de vestígio desconhecido.');
-    if (dados.anexo) await exigirAnexoEnviado(dados.anexo);
+    if (dados.anexo) await exigirAnexoEnviado(armazem, dados.anexo);
     const credencialId = await exigirCredencialVigente({ unidade, ator, agora });
 
     const assetRef = gerarUuid();

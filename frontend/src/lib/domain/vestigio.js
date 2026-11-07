@@ -42,3 +42,17 @@ export function exigirAprovadorDistinto(autorDoRegistroId, aprovadorId) {
 export function lacresConferem(esperado, informado) {
   return esperado.trim().toUpperCase() === informado.trim().toUpperCase();
 }
+
+/** Tipos de destinação final do vestígio físico (tabela descarte). O registro digital é perpétuo (RN11). */
+export const TIPOS_DE_DESTINACAO = Object.freeze(['DESCARTE', 'RESTITUICAO']);
+
+/** Código de categoria de cada tipo do formulário (o mesmo de tipo_vestigio.categoria no banco; o mock usa a tabela). */
+export const CATEGORIA_DO_TIPO = Object.freeze({
+  'Aparelho celular': 'APARELHO_CELULAR',
+  Computador: 'COMPUTADOR',
+  'Mídia de armazenamento': 'MIDIA_ARMAZENAMENTO',
+  Documento: 'DOCUMENTO',
+  'Material biológico': 'MATERIAL_BIOLOGICO',
+  Arma: 'ARMA',
+  Outro: 'OUTRO',
+});

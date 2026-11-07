@@ -1,5 +1,5 @@
 // Autoria: Lucas Barros Mota (2026)
-// Ciclo de custódia (T-04, T-05, T-11): transferir, receber, recusar, iniciar perícia, emitir laudo e armazenar.
+// Ciclo de custódia (T-04, T-05, T-07, T-11): transferir, receber, recusar, iniciar perícia, emitir laudo, armazenar e a destinação final.
 // Todo evento é ASSÍNCRONO (D9), como o cadastro:
 //   1. valida permissão (policy.js), custódia, estado (tabela de transições) e RN16 contra o MySQL, para o usuário
 //      receber o erro na hora; o chaincode repete as regras e é a autoridade;
@@ -8,6 +8,9 @@
 //   3. TX1 (com o vestígio travado): confere de novo que nada mudou, recusa se já houver operação aberta no vestígio
 //      (409), grava a intenção (remessa PENDENTE, laudo) e a linha PENDENTE da outbox com os bytes do envelope;
 //   4. a outbox publica e a TX2 (projetores.js) aplica estado, custodiante, perícia, armazenamento e lacre.
+// Destinação final (D3, duas etapas): `solicitarDestinacao` (Central, com a decisão judicial anexada) e, por um ator
+// DISTINTO com a permissão `autorizar destinação`, `aprovarDestinacao` ou `recusarDestinacao`. A aprovação leva o
+// vestígio FÍSICO a Descartado (RN11: o registro digital e os anexos são perpétuos; nada é excluído).
 // Conferência de lacre: o número digitado é comparado AQUI com lacre.numero do MySQL e descartado; ao ledger e ao
 // banco vai somente o booleano `lacreConfere` (D8).
 'use strict';
@@ -23,14 +26,20 @@ const { montarEnvelopeDeOperacao } = require('../domain/envelopeAssinado');
 const { TIPOS_DE_OPERACAO, EVENTOS, eventoNumerado } = require('../domain/tiposDeOperacao');
 const { hashCanonico } = require('../../../shared/c14n.cjs');
 const { comWallet } = require('./errosDeServico');
-const { exigirVestigio, exigirCredencialVigente, PADRAO_ID } = require('./precondicoes');
+const { nomeSeguroDeArquivo } = require('../domain/nomeDeArquivo');
+const {
+  exigirVestigio, exigirCredencialVigente, exigirDescricaoDeAnexo, exigirAnexoEnviado, PADRAO_ID,
+} = require('./precondicoes');
 
 const LIMITE_LACRE = 40;
 const LIMITE_JUSTIFICATIVA = 2000;
 const JUSTIFICATIVA_MINIMA = 10;
 const LIMITE_CONCLUSAO = 5000;
 const ERRNO_DUPLICADO = 'ER_DUP_ENTRY';
+const LIMITE_OBSERVACAO = 2000;
 const PERFIS_DESTINATARIOS = ['CUSTODIA', 'PERITO'];
+const TIPOS_DE_DESTINACAO = ['DESCARTE', 'RESTITUICAO'];
+const TIPO_DO_ANEXO_DE_AUTORIZACAO = 'AUTORIZACAO';
 
 const sha256DoTexto = (texto) => crypto.createHash('sha256').update(texto, 'utf8').digest('hex');
 const textoValido = (valor, limite) => typeof valor === 'string' && valor.trim().length > 0 && valor.length <= limite;
@@ -59,8 +68,24 @@ function exigirRemessaParaMim(vestigio, ator) {
   return remessa;
 }
 
+/** A solicitação de destinação que o ledger já confirmou e que ainda aguarda resposta. */
+function exigirSolicitacaoAguardando(vestigio) {
+  const { destinacao } = vestigio;
+  if (vestigio.estado !== E.ARMAZENADO || destinacao?.situacao !== 'SOLICITADA') {
+    throw conflito('DESTINACAO_INEXISTENTE', 'Não há solicitação de destinação aguardando resposta para este vestígio.');
+  }
+  return destinacao;
+}
+
+/** RN16: quem solicitou a destinação não a aprova nem a recusa. */
+function exigirRespondenteDistinto(destinacao, ator) {
+  if (destinacao.solicitanteId === ator.id) {
+    throw proibido('RN16_MESMO_ATOR', 'RN16: quem solicitou a destinação não pode aprová-la nem recusá-la.');
+  }
+}
+
 function criarCasosDeUsoDeCustodia({
-  unidade, carteira, acordarWorker = () => {}, aoPerderSessao = () => {},
+  unidade, carteira, armazem, acordarWorker = () => {}, aoPerderSessao = () => {},
   agora = () => new Date(), gerarUuid = () => crypto.randomUUID(), gerarNonce,
 }) {
   const naWallet = (ator, chamada) => comWallet(chamada, { aoPerderSessao: () => aoPerderSessao(ator) });
@@ -176,6 +201,72 @@ function criarCasosDeUsoDeCustodia({
       },
     },
 
+    solicitarDestinacao: {
+      acao: 'solicitarDestinacao', operacao: 'DESTINACAO_SOLICITAR', evento: EVENTOS.VESTIGIO_DESTINACAO_SOLICITAR,
+      parametros: ['tipoDestinacao', 'anexo', 'observacao'],
+      async preparar({ vestigio, ator, parametros }) {
+        exigirCustodiante(vestigio, ator);
+        exigirTransicao(vestigio, E.DESCARTADO);
+        if (vestigio.destinacao) throw conflito('DESTINACAO_PENDENTE', 'Já existe uma solicitação de destinação aguardando resposta.');
+        const { tipoDestinacao, anexo, observacao = null } = parametros;
+        if (!TIPOS_DE_DESTINACAO.includes(tipoDestinacao)) throw requisicaoInvalida('Escolha descarte ou restituição.');
+        exigirDescricaoDeAnexo(anexo);
+        if (observacao !== null && !textoValido(observacao, LIMITE_OBSERVACAO)) {
+          throw requisicaoInvalida(`A observação deve ter até ${LIMITE_OBSERVACAO} caracteres.`);
+        }
+        await exigirAnexoEnviado(armazem, anexo);
+        return {
+          // RN15: ao ledger vão só o tipo e o hash da decisão judicial; o arquivo e a observação ficam no servidor.
+          payload: { tipo: tipoDestinacao, autorizacaoAnexoSha256: anexo.sha256 },
+          comando: { autorId: ator.id, tipoDestinacao, de: vestigio.estado, para: vestigio.estado },
+          async gravarIntencao(tx, { envelope }) {
+            const anexoId = await tx.vestigios.inserirAnexo({
+              vestigioId: vestigio.id, tipo: TIPO_DO_ANEXO_DE_AUTORIZACAO, nomeArquivo: nomeSeguroDeArquivo(anexo.nome),
+              caminhoRelativo: anexo.sha256, hashSha256: anexo.sha256, tamanhoBytes: anexo.tamanho, enviadoPorId: ator.id,
+            });
+            const descarteId = await tx.custodia.inserirDestinacao({
+              vestigioId: vestigio.id, tipo: tipoDestinacao, autorizacaoAnexoId: anexoId, solicitadoPorId: ator.id,
+              observacao: observacao?.trim() ?? null, solicitacaoOperationId: envelope.operationId,
+            });
+            return { descarteId };
+          },
+        };
+      },
+    },
+
+    aprovarDestinacao: {
+      acao: 'autorizarDestinacao', operacao: 'DESTINACAO_APROVAR', evento: EVENTOS.VESTIGIO_DESTINACAO_APROVAR, parametros: [],
+      async preparar({ vestigio, ator }) {
+        const destinacao = exigirSolicitacaoAguardando(vestigio);
+        exigirRespondenteDistinto(destinacao, ator);
+        return {
+          payload: { solicitacaoOperationId: destinacao.solicitacaoOperationId },
+          comando: {
+            autorId: ator.id, descarteId: destinacao.id, didAprovador: ator.did, custodianteId: vestigio.custodianteId,
+            de: E.ARMAZENADO, para: E.DESCARTADO,
+          },
+        };
+      },
+    },
+
+    recusarDestinacao: {
+      acao: 'autorizarDestinacao', operacao: 'DESTINACAO_RECUSAR', evento: EVENTOS.VESTIGIO_DESTINACAO_RECUSAR,
+      parametros: ['justificativa'],
+      async preparar({ vestigio, ator, parametros }) {
+        const destinacao = exigirSolicitacaoAguardando(vestigio);
+        exigirRespondenteDistinto(destinacao, ator);
+        const { justificativa } = parametros;
+        if (!textoValido(justificativa, LIMITE_JUSTIFICATIVA) || justificativa.trim().length < JUSTIFICATIVA_MINIMA) {
+          throw requisicaoInvalida(`Informe uma justificativa com pelo menos ${JUSTIFICATIVA_MINIMA} caracteres.`);
+        }
+        const motivo = justificativa.trim();
+        return {
+          payload: { solicitacaoOperationId: destinacao.solicitacaoOperationId, justificativaHash: sha256DoTexto(motivo) },
+          comando: { autorId: ator.id, descarteId: destinacao.id, motivo, de: E.ARMAZENADO, para: E.ARMAZENADO },
+        };
+      },
+    },
+
     armazenar: {
       acao: 'armazenar', operacao: 'GUARDA_REGISTRAR', evento: EVENTOS.VESTIGIO_GUARDA_REGISTRAR, parametros: [],
       async preparar({ vestigio, ator }) {
@@ -187,7 +278,9 @@ function criarCasosDeUsoDeCustodia({
   };
 
   /** Mesma impressão do vestígio no momento da leitura: se mudar até o TX1, outro evento passou na frente. */
-  const assinaturaDoEstado = (vestigio) => [vestigio.estado, vestigio.custodianteId, vestigio.remessaPendente?.movimentacaoId ?? ''].join('|');
+  const assinaturaDoEstado = (vestigio) => [
+    vestigio.estado, vestigio.custodianteId, vestigio.remessaPendente?.movimentacaoId ?? '', vestigio.destinacao?.id ?? '',
+  ].join('|');
 
   async function gravarIntencao(tx, { ator, origem, vestigio, especificacao, preparado, envelope, assinada }) {
     await tx.vestigios.travarPorId(vestigio.id);
@@ -224,9 +317,6 @@ function criarCasosDeUsoDeCustodia({
 
   async function registrarEvento({ ator, vestigioId, entrada, origem = {} }) {
     const tipo = entrada?.tipo;
-    if (tipo === 'autorizarDestinacao') {
-      throw new ErroAplicacao(501, 'EVENTO_NAO_SUPORTADO', 'A destinação final ainda não está disponível.');
-    }
     const especificacao = typeof tipo === 'string' && Object.hasOwn(ESPECIFICACOES, tipo) ? ESPECIFICACOES[tipo] : null;
     if (!especificacao) throw requisicaoInvalida('Evento desconhecido.');
     exigirPermissao(ator, especificacao.acao);

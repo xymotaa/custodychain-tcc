@@ -14,9 +14,10 @@ const INTERVALO_LIMPEZA_MS = 60 * 1000;
 function iniciar(env = process.env) {
   const config = lerConfig(env);
   const pool = criarPool('app');
-  const { app, worker, sessoes } = comporAplicacao({ config, pool });
+  const { app, worker, sessoes, descarregarAuditoriaAgregada } = comporAplicacao({ config, pool });
 
   setInterval(() => sessoes.removerExpiradas(), INTERVALO_LIMPEZA_MS).unref();
+  setInterval(() => { descarregarAuditoriaAgregada().catch(() => {}); }, INTERVALO_LIMPEZA_MS).unref();
   const servidor = app.listen(config.porta, config.host, () => {
     console.log(`API CustodyChain em http://${config.host}:${config.porta} (worker da outbox ativo)`);
   });

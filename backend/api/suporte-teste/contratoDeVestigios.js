@@ -5,6 +5,7 @@
 
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const { anoUnico } = require('./anoUnico');
 
 const HASH = 'a'.repeat(64);
 const HASH_DO_ANEXO = 'b'.repeat(64);
@@ -27,8 +28,6 @@ function definirContratoDeVestigios({ test, criarAmbiente }) {
 
   let sequencia = 0;
   const unico = () => `${Date.now().toString(36)}${(sequencia += 1)}${crypto.randomBytes(3).toString('hex')}`;
-  // Ano próprio por teste: o banco real é compartilhado entre os testes da suíte.
-  const anoUnico = () => 5000 + (sequencia += 1) + Math.floor(Math.random() * 3000);
 
   const criarUsuario = (unidade, perfilCodigo = 'COLETOR') => {
     const sufixo = unico();
@@ -146,6 +145,43 @@ function definirContratoDeVestigios({ test, criarAmbiente }) {
     assert.deepEqual(operacoes.map((o) => o.id), [primeira, segunda]);
     assert.ok(operacoes.every((o) => o.vestigioId === id && o.envelopeJson === '{"operation":{}}'));
     assert.deepEqual(await unidade.ledger.listarDoVestigio('999999999'), []);
+  }));
+  test('arquivo (T-06): só Armazenado; filtros por hash do vestígio ou do anexo, processo, responsável e categoria; página e total', () => comAmbiente(async (unidade) => {
+    const responsavel = await criarUsuario(unidade);
+    const nome = (await unidade.intervenientes.buscarPorId(responsavel)).nome;
+    const armazenar = async (opcoes) => {
+      const vestigio = await criarVestigio(unidade, responsavel, opcoes);
+      await unidade.vestigios.projetarCadastroConfirmado({ id: vestigio.id, estado: 'Coletado', custodianteId: responsavel, em: AGORA });
+      await unidade.vestigios.projetarEstado({ id: vestigio.id, estado: 'Armazenado', custodianteId: responsavel, em: AGORA });
+      return vestigio;
+    };
+    const comAnexo = await armazenar({ anexo: true });
+    const semAnexo = await armazenar({});
+    const coletado = await criarVestigio(unidade, responsavel); // não armazenado: fora do inventário
+    const busca = (filtros) => unidade.vestigios.buscarNoArquivo({ limite: 20, deslocamento: 0, responsavel: nome, ...filtros });
+
+    const todos = await busca({});
+    assert.deepEqual(todos.itens.map((v) => v.id), [semAnexo.id, comAnexo.id], 'mais recente primeiro; Coletado fora');
+    assert.equal(todos.total, 2);
+    assert.ok(!todos.itens.some((v) => v.id === coletado.id));
+    assert.deepEqual([todos.itens[1].categoria, todos.itens[1].pseudonimo.length > 0, todos.itens[1].anexo.sha256], ['APARELHO_CELULAR', true, HASH_DO_ANEXO]);
+
+    assert.equal((await busca({ hash: HASH })).total, 2, 'hash do vestígio');
+    assert.deepEqual((await busca({ hash: HASH_DO_ANEXO })).itens.map((v) => v.id), [comAnexo.id], 'hash do anexo');
+    assert.equal((await busca({ hash: 'e'.repeat(64) })).total, 0);
+    assert.equal((await busca({ categoria: 'ARMA' })).total, 0);
+    assert.equal((await busca({ categoria: 'APARELHO_CELULAR' })).total, 2);
+    assert.equal((await busca({ processo: comAnexo.processo.pseudonimo.slice(0, 4) })).total, 2, 'pseudônimo, sem diferenciar caixa');
+    assert.equal((await busca({ processo: 'SINTETICO-9999' })).total, 0);
+    assert.equal((await busca({ responsavel: 'ninguem com esse nome' })).total, 0);
+
+    const pagina = await busca({ limite: 1, deslocamento: 1 });
+    assert.deepEqual([pagina.total, pagina.itens.map((v) => v.id)], [2, [comAnexo.id]]);
+    // Curingas do LIKE digitados pelo usuário não casam tudo; o texto é parâmetro, nunca SQL.
+    assert.equal((await busca({ responsavel: '%' })).total, 0);
+    assert.equal((await busca({ processo: "' OR 1=1 --" })).total, 0);
+    const categorias = await unidade.vestigios.listarCategorias();
+    assert.ok(categorias.some((c) => c.codigo === 'ARMA' && c.rotulo === 'Arma'));
   }));
 }
 

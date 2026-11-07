@@ -485,3 +485,88 @@ test('rotação: confirmar candidata inexistente é 404; nova preparação subst
     assert.equal(sessao.publicKeyMultibase, segunda.corpo.publicKeyMultibase);
   });
 });
+
+// ---------------------------------------------------------------- recuperação administrativa (reset de senha)
+
+const SENHA_PROVISORIA = 'senha-provisoria-do-admin';
+
+function comandoDeRecuperacao(admin, subject, candidata, agora, extras = {}) {
+  const emitidoEm = new Date(agora).toISOString();
+  const expiraEm = new Date(agora + 5 * 60 * 1000).toISOString();
+  const pedido = {
+    type: 'CustodyChainDidKeyRecoveryRequest', version: 1, requestId: 'urn:uuid:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    subjectDid: subject, expectedDocumentVersion: 2, algorithm: 'Ed25519', canonicalization: 'custodychain-json-c14n-v1',
+    audience: 'custodychain-ledger', nonce: 'abcdefghijklmnopqrstuv', issuedAt: emitidoEm, expiresAt: expiraEm,
+    commandId: 'urn:uuid:bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+    newVerificationMethod: { id: candidata.keyId, type: 'Multikey', controller: subject, publicKeyMultibase: candidata.publicKeyMultibase },
+  };
+  return {
+    type: 'CustodyChainDidKeyRecovery', version: 1, commandId: 'urn:uuid:cccccccc-cccc-cccc-cccc-cccccccccccc',
+    actorDid: admin, subjectDid: subject, reason: 'LOST_KEY', recoveryRequest: pedido,
+    audience: 'custodychain-ledger', issuedAt: emitidoEm, expiresAt: expiraEm, ...extras,
+  };
+}
+
+async function prepararRecuperacao(wallet) {
+  const admin = await criarEAbrirSessao(wallet, { did: DID_ADMIN, tipoChave: 'admin' });
+  const criada = (await wallet.chamar('POST', '/v1/identities', { did: DID_PERITO, password: SENHA, tipoChave: 'padrao' })).corpo;
+  const candidata = await wallet.chamar('POST', `/v1/identities/${DID_PERITO}/recovery-candidate`, { password: SENHA_PROVISORIA });
+  return { admin, criada, candidata };
+}
+
+test('recuperação: a candidata nasce sob a senha provisória SEM a senha atual e nada muda até a confirmação', async () => {
+  await comWallet({}, async (wallet) => {
+    const { admin, criada, candidata } = await prepararRecuperacao(wallet);
+    assert.equal(candidata.status, 201);
+    assert.deepEqual(Object.keys(candidata.corpo).sort(), ['algorithm', 'did', 'keyId', 'publicKeyMultibase']);
+    assert.equal(candidata.corpo.keyId, `${DID_PERITO}#key-2`);
+
+    const comando = comandoDeRecuperacao(DID_ADMIN, DID_PERITO, candidata.corpo, wallet.relogio.agora);
+    const provas = await wallet.chamar('POST', `/v1/sessions/${admin.handle}/sign-recovery`, { command: comando });
+    assert.equal(provas.status, 200);
+    assert.equal(provas.corpo.adminKeyId, admin.sessao.keyId);
+    assert.ok(verificarAssinaturaCanonica(comando, provas.corpo.adminSignature, admin.sessao.publicKeyMultibase));
+    assert.ok(verificarAssinaturaCanonica(comando.recoveryRequest, provas.corpo.candidateSignature, candidata.corpo.publicKeyMultibase));
+
+    assert.equal((await wallet.chamar('POST', '/v1/sessions', { did: DID_PERITO, password: SENHA })).corpo.keyId, criada.keyId);
+    assert.equal((await wallet.chamar('POST', '/v1/sessions', { did: DID_PERITO, password: SENHA_PROVISORIA })).status, 401);
+
+    const confirmacao = await wallet.chamar('POST', `/v1/identities/${DID_PERITO}/rotation-commit`, { keyId: candidata.corpo.keyId, publicKeyMultibase: candidata.corpo.publicKeyMultibase });
+    assert.equal(confirmacao.status, 200);
+    assert.equal((await wallet.chamar('POST', '/v1/sessions', { did: DID_PERITO, password: SENHA })).status, 401, 'a senha antiga deixa de valer');
+    assert.equal((await wallet.chamar('POST', '/v1/sessions', { did: DID_PERITO, password: SENHA_PROVISORIA })).corpo.keyId, candidata.corpo.keyId);
+  });
+});
+
+test('recuperação: só a sessão de um ADMINISTRADOR assina e o comando precisa descrever a candidata preparada', async () => {
+  await comWallet({}, async (wallet) => {
+    const { admin, candidata } = await prepararRecuperacao(wallet);
+    const assinar = (handle, comando) => wallet.chamar('POST', `/v1/sessions/${handle}/sign-recovery`, { command: comando });
+    const base = () => comandoDeRecuperacao(DID_ADMIN, DID_PERITO, candidata.corpo, wallet.relogio.agora);
+
+    const naoAdmin = await criarEAbrirSessao(wallet, { did: 'did:legal:custodian:0123456789abcdef0123456789abcdef', tipoChave: 'padrao' });
+    assert.equal((await assinar(naoAdmin.handle, comandoDeRecuperacao(naoAdmin.criada.did, DID_PERITO, candidata.corpo, wallet.relogio.agora))).status, 400);
+    assert.equal((await assinar(admin.handle, { ...base(), actorDid: DID_PERITO })).status, 400);
+    const outraChave = { keyId: `${DID_PERITO}#key-2`, publicKeyMultibase: admin.sessao.publicKeyMultibase };
+    assert.equal((await assinar(admin.handle, comandoDeRecuperacao(DID_ADMIN, DID_PERITO, outraChave, wallet.relogio.agora, { commandId: 'urn:uuid:dddddddd-dddd-dddd-dddd-dddddddddddd' }))).status, 400);
+    const vencido = comandoDeRecuperacao(DID_ADMIN, DID_PERITO, candidata.corpo, wallet.relogio.agora - 10 * 60 * 1000, { commandId: 'urn:uuid:eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee' });
+    assert.equal((await assinar(admin.handle, vencido)).status, 400);
+    const semPreparo = comandoDeRecuperacao(DID_ADMIN, DID_ADMIN, candidata.corpo, wallet.relogio.agora, { commandId: 'urn:uuid:ffffffff-ffff-ffff-ffff-ffffffffffff' });
+    assert.equal((await assinar(admin.handle, semPreparo)).status, 409);
+    assert.equal((await assinar(admin.handle, base())).status, 200);
+  });
+});
+
+test('recuperação: recusa DID inexistente, senha curta e é invisível sem o token de serviço; a candidata não exporta chave', async () => {
+  await comWallet({}, async (wallet) => {
+    const inexistente = await wallet.chamar('POST', `/v1/identities/${DID_PERITO}/recovery-candidate`, { password: SENHA_PROVISORIA });
+    assert.equal(inexistente.status, 404);
+    await wallet.chamar('POST', '/v1/identities', { did: DID_PERITO, password: SENHA, tipoChave: 'padrao' });
+    assert.equal((await wallet.chamar('POST', `/v1/identities/${DID_PERITO}/recovery-candidate`, { password: 'curta' })).status, 400);
+    const semToken = await wallet.chamar('POST', `/v1/identities/${DID_PERITO}/recovery-candidate`, { password: SENHA_PROVISORIA }, { authorization: '' });
+    assert.equal(semToken.status, 401);
+    const ok = await wallet.chamar('POST', `/v1/identities/${DID_PERITO}/recovery-candidate`, { password: SENHA_PROVISORIA });
+    assert.ok(!ok.texto.includes('privateKey') && !ok.texto.includes('chavePrivada'));
+    assert.ok(!wallet.linhasDeLog.some((linha) => linha.includes(SENHA_PROVISORIA)));
+  });
+});

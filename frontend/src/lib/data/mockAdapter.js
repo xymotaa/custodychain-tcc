@@ -3,7 +3,7 @@
 // Implementa o mesmo contrato de lib/data/index.js que a API real implementará.
 import { ler, gravar } from './armazenamento.js';
 import { construirSeeds } from './seeds.js';
-import { aplicarEvento, criarVestigio, verificar, adulterarNoBanco } from './mockCore.js';
+import { aplicarEvento, criarVestigio, verificar, adulterarNoBanco, consultarArquivo as consultarArquivoNaBase } from './mockCore.js';
 import { definirSessao, limparSessao, usuarioLogado } from '../stores/session.js';
 import { pode } from '../policy.js';
 
@@ -70,6 +70,8 @@ export const verificarIntegridade = (vestigioId) => comBase((b) => verificar(b, 
 /** Candidatos a destinatário: usuários que podem receber, menos quem está logado. */
 export const listarDestinatarios = () =>
   comBase((b) => b.db.usuarios.filter((u) => u.id !== usuarioLogado().id && pode(u.perfil, 'receber')).map(semSenha));
+
+export const consultarArquivo = (filtros) => comBase((b) => consultarArquivoNaBase(b, viaRede(filtros ?? {}), usuarioLogado()));
 
 export const listarUsuarios = () => comBase((b) => b.db.usuarios.map(semSenha));
 

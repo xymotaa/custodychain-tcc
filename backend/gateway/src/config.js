@@ -18,6 +18,9 @@ function lerConfig(env = process.env) {
     peerEndpoint: env.PEER_ENDPOINT || 'localhost:7051',
     peerHostAlias: env.PEER_HOST_ALIAS || 'peer0.org1.example.com',
     tlsCertPath: env.TLS_CERT_PATH || path.resolve(cryptoPath, 'peers', 'peer0.org1.example.com', 'tls', 'ca.crt'),
+    // Certificado e chave do servidor HTTPS do gateway (CA local do projeto, gerada por ./custody.sh up).
+    tlsServidorCertPath: env.GATEWAY_TLS_CERT || '',
+    tlsServidorKeyPath: env.GATEWAY_TLS_KEY || '',
     mspPath: env.MSP_PATH || path.resolve(cryptoPath, 'users', 'User1@org1.example.com', 'msp'),
   };
 }
@@ -29,6 +32,9 @@ function validarConfig(config) {
   }
   if (config.mspId !== 'Org1MSP') {
     throw new Error('O gateway deve usar a identidade Org1MSP (única identidade de escrita do chaincode).');
+  }
+  if (!config.tlsServidorCertPath || !config.tlsServidorKeyPath) {
+    throw new Error('GATEWAY_TLS_CERT e GATEWAY_TLS_KEY são obrigatórios: o gateway escuta somente em HTTPS (rode ./custody.sh up).');
   }
   if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535) {
     throw new Error('GATEWAY_PORT inválida.');

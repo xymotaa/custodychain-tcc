@@ -269,3 +269,58 @@ test('não há CORS na API: nenhuma resposta traz Access-Control-*', async () =>
     assert.equal(resposta.headers.get('access-control-allow-origin'), null);
   });
 });
+
+// ---------------------------------------------------------------- Fatia 5: endurecimento do login
+
+test('rate limit por IP: passado o teto da janela, POST /api/sessao responde 429 genérico, mesmo com a senha certa', async () => {
+  await comApi({ limiteDeLogin: { teto: 5, janelaMs: 60_000 } }, async (api) => {
+    for (let i = 0; i < 5; i += 1) assert.equal((await api.entrar('fantasma', 'qualquer-senha')).status, 401);
+    const barrada = await api.entrar('admin', SENHA_ADMIN);
+    assert.equal(barrada.status, 429);
+    assert.deepEqual(barrada.corpo, { codigo: 'MUITAS_TENTATIVAS', mensagem: 'Muitas tentativas. Aguarde alguns minutos.' });
+    assert.equal(barrada.cabecalhos.get('set-cookie'), null);
+    assert.equal(api.carteira.chamadas.abrirSessao, 0, 'nem chega à wallet');
+
+    api.avancar(60_001);
+    assert.equal((await api.entrar('admin', SENHA_ADMIN)).status, 200, 'a janela seguinte volta a atender');
+  });
+});
+
+test('rate limit: a resposta é a mesma para usuário que existe ou não e o tempo continua equalizado', async () => {
+  await comApi({ limiteDeLogin: { teto: 2 } }, async (api) => {
+    await api.entrar('admin', 'errada-errada-1');
+    await api.entrar('fantasma', 'errada-errada-1');
+    const [a, b] = [await api.entrar('admin', 'errada-errada-1'), await api.entrar('fantasma', 'errada-errada-1')];
+    assert.deepEqual([a.status, a.corpo], [b.status, b.corpo]);
+    assert.ok(api.falsoChamadas.conferidorFalso >= 1, 'usuário inexistente gasta o mesmo custo do hash');
+  });
+});
+
+test('auditoria de usuário INEXISTENTE é agregada por janela e IP, sem perder o encadeamento: uma linha + um resumo', async () => {
+  await comApi({ limiteDeLogin: { teto: 1000 } }, async (api) => {
+    for (let i = 0; i < 50; i += 1) await api.entrar(`fantasma-${i}`, 'senha-qualquer-1');
+    assert.deepEqual(acoes(api), ['LOGIN_FALHA'], 'a tabela não infla: 50 tentativas, 1 linha');
+
+    api.avancar(15 * 60 * 1000 + 1);
+    await api.casosDeUsoDeSessao.descarregarAuditoriaAgregada();
+    const resumo = api.eventosDeAuditoria.at(-1);
+    assert.deepEqual([resumo.acao, resumo.entidade, resumo.registroId], ['LOGIN_FALHA_AGREGADA', 'sessao', 49]);
+    assert.equal(acoes(api).length, 2);
+    await api.casosDeUsoDeSessao.descarregarAuditoriaAgregada();
+    assert.equal(acoes(api).length, 2, 'o resumo é gravado uma só vez');
+
+    // Nova falha depois da janela abre outra janela e também fecha a anterior com o resumo.
+    for (let i = 0; i < 3; i += 1) await api.entrar('outro-fantasma', 'senha-qualquer-1');
+    api.avancar(15 * 60 * 1000 + 1);
+    await api.entrar('mais-um', 'senha-qualquer-1');
+    assert.deepEqual(acoes(api).slice(2), ['LOGIN_FALHA', 'LOGIN_FALHA_AGREGADA', 'LOGIN_FALHA']);
+  });
+});
+
+test('falhas de usuário REAL continuam com uma linha por falha (o bloqueio por login já as limita)', async () => {
+  await comApi({ limiteDeLogin: { teto: 1000 } }, async (api) => {
+    for (let i = 0; i < 3; i += 1) await api.entrar('admin', 'senha-errada-12');
+    assert.deepEqual(acoes(api), ['LOGIN_FALHA', 'LOGIN_FALHA', 'LOGIN_FALHA']);
+    assert.ok(api.eventosDeAuditoria.every((e) => e.intervenienteId === api.admin.id));
+  });
+});

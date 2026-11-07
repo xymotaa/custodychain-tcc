@@ -46,6 +46,13 @@ class SessoesEmMemoria {
     return sessao;
   }
 
+  /** Derruba todas as sessões do usuário (ex.: reset de senha) e devolve as removidas, para encerrar os handles da wallet. */
+  destruirDoInterveniente(intervenienteId) {
+    const removidas = [...this.sessoes.values()].filter((sessao) => sessao.intervenienteId === String(intervenienteId));
+    for (const sessao of removidas) this.#remover(sessao, false);
+    return removidas;
+  }
+
   removerExpiradas() {
     for (const sessao of [...this.sessoes.values()]) {
       if (this.#expirou(sessao)) this.#remover(sessao, true);

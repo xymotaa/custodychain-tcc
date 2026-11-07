@@ -47,6 +47,7 @@ const PADRAO_HASH_SHA256 = /^[0-9a-f]{64}$/;
 const PADRAO_IDENTIFICADOR = /^urn:uuid:[0-9a-fA-F-]{36}$/;
 const PADRAO_DID = /^did:legal:(admin|custodian|delegate|expert|judge|prosecutor|lawyer):[a-zA-Z0-9._-]{3,128}$/;
 const VERSAO_MAXIMA_DO_LAUDO = 9999;
+const TIPOS_DE_DESTINACAO = Object.freeze(['DESCARTE', 'RESTITUICAO']);
 
 const campo = Object.freeze({
   assetRef: (v) => typeof v === 'string' && PADRAO_ASSET_REF.test(v),
@@ -55,7 +56,11 @@ const campo = Object.freeze({
   did: (v) => typeof v === 'string' && PADRAO_DID.test(v),
   booleano: (v) => typeof v === 'boolean',
   versao: (v) => Number.isInteger(v) && v >= 1 && v <= VERSAO_MAXIMA_DO_LAUDO,
+  tipoDeDestinacao: (v) => TIPOS_DE_DESTINACAO.includes(v),
 });
+
+// Perfis da VC com a permissão `autorizar destinação` (matriz do documento v3.0, espelhada em policy.js).
+const PERFIS_QUE_AUTORIZAM_DESTINACAO = Object.freeze(['ADMIN', 'EXTERNO']);
 
 // Esquema FECHADO por operação: campo fora da lista, ausente ou de formato errado é CC_PAYLOAD_INVALIDO.
 // `perfis` são os perfis da VC de permissão (a mesma matriz de frontend/src/lib/policy.js, por perfil do banco).
@@ -97,6 +102,24 @@ const OPERACOES = Object.freeze({
   GUARDA_REGISTRAR: {
     perfis: ['CUSTODIA'],
     obrigatorios: { assetRef: campo.assetRef, credencialId: campo.identificador },
+  },
+  // D3 (duas etapas): a Central SOLICITA anexando a decisão judicial (só o hash dela vai ao ledger) e um ator
+  // DISTINTO, com a permissão `autorizar destinação` (ADMIN ou EXTERNO, como em frontend/src/lib/policy.js), APROVA.
+  DESTINACAO_SOLICITAR: {
+    perfis: ['CUSTODIA'],
+    obrigatorios: {
+      assetRef: campo.assetRef, tipo: campo.tipoDeDestinacao, autorizacaoAnexoSha256: campo.hash, credencialId: campo.identificador,
+    },
+  },
+  DESTINACAO_APROVAR: {
+    perfis: PERFIS_QUE_AUTORIZAM_DESTINACAO,
+    obrigatorios: { assetRef: campo.assetRef, solicitacaoOperationId: campo.identificador, credencialId: campo.identificador },
+  },
+  DESTINACAO_RECUSAR: {
+    perfis: PERFIS_QUE_AUTORIZAM_DESTINACAO,
+    obrigatorios: {
+      assetRef: campo.assetRef, solicitacaoOperationId: campo.identificador, justificativaHash: campo.hash, credencialId: campo.identificador,
+    },
   },
 });
 
@@ -224,7 +247,67 @@ function registrarGuarda(ativo, _payload, signerDid) {
   return { ...ativo, estado: E.ARMAZENADO };
 }
 
+/** A solicitação pendente do ativo, conferida com o operationId informado. */
+function exigirDestinacaoPendente(ativo, solicitacaoOperationId) {
+  const pendente = ativo.destinacaoPendente;
+  if (!pendente || pendente.operationId !== solicitacaoOperationId) {
+    throw erroCC(CODIGOS.DESTINACAO_INEXISTENTE, 'Solicitação de destinação inexistente ou já respondida para este ativo.');
+  }
+  return pendente;
+}
+
+const semDestinacaoPendente = ({ destinacaoPendente, ...restante }) => restante;
+
+function solicitarDestinacao(ativo, payload, signerDid, operationId) {
+  exigirCustodiante(ativo, signerDid);
+  exigirTransicao(ativo.estado, E.DESCARTADO);
+  if (ativo.destinacaoPendente) {
+    throw erroCC(CODIGOS.DESTINACAO_PENDENTE, 'Já existe uma solicitação de destinação aguardando resposta.');
+  }
+  return {
+    ...ativo,
+    destinacaoPendente: {
+      solicitanteDid: signerDid, operationId, tipo: payload.tipo, anexoSha256: payload.autorizacaoAnexoSha256,
+    },
+  };
+}
+
+/** RN16: quem solicitou não responde à própria solicitação. */
+function exigirRespondenteDistinto(pendente, signerDid) {
+  if (pendente.solicitanteDid === signerDid) {
+    throw erroCC(CODIGOS.RN16_MESMO_ATOR, 'RN16: quem solicitou a destinação não pode aprová-la nem recusá-la.');
+  }
+}
+
+/**
+ * RN11: o registro digital é perpétuo; `Descartado` descreve o vestígio FÍSICO (descarte ou restituição). O ativo
+ * continua no ledger com a decisão registrada e o custodiante que o guardava.
+ */
+function aprovarDestinacao(ativo, payload, signerDid) {
+  const pendente = exigirDestinacaoPendente(ativo, payload.solicitacaoOperationId);
+  exigirRespondenteDistinto(pendente, signerDid);
+  exigirTransicao(ativo.estado, E.DESCARTADO);
+  return {
+    ...semDestinacaoPendente(ativo),
+    estado: E.DESCARTADO,
+    destinacao: {
+      tipo: pendente.tipo, anexoSha256: pendente.anexoSha256, solicitanteDid: pendente.solicitanteDid,
+      aprovadorDid: signerDid, solicitacaoOperationId: pendente.operationId,
+    },
+  };
+}
+
+/** A recusa só limpa a pendência: o estado não muda e a Central pode solicitar de novo. */
+function recusarDestinacao(ativo, payload, signerDid) {
+  const pendente = exigirDestinacaoPendente(ativo, payload.solicitacaoOperationId);
+  exigirRespondenteDistinto(pendente, signerDid);
+  return semDestinacaoPendente(ativo);
+}
+
 const EFEITOS = Object.freeze({
+  DESTINACAO_SOLICITAR: solicitarDestinacao,
+  DESTINACAO_APROVAR: aprovarDestinacao,
+  DESTINACAO_RECUSAR: recusarDestinacao,
   REMESSA_CRIAR: criarRemessa,
   REMESSA_RECEBER: receberRemessa,
   REMESSA_RECUSAR: recusarRemessa,

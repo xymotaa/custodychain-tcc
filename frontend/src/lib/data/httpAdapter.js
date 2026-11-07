@@ -1,7 +1,7 @@
 // Autoria: Lucas Barros Mota (2026)
-// Adaptador REAL (API Node). Implementa login/logout/sessão, usuários (T-10), a troca de senha obrigatória, a
-// consulta e o cadastro de vestígios (T-03) e o verificador (T-11); as demais operações do contrato falham de
-// forma explícita: nunca fingem sucesso.
+// Adaptador REAL (API Node). Implementa login/logout/sessão, usuários (T-10, com revogação de permissão e reset de
+// senha), a troca de senha obrigatória, vestígios (T-03), o ciclo de custódia e a destinação final (T-04, T-05, T-07), o
+// arquivo (T-06) e o verificador (T-11). Nada finge sucesso: o que o servidor recusa chega como erro legível.
 // As escritas da API são ASSÍNCRONAS (202 + operationId, outbox no servidor). Este adaptador acompanha
 // GET /api/operacoes/:id por até ~15 s e só então resolve, então as telas nunca veem o 202.
 // Fala apenas com /api na mesma origem (proxy do Vite em desenvolvimento). A sessão é um cookie httpOnly
@@ -123,6 +123,18 @@ export async function criarUsuario({ nome, login: nomeLogin, senha, perfil }) {
   return { ...usuario, situacao: 'ATIVO' };
 }
 
+/** RN17: revoga a VC de permissão do usuário (só o administrador). O usuário continua autenticado, mas não assina mais. */
+export async function revogarPermissao(usuarioId) {
+  const { operationId } = await chamar('POST', `/usuarios/${encodeURIComponent(usuarioId)}/revogar-permissao`, {});
+  await aguardarOperacao(operationId);
+}
+
+/** Reset de senha pelo administrador (D1): o usuário entra com a senha provisória e precisa trocá-la. */
+export async function resetarSenha(usuarioId, senhaProvisoria) {
+  const { operationId } = await chamar('POST', `/usuarios/${encodeURIComponent(usuarioId)}/resetar-senha`, { senhaProvisoria });
+  await aguardarOperacao(operationId);
+}
+
 /** Troca de senha com rotação de chave (obrigatória no primeiro acesso). Resolve com o usuário da sessão já liberado. */
 export async function trocarSenha({ senhaAtual, novaSenha }) {
   const { operationId } = await chamar('POST', '/sessao/senha', { senhaAtual, novaSenha });
@@ -177,14 +189,29 @@ export async function listarDestinatarios() {
 }
 
 /**
- * Transferir, receber, recusar, iniciar perícia, emitir laudo e armazenar. A API responde 202 e o servidor
- * publica no ledger; aqui esperamos a confirmação (o 202 não aparece para as telas) e devolvemos o estado novo
- * em `para`, como o mock. Envia só o que a tela informou: o servidor recusa parâmetros que não conhece.
- * A destinação final (autorizarDestinacao) ainda não existe na API e volta como erro do servidor.
+ * Transferir, receber, recusar, iniciar perícia, emitir laudo, armazenar e a destinação final (D3: solicitar, aprovar,
+ * recusar). A API responde 202 e o servidor publica no ledger; aqui esperamos a confirmação (o 202 não aparece para as
+ * telas) e devolvemos o estado novo em `para`, como o mock. Envia só o que a tela informou: o servidor recusa
+ * parâmetros que não conhece. Na solicitação de destinação, `arquivoAnexo` (a decisão judicial) é enviado antes e o
+ * servidor recalcula o SHA-256.
  */
-export async function registrarEvento({ vestigioId, tipo, ...parametros }) {
+export async function registrarEvento({ vestigioId, tipo, arquivoAnexo, ...parametros }) {
+  if (tipo === 'solicitarDestinacao') {
+    if (!arquivoAnexo || !parametros.anexo) throw new Error('A decisão judicial não está disponível para envio. Selecione-a novamente.');
+    await chamar('PUT', `/anexos/${encodeURIComponent(parametros.anexo.sha256)}`, await arquivoAnexo.arrayBuffer(), { binario: true });
+  }
   const { operationId } = await chamar('POST', `${doVestigio(vestigioId)}/eventos`, { tipo, ...parametros });
   await aguardarOperacao(operationId);
   const vestigio = await obterVestigio(vestigioId);
   return { vestigioId, tipo, para: vestigio.estado, simulado: false };
+}
+
+/** Inventário do Armazenado (T-06). Só os filtros preenchidos vão na URL; o servidor valida e pagina. */
+export async function consultarArquivo(filtros = {}) {
+  const parametros = new URLSearchParams();
+  for (const [nome, valor] of Object.entries(filtros)) {
+    if (valor !== undefined && valor !== null && String(valor).trim() !== '') parametros.set(nome, String(valor).trim());
+  }
+  const consulta = parametros.toString();
+  return chamar('GET', `/arquivo${consulta ? `?${consulta}` : ''}`);
 }
