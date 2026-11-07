@@ -15,6 +15,7 @@ const { criarProcessadorDaOutbox } = require('../src/application/outbox');
 const { calcularHashDoRegistro } = require('../src/infra/auditoria');
 const { definirContratoDoLedger } = require('../suporte-teste/contratoDoLedger');
 const { definirContratoDeVestigios } = require('../suporte-teste/contratoDeVestigios');
+const { definirContratoDeCustodia } = require('../suporte-teste/contratoDeCustodia');
 const { criarCasosDeUsoDeVestigios } = require('../src/application/vestigios');
 const { calcularHashDoVestigio } = require('../src/domain/hashVestigio');
 const adulteracao = require('../scripts/adulteracao');
@@ -72,7 +73,7 @@ describe('banco MySQL (RN03, esquema, auditoria)', { skip: !habilitado && 'defin
     const [aplicadas] = await app.query('SELECT versao FROM schema_migrations ORDER BY versao');
     assert.deepEqual(aplicadas.map((l) => l.versao),
       ['001_esquema.sql', '002_protecao_rn03.sql', '003_seed_dominio.sql', '004_revisao_rn16_perfil.sql',
-        '005_outbox_e_rotacao_de_chave.sql', '006_cadastro_de_vestigio.sql']);
+        '005_outbox_e_rotacao_de_chave.sql', '006_cadastro_de_vestigio.sql', '007_ciclo_de_custodia.sql']);
     assert.deepEqual(await aplicarMigrations(ddl), []);
 
     const [perfis] = await app.query('SELECT codigo FROM perfil ORDER BY id');
@@ -205,6 +206,29 @@ describe('banco MySQL (RN03, esquema, auditoria)', { skip: !habilitado && 'defin
     await app.query('UPDATE descarte SET aprovado_por_id = ? WHERE id = ?', [outro, d.insertId]);
   });
 
+  test('movimentacao (migration 007): estado anterior e operação da remessa imutáveis, lacre_confere preenchido uma vez, situação FALHA válida', async () => {
+    const criador = await criarInterveniente();
+    const vestigioId = await criarVestigio();
+    const operacao = `urn:uuid:${crypto.randomUUID()}`;
+    const [m] = await app.query(
+      `INSERT INTO movimentacao (vestigio_id, tipo, etapa, criado_por_id, estado_anterior, remessa_operation_id)
+       VALUES (?, 'REMESSA', 6, ?, 'Recebido', ?)`, [vestigioId, criador, operacao]);
+    await assert.rejects(app.query("UPDATE movimentacao SET estado_anterior = 'Coletado' WHERE id = ?", [m.insertId]), rejeitadoCom(ERRNO_SIGNAL));
+    await assert.rejects(app.query('UPDATE movimentacao SET remessa_operation_id = ? WHERE id = ?', [`urn:uuid:${crypto.randomUUID()}`, m.insertId]), rejeitadoCom(ERRNO_SIGNAL));
+    await assert.rejects(app.query("UPDATE movimentacao SET estado_anterior = 'Inventado' WHERE id = ?", [m.insertId]), (erro) => erro.errno === 3819 || erro.errno === ERRNO_SIGNAL);
+    await assert.rejects(app.query(
+      "INSERT INTO movimentacao (vestigio_id, tipo, etapa, criado_por_id, estado_anterior) VALUES (?, 'REMESSA', 6, ?, 'Inventado')", [vestigioId, criador]),
+    (erro) => erro.errno === 3819);
+    await assert.rejects(app.query(
+      "INSERT INTO movimentacao (vestigio_id, tipo, etapa, criado_por_id, remessa_operation_id) VALUES (?, 'REMESSA', 6, ?, ?)", [vestigioId, criador, operacao]),
+    (erro) => erro.code === 'ER_DUP_ENTRY');
+
+    await app.query('UPDATE movimentacao SET lacre_confere = 0 WHERE id = ?', [m.insertId]);
+    await assert.rejects(app.query('UPDATE movimentacao SET lacre_confere = 1 WHERE id = ?', [m.insertId]), rejeitadoCom(ERRNO_SIGNAL));
+    await app.query("UPDATE movimentacao SET situacao = 'FALHA' WHERE id = ?", [m.insertId]);
+    await assert.rejects(app.query("UPDATE movimentacao SET situacao = 'INVENTADA' WHERE id = ?", [m.insertId]), (erro) => erro.errno === 3819);
+  });
+
   test('REPLACE e INSERT ... ON DUPLICATE KEY UPDATE não contornam a proteção', async () => {
     await assert.rejects(app.query(
       "REPLACE INTO perfil (id, codigo, nome, metodo_did) VALUES (1, 'ADMIN', 'x', 'did:legal:admin')"),
@@ -265,6 +289,7 @@ describe('banco MySQL (RN03, esquema, auditoria)', { skip: !habilitado && 'defin
     const unidade = () => criarUnidadeDeTrabalho({ pool: app });
 
     definirContratoDeVestigios({ test, criarAmbiente: async () => ({ unidade: unidade() }) });
+    definirContratoDeCustodia({ test, criarAmbiente: async () => ({ unidade: unidade() }) });
 
     const prepararColetor = async (banco) => {
       const sufixo = crypto.randomUUID().replaceAll('-', '');

@@ -15,8 +15,8 @@
   import { avisar } from '../lib/ui/toast.js';
   import { registrarEvento } from '../lib/data/index.js';
   import { carregarMovimentacoes } from '../lib/data/consultas.js';
-  import { ESTADOS } from '../lib/domain/estados.js';
-  import { pode, ROTULO_PERFIL } from '../lib/policy.js';
+  import { ESTADOS, podeTransitar } from '../lib/domain/estados.js';
+  import { ROTULO_PERFIL } from '../lib/policy.js';
   import { rotuloEvento, formatarDataHora } from '../lib/format.js';
   import { sessao } from '../lib/stores/session.js';
 
@@ -36,13 +36,11 @@
   ];
 
   const meusVestigios = $derived(
-    (carga.dados?.vestigios ?? []).filter((v) => v.estado === ESTADOS.COLETADO && v.responsavelId === $sessao.id),
+    (carga.dados?.vestigios ?? []).filter((v) => podeTransitar(v.estado, ESTADOS.EM_TRANSPORTE) && v.responsavelId === $sessao.id),
   );
   const opcoesVestigio = $derived(meusVestigios.map((v) => ({ valor: v.id, rotulo: `${v.rotuloRE} · ${v.tipo}` })));
   const opcoesDestino = $derived(
-    (carga.dados?.usuarios ?? [])
-      .filter((u) => u.id !== $sessao.id && pode(u.perfil, 'receber'))
-      .map((u) => ({ valor: u.id, rotulo: `${u.nome} (${ROTULO_PERFIL[u.perfil]})` })),
+    (carga.dados?.destinatarios ?? []).map((u) => ({ valor: u.id, rotulo: `${u.nome} (${ROTULO_PERFIL[u.perfil]})` })),
   );
 
   async function transferir(evento) {
@@ -75,7 +73,7 @@
 {:else}
   {@const { movimentacoes, nomeDe } = carga.dados}
   <div class="space-y-4">
-    <Card titulo="Transferir vestígio" descricao="Somente vestígios Coletados sob a sua custódia podem ser transferidos.">
+    <Card titulo="Transferir vestígio" descricao="Somente vestígios sob a sua custódia que podem seguir viagem: coletados, recebidos, periciados ou com custódia comprometida.">
       {#if opcoesVestigio.length === 0}
         <EmptyState icone="package" titulo="Nenhum vestígio disponível para transferir" descricao="Cadastre um vestígio ou aguarde a devolução de uma recusa." />
       {:else}

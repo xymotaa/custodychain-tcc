@@ -16,6 +16,7 @@ const { criarCasosDeUsoDeUsuarios } = require('./application/usuarios');
 const { criarCasosDeUsoDeTrocaDeSenha } = require('./application/trocaDeSenha');
 const { criarCasosDeUsoDeOperacoes } = require('./application/operacoes');
 const { criarCasosDeUsoDeVestigios } = require('./application/vestigios');
+const { criarCasosDeUsoDeCustodia } = require('./application/custodia');
 const { criarCasosDeUsoDeAnexos } = require('./application/anexos');
 const { criarCasosDoVerificador } = require('./application/verificador');
 const { criarProjetores, criarProjetoresDeFalha } = require('./application/projetores');
@@ -61,6 +62,7 @@ function comporAplicacao({ config, pool, registrarErro = (linha) => console.erro
     casosDeUsoDeTrocaDeSenha: criarCasosDeUsoDeTrocaDeSenha({ ...dependenciasDeEscrita, limitador }),
     casosDeUsoDeOperacoes: criarCasosDeUsoDeOperacoes({ unidade }),
     casosDeUsoDeVestigios: criarCasosDeUsoDeVestigios({ ...dependenciasDeEscrita, armazem }),
+    casosDeUsoDeCustodia: criarCasosDeUsoDeCustodia(dependenciasDeEscrita),
     casosDeUsoDeAnexos: criarCasosDeUsoDeAnexos({ armazem }),
     casosDoVerificador: criarCasosDoVerificador({ unidade, gateway, armazem }),
     limiteDeAnexoBytes: config.anexos.limiteBytes,

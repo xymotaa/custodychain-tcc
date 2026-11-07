@@ -171,8 +171,20 @@ export async function cadastrarVestigio({ processoId, tipo, descricao, lacre, an
   return obterVestigio(vestigio.id);
 }
 
-const naoImplementado = (operacao) => async () => {
-  throw new Error(`Modo "api": ${operacao} não implementado nesta fatia. Use VITE_DATA_MODE=mock.`);
-};
+/** Candidatos a destinatário de uma remessa (só quem pode transferir os recebe da API). */
+export async function listarDestinatarios() {
+  return (await chamar('GET', '/destinatarios')).destinatarios;
+}
 
-export const registrarEvento = naoImplementado('registrarEvento');
+/**
+ * Transferir, receber, recusar, iniciar perícia, emitir laudo e armazenar. A API responde 202 e o servidor
+ * publica no ledger; aqui esperamos a confirmação (o 202 não aparece para as telas) e devolvemos o estado novo
+ * em `para`, como o mock. Envia só o que a tela informou: o servidor recusa parâmetros que não conhece.
+ * A destinação final (autorizarDestinacao) ainda não existe na API e volta como erro do servidor.
+ */
+export async function registrarEvento({ vestigioId, tipo, ...parametros }) {
+  const { operationId } = await chamar('POST', `${doVestigio(vestigioId)}/eventos`, { tipo, ...parametros });
+  await aguardarOperacao(operationId);
+  const vestigio = await obterVestigio(vestigioId);
+  return { vestigioId, tipo, para: vestigio.estado, simulado: false };
+}

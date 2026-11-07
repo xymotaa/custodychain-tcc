@@ -1,0 +1,12 @@
+{
+  "descricao": "Operacoes assinadas que o chaincode custodychain executa (esquema fechado por operacao, ver lib/politicaDeCustodia.js). Qualquer outro nome e recusado com CC_OPERACAO_DESCONHECIDA. Fonte unica: o gateway recusa antes de gastar uma transacao e um teste do chaincode garante que a lista coincide com a politica.",
+  "operacoes": [
+    "COLETA_REGISTRAR",
+    "REMESSA_CRIAR",
+    "REMESSA_RECEBER",
+    "REMESSA_RECUSAR",
+    "PERICIA_INICIAR",
+    "LAUDO_EMITIR",
+    "GUARDA_REGISTRAR"
+  ]
+}

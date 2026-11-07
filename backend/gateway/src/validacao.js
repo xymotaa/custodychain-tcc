@@ -4,9 +4,11 @@
 // só se evita enviar lixo. Canonicalização e verificação vêm de backend/shared (mesmos vetores).
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
 const { verificarAssinaturaCanonica, multikeyValido, assinaturaBase64UrlValida } = require('../../shared/ed25519.cjs');
 const { canonicalizar } = require('../../shared/c14n.cjs');
-const { requisicaoInvalida } = require('./erros');
+const { requisicaoInvalida, ErroGateway } = require('./erros');
 
 const CANONICALIZACAO = 'custodychain-json-c14n-v1';
 const AUDIENCIA = 'custodychain-ledger';
@@ -18,13 +20,12 @@ const PADRAO_NONCE = /^[A-Za-z0-9_-]{22,128}$/;
 const PADRAO_ID_NUMERICO = /^[1-9][0-9]*$/;
 const PADRAO_ASSET_REF = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-const OPERACOES_SUPORTADAS = new Set([
-  'COLETA_REGISTRAR', 'REMESSA_CRIAR', 'REMESSA_RECEBER', 'REMESSA_RECUSAR', 'GUARDA_REGISTRAR',
-  'DESTINACAO_SOLICITAR', 'DESTINACAO_APROVAR', 'PERICIA_RECEBER', 'LACRE_ROMPER', 'LAUDO_EMITIR',
-  'AMOSTRA_CONSUMIR', 'AMOSTRA_EXAURIR', 'AMOSTRA_FRACIONAR', 'AMOSTRA_UNIFICAR',
-]);
+// Operações que o chaincode executa (backend/contracts/operacoes-assinadas.json, a mesma lista da política dele).
+// O gateway só recusa o nome desconhecido antes de gastar uma transação; esquema e regras são do chaincode.
+const ARQUIVO_OPERACOES = path.resolve(__dirname, '..', '..', 'contracts', 'operacoes-assinadas.json');
+const OPERACOES_SUPORTADAS = new Set(JSON.parse(fs.readFileSync(ARQUIVO_OPERACOES, 'utf8')).operacoes);
 const OPERACOES_EM_VC = new Set([
-  'PERICIA_RECEBER', 'LACRE_ROMPER', 'LAUDO_EMITIR', 'AMOSTRA_FRACIONAR', 'AMOSTRA_UNIFICAR',
+  'PERICIA_INICIAR', 'PERICIA_RECEBER', 'LACRE_ROMPER', 'LAUDO_EMITIR', 'AMOSTRA_FRACIONAR', 'AMOSTRA_UNIFICAR',
   'AMOSTRA_CONSUMIR', 'AMOSTRA_EXAURIR', 'COLETA_REGISTRAR', 'REMESSA_CRIAR', 'REMESSA_RECEBER',
   'REMESSA_RECUSAR', 'GUARDA_REGISTRAR', 'DESTINACAO_SOLICITAR',
 ]);
@@ -90,7 +91,6 @@ function validarOperacaoAssinada(operacao) {
   exigir(ehObjeto(operacao)
     && operacao.type === 'CustodyChainSignedOperation' && operacao.version === 1
     && PADRAO_IDENTIFICADOR.test(operacao.operationId)
-    && OPERACOES_SUPORTADAS.has(operacao.operation)
     && ehObjeto(operacao.payload)
     && PADRAO_DID.test(operacao.signerDid)
     && ehTexto(operacao.keyId) && operacao.keyId.startsWith(`${operacao.signerDid}#`)
@@ -99,6 +99,9 @@ function validarOperacaoAssinada(operacao) {
     && operacao.audience === AUDIENCIA
     && PADRAO_NONCE.test(operacao.nonce)
     && assinaturaBase64UrlValida(operacao.signature), 'Envelope da operação assinada inválido.');
+  if (!OPERACOES_SUPORTADAS.has(operacao.operation)) {
+    throw new ErroGateway(400, 'CC_OPERACAO_DESCONHECIDA', 'Operação desconhecida: não há política de custódia para ela.');
+  }
   const emitidaEm = Date.parse(operacao.timestamp);
   const expiraEm = Date.parse(operacao.expiresAt);
   exigir(Number.isFinite(emitidaEm) && Number.isFinite(expiraEm)

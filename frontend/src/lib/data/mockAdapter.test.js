@@ -98,6 +98,31 @@ test('RN19: recusa exige justificativa e devolve ao estado e responsável anteri
   assert.equal(depois.transferencia, null);
 });
 
+test('D2: a Central transfere o vestígio já Recebido ao Perito e a recusa devolve a Recebido, não a Coletado', async () => {
+  const v = await cadastrarComoColetor();
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'transferir', destinoId: 'u-central' });
+  await entrar('central');
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'receber', lacreInformado: 'LAC-9001' });
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'transferir', destinoId: 'u-perito' });
+  assert.equal((await api.obterVestigio(v.id)).transferencia.estadoAnterior, E.RECEBIDO);
+  await entrar('perito');
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'recusar', justificativa: 'Sem requisição de perícia.' });
+  const depois = await api.obterVestigio(v.id);
+  assert.equal(depois.estado, E.RECEBIDO);
+  assert.equal(depois.responsavelId, 'u-central');
+});
+
+test('D2: o Perito devolve o vestígio Periciado à Central, que o armazena', async () => {
+  await entrar('perito');
+  const emPericia = (await api.listarVestigios()).find((v) => v.estado === E.EM_PERICIA);
+  await api.registrarEvento({ vestigioId: emPericia.id, tipo: 'emitirLaudo', conclusao: 'Sem indícios de violação.' });
+  await api.registrarEvento({ vestigioId: emPericia.id, tipo: 'transferir', destinoId: 'u-central' });
+  await entrar('central');
+  await api.registrarEvento({ vestigioId: emPericia.id, tipo: 'receber', lacreInformado: emPericia.lacre });
+  await api.registrarEvento({ vestigioId: emPericia.id, tipo: 'armazenar' });
+  assert.equal((await api.obterVestigio(emPericia.id)).estado, E.ARMAZENADO);
+});
+
 test('RN16: o autor da transferência não recebe o próprio envio; destino precisa ser diferente', async () => {
   const v = await cadastrarComoColetor();
   await assert.rejects(api.registrarEvento({ vestigioId: v.id, tipo: 'transferir', destinoId: 'u-coletor' }), /diferente da origem/);
@@ -159,4 +184,13 @@ test('admin cria usuário; outros perfis não', async () => {
   const criado = await api.criarUsuario({ nome: 'Novo Perito', login: 'perito2', senha: 'demo', perfil: 'perito' });
   assert.equal('senha' in criado, false);
   await assert.rejects(api.criarUsuario({ nome: 'Dup', login: 'perito2', senha: 'demo', perfil: 'perito' }), /em uso/);
+});
+
+test('destinatários: quem pode receber, sem o usuário logado (T-05 não depende de listar usuários)', async () => {
+  await entrar('coletor');
+  assert.deepEqual((await api.listarDestinatarios()).map((u) => u.login).sort(), ['central', 'perito']);
+  await entrar('central');
+  const doCentral = await api.listarDestinatarios();
+  assert.deepEqual(doCentral.map((u) => u.login), ['perito']);
+  assert.ok(doCentral.every((u) => !('senha' in u)));
 });

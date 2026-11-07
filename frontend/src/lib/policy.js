@@ -23,7 +23,7 @@ const { ADMINISTRADOR, CENTRAL, COLETOR, PERITO, EXTERNO } = PERFIS;
 
 export const ACOES = Object.freeze({
   cadastrar: [CENTRAL, COLETOR],
-  movimentar: [CENTRAL, COLETOR],
+  movimentar: [CENTRAL, COLETOR, PERITO], // o Perito devolve à Central depois da perícia (D2)
   receber: [CENTRAL, PERITO], // receber e recusar
   iniciarPericia: [PERITO],
   emitirLaudo: [PERITO], // rompe o lacre

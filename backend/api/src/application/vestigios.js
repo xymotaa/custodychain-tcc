@@ -9,7 +9,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const { requisicaoInvalida, conflito, naoEncontrado, ErroAplicacao } = require('../domain/erros');
+const { requisicaoInvalida, conflito, ErroAplicacao } = require('../domain/erros');
 const { exigirPermissao } = require('../domain/permissoes');
 const { perfilParaFrontend } = require('../domain/perfis');
 const { calcularHashDoVestigio } = require('../domain/hashVestigio');
@@ -18,25 +18,27 @@ const { formatarRotuloRE, formatarRotuloRC } = require('../domain/rotulos');
 const { nomeSeguroDeArquivo } = require('../domain/nomeDeArquivo');
 const { montarEnvelopeDeOperacao, lerOperacaoGravada } = require('../domain/envelopeAssinado');
 const { TIPOS_DE_OPERACAO, EVENTOS, eventoNumerado } = require('../domain/tiposDeOperacao');
+const { descreverEvento } = require('../domain/linhaDoTempo');
 const { hashCanonico } = require('../../../shared/c14n.cjs');
 const { comWallet } = require('./errosDeServico');
+const { exigirVestigio, exigirCredencialVigente, PADRAO_ID } = require('./precondicoes');
 
 const LIMITE_DESCRICAO = 5000;
 const LIMITE_LACRE = 40;
 const TENTATIVAS_PARA_GERAR_RE = 10;
-const PADRAO_ID = /^[1-9][0-9]{0,17}$/;
 const PADRAO_SHA256 = /^[0-9a-f]{64}$/;
 const ERRNO_DUPLICADO = 'ER_DUP_ENTRY';
 const TIPO_DO_ANEXO_DE_CADASTRO = 'OUTRO';
 
 const LACRE_EM_USO = () => conflito('LACRE_EM_USO', 'Já existe vestígio com este número de lacre.');
 
-/** Evento do ledger -> tipo de evento que a linha do tempo do frontend conhece. */
-const TIPO_DE_EVENTO_NA_LINHA_DO_TEMPO = Object.freeze({
-  [EVENTOS.VESTIGIO_COLETA_REGISTRAR]: { tipo: 'cadastro', de: ESTADOS_DO_VESTIGIO.RECONHECIDO, para: ESTADOS_DO_VESTIGIO.COLETADO },
-});
-
-const nomeDoEventoSemOrdinal = (evento) => evento.split('#')[0];
+/** Só é "em trânsito" depois que o ledger confirmou a remessa (TX2); antes disso o estado de domínio ainda é o anterior. */
+const emTransito = ({ estado, remessaPendente }) => (estado === ESTADOS_DO_VESTIGIO.EM_TRANSPORTE && remessaPendente
+  ? {
+    origemId: remessaPendente.origemId, destinoId: remessaPendente.destinoId, registradaPor: remessaPendente.origemId,
+    em: remessaPendente.em.toISOString(), estadoAnterior: remessaPendente.estadoAnterior,
+  }
+  : null);
 
 const paraVestigioDaApi = (vestigio) => ({
   id: vestigio.id,
@@ -51,7 +53,7 @@ const paraVestigioDaApi = (vestigio) => ({
   ancoragem: vestigio.ancoragem,
   responsavelId: vestigio.responsavelId,
   responsavelNome: vestigio.responsavelNome,
-  transferencia: null,
+  transferencia: emTransito(vestigio),
   criadoPor: vestigio.criadorId,
   criadoEm: vestigio.criadoEm.toISOString(),
   simulado: false,
@@ -84,19 +86,13 @@ function criarCasosDeUsoDeVestigios({
     return (await unidade.vestigios.listar()).map(paraVestigioDaApi);
   }
 
-  async function exigirVestigio(id) {
-    const vestigio = PADRAO_ID.test(String(id)) ? await unidade.vestigios.buscarPorId(id) : null;
-    if (!vestigio) throw naoEncontrado('VESTIGIO_NAO_ENCONTRADO', 'Vestígio não encontrado.');
-    return vestigio;
-  }
-
   async function obterVestigio({ id }) {
-    return paraVestigioDaApi(await exigirVestigio(id));
+    return paraVestigioDaApi(await exigirVestigio(unidade, id));
   }
 
   /** Linha do tempo a partir do MySQL; cada item diz se o ledger já confirmou (RF15/RF53). */
   async function linhaDoTempo({ id }) {
-    const vestigio = await exigirVestigio(id);
+    const vestigio = await exigirVestigio(unidade, id);
     const operacoes = (await unidade.ledger.listarDoVestigio(vestigio.id)).filter((operacao) => operacao.estado !== 'FALHA');
     const autores = new Map();
     const autorDe = async (intervenienteId) => {
@@ -105,7 +101,7 @@ function criarCasosDeUsoDeVestigios({
     };
     const eventos = [];
     for (const [indice, operacao] of operacoes.entries()) {
-      const evento = TIPO_DE_EVENTO_NA_LINHA_DO_TEMPO[nomeDoEventoSemOrdinal(operacao.evento)];
+      const evento = descreverEvento(operacao.evento, operacao.comandoJson);
       const autor = await autorDe(operacao.solicitanteId);
       eventos.push({
         vestigioId: vestigio.id,
@@ -115,7 +111,6 @@ function criarCasosDeUsoDeVestigios({
         autorNome: autor?.nome ?? 'Desconhecido',
         autorPerfil: autor ? perfilParaFrontend(autor.perfilCodigo) : null,
         em: (operacao.ancoradoEm ?? operacao.criadoEm).toISOString(),
-        detalhes: {},
         hash: lerOperacaoGravada(operacao.envelopeJson)?.hash ?? operacao.hashCanonico,
         confirmado: operacao.estado === 'PUBLICADO',
         simulado: false,
@@ -128,14 +123,6 @@ function criarCasosDeUsoDeVestigios({
     const tamanho = await armazem.tamanho(anexo.sha256);
     if (tamanho === null) throw new ErroAplicacao(422, 'ANEXO_NAO_ENVIADO', 'Envie o arquivo do anexo antes de cadastrar o vestígio.');
     if (tamanho !== anexo.tamanho) throw new ErroAplicacao(422, 'ANEXO_DIVERGENTE', 'O tamanho informado não confere com o arquivo enviado.');
-  }
-
-  async function exigirCredencialVigente(ator) {
-    const credencial = await unidade.intervenientes.buscarCredencialDePermissaoVigente(ator.id);
-    if (!credencial || credencial.validaAte.getTime() <= agora().getTime()) {
-      throw new ErroAplicacao(403, 'SEM_CREDENCIAL_VIGENTE', 'Você não possui credencial de permissão vigente. Procure o administrador.');
-    }
-    return credencial.identificador;
   }
 
   /** TX1. Tenta de novo se outra requisição tomou o mesmo número de RE (o UNIQUE do banco decide). */
@@ -191,7 +178,7 @@ function criarCasosDeUsoDeVestigios({
     const tipo = await unidade.vestigios.buscarTipoPorDescricao(dados.tipo);
     if (!tipo) throw requisicaoInvalida('Tipo de vestígio desconhecido.');
     if (dados.anexo) await exigirAnexoEnviado(dados.anexo);
-    const credencialId = await exigirCredencialVigente(ator);
+    const credencialId = await exigirCredencialVigente({ unidade, ator, agora });
 
     const assetRef = gerarUuid();
     const envelope = montarEnvelopeDeOperacao({

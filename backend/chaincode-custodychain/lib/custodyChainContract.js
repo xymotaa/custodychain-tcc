@@ -5,10 +5,10 @@
 // canonicalização vindas dos módulos compartilhados (mesmos vetores de backend/contracts); um único
 // MSP de escrita (Org1MSP, identidade única do gateway); nenhum fluxo legado v1.
 //
-// Fatia 3: máquina de estados por ativo, só o necessário ao cadastro (COLETA_REGISTRAR) e à verificação
-// (LerAtivo, HistoricoDoAtivo). As demais operações de custódia entram na Fatia 4. RN15/RNF17: o ledger
-// guarda SOMENTE identificadores opacos, DIDs e hashes; o payload da coleta tem esquema fechado e nenhum
-// campo de texto livre, então descrição, lacre, local, método e nomes nunca chegam ao estado.
+// Fatias 3 e 4: máquina de estados por ativo (cadastro, remessa, recebimento, recusa, perícia, laudo e guarda)
+// e leitura (LerAtivo, HistoricoDoAtivo). A política de cada operação está em politicaDeCustodia.js. RN15/RNF17:
+// o ledger guarda SOMENTE identificadores opacos, DIDs, hashes, booleanos e inteiros; todo payload tem esquema
+// fechado e nenhum campo de texto livre. Operação sem política é recusada (CC_OPERACAO_DESCONHECIDA).
 //
 // Determinismo: o único relógio é ctx.stub.getTxTimestamp(); não há aleatoriedade nem deleteState.
 // Nenhuma chave global é escrita por operação (sem contador): duas coletas simultâneas não conflitam (MVCC).
@@ -18,6 +18,9 @@ const { Contract } = require('fabric-contract-api');
 const { hashCanonico } = require('./compartilhado/c14n.cjs');
 const { multikeyValido, assinaturaBase64UrlValida, verificarAssinaturaCanonica } = require('./compartilhado/ed25519.cjs');
 const { CODIGOS, erroCC } = require('./erros');
+const {
+  ESTADOS_DO_VESTIGIO, OPERACOES, operacaoConhecida, validarPayload, aplicarOperacao, PADRAO_ASSET_REF,
+} = require('./politicaDeCustodia');
 
 const PREFIXO_DID = 'DID';
 const PREFIXO_CREDENCIAL = 'CRED';
@@ -40,39 +43,17 @@ const PADRAO_NONCE = /^[A-Za-z0-9_-]{22,128}$/;
 const PADRAO_IDENTIFICADOR = /^urn:uuid:[0-9a-fA-F-]{36}$/;
 const PADRAO_ID_NUMERICO = /^[1-9][0-9]*$/;
 
-const PADRAO_ASSET_REF = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const PADRAO_HASH_SHA256 = /^[0-9a-f]{64}$/;
 const DIGITOS_DA_SEQUENCIA = 10;
 
-// Os 9 estados de frontend/src/lib/domain/estados.js (um teste garante que os nomes coincidem).
-const ESTADOS_DO_VESTIGIO = Object.freeze({
-  RECONHECIDO: 'Reconhecido',
-  COLETADO: 'Coletado',
-  EM_TRANSPORTE: 'EmTransporte',
-  RECEBIDO: 'Recebido',
-  EM_PERICIA: 'EmPericia',
-  PERICIADO: 'Periciado',
-  ARMAZENADO: 'Armazenado',
-  CUSTODIA_COMPROMETIDA: 'CustodiaComprometida',
-  DESCARTADO: 'Descartado',
-});
-
-// Perfis da VC que podem registrar a coleta (matriz de frontend/src/lib/policy.js: cadastrar = Central e Coletor).
-const PERFIS_QUE_REGISTRAM_COLETA = new Set(['COLETOR', 'CUSTODIA']);
-const CAMPOS_DO_PAYLOAD_DE_COLETA = new Set(['assetRef', 'hashVestigio', 'anexoSha256', 'credencialId']);
+// Perfis da VC que podem ser destinatários de uma remessa (matriz de frontend/src/lib/policy.js: receber).
+const PERFIS_QUE_RECEBEM_REMESSA = ['CUSTODIA', 'PERITO'];
 
 const LIMITE_COMANDO = 8192;
 const LIMITE_CREDENCIAL = 16384;
 const LIMITE_OPERACAO = 32768;
 
-const OPERACOES_ASSINADAS_SUPORTADAS = new Set([
-  'COLETA_REGISTRAR', 'REMESSA_CRIAR', 'REMESSA_RECEBER', 'REMESSA_RECUSAR', 'GUARDA_REGISTRAR',
-  'DESTINACAO_SOLICITAR', 'DESTINACAO_APROVAR', 'PERICIA_RECEBER', 'LACRE_ROMPER', 'LAUDO_EMITIR',
-  'AMOSTRA_CONSUMIR', 'AMOSTRA_EXAURIR', 'AMOSTRA_FRACIONAR', 'AMOSTRA_UNIFICAR',
-]);
-
 const OPERACOES_PERMITIDAS_EM_VC = new Set([
-  'PERICIA_RECEBER', 'LACRE_ROMPER', 'LAUDO_EMITIR', 'AMOSTRA_FRACIONAR', 'AMOSTRA_UNIFICAR',
+  'PERICIA_INICIAR', 'PERICIA_RECEBER', 'LACRE_ROMPER', 'LAUDO_EMITIR', 'AMOSTRA_FRACIONAR', 'AMOSTRA_UNIFICAR',
   'AMOSTRA_CONSUMIR', 'AMOSTRA_EXAURIR', 'COLETA_REGISTRAR', 'REMESSA_CRIAR', 'REMESSA_RECEBER',
   'REMESSA_RECUSAR', 'GUARDA_REGISTRAR', 'DESTINACAO_SOLICITAR',
 ]);
@@ -81,9 +62,12 @@ const OPERACOES_PERMITIDAS_EM_VC = new Set([
 const ESCOPO_POR_PERFIL = Object.freeze({
   PERITO: {
     metodoDid: 'did:legal:expert', exigeAtivo: true,
-    operacoes: ['PERICIA_RECEBER', 'LACRE_ROMPER', 'LAUDO_EMITIR', 'AMOSTRA_FRACIONAR', 'AMOSTRA_UNIFICAR', 'AMOSTRA_CONSUMIR', 'AMOSTRA_EXAURIR'],
+    operacoes: [
+      'PERICIA_INICIAR', 'PERICIA_RECEBER', 'LACRE_ROMPER', 'LAUDO_EMITIR', 'REMESSA_CRIAR', 'REMESSA_RECEBER', 'REMESSA_RECUSAR',
+      'AMOSTRA_FRACIONAR', 'AMOSTRA_UNIFICAR', 'AMOSTRA_CONSUMIR', 'AMOSTRA_EXAURIR',
+    ],
   },
-  COLETOR: { metodoDid: 'did:legal:delegate', exigeAtivo: false, operacoes: ['COLETA_REGISTRAR'] },
+  COLETOR: { metodoDid: 'did:legal:delegate', exigeAtivo: false, operacoes: ['COLETA_REGISTRAR', 'REMESSA_CRIAR'] },
   CUSTODIA: {
     metodoDid: 'did:legal:custodian', exigeAtivo: true,
     operacoes: ['REMESSA_CRIAR', 'REMESSA_RECEBER', 'REMESSA_RECUSAR', 'GUARDA_REGISTRAR', 'DESTINACAO_SOLICITAR'],
@@ -605,9 +589,7 @@ class CustodyChainContract extends Contract {
     if (!this._documentoAtivoV2(signatario)) {
       throw erroCC(CODIGOS.ESTADO_INVALIDO, 'DID do signatário não está ativo para publicar a operação.');
     }
-    const efeito = operacao.operation === 'COLETA_REGISTRAR'
-      ? await this._prepararColeta(ctx, operacao, signatario)
-      : null;
+    const efeito = await this._prepararEfeito(ctx, operacao, signatario);
 
     await this._gravar(ctx, chave, {
       operationId: operacao.operationId,
@@ -622,7 +604,7 @@ class CustodyChainContract extends Contract {
       signedOperation: operacao,
       registradaEm: this._agora(ctx),
     });
-    if (efeito) await this._aplicarColeta(ctx, operacao, hashOperacao, efeito);
+    await this._gravarNovoEstadoDoAtivo(ctx, operacao, hashOperacao, efeito);
     return operacao.operationId;
   }
 
@@ -650,70 +632,86 @@ class CustodyChainContract extends Contract {
     return JSON.stringify(entradas);
   }
 
-  /** Valida payload, permissão (RN17) e inexistência do ativo. Não escreve nada. */
-  async _prepararColeta(ctx, operacao, signatario) {
-    const payload = this._validarPayloadDeColeta(operacao.payload);
-    await this._exigirPermissaoDeColeta(ctx, operacao, signatario, payload);
+  /**
+   * Valida o payload (esquema fechado), a permissão do signatário (RN17) e a regra de domínio da operação.
+   * Não escreve nada: devolve o ASSET que ficará gravado (sem seq e ultimoOperationHash, que vêm depois).
+   */
+  async _prepararEfeito(ctx, operacao, signatario) {
+    const nome = operacao.operation;
+    const payload = validarPayload(nome, operacao.payload);
+    await this._exigirPermissaoDaOperacao(ctx, operacao, signatario);
+    if (nome === 'COLETA_REGISTRAR') return this._prepararColeta(ctx, operacao, payload);
+    const ativo = await this._obterAtivo(ctx, payload.assetRef);
+    const proximo = aplicarOperacao({
+      nomeDaOperacao: nome, payload, ativo, signerDid: operacao.signerDid, operationId: operacao.operationId,
+    });
+    if (nome === 'REMESSA_CRIAR') await this._exigirDestinoApto(ctx, payload);
+    return proximo;
+  }
+
+  async _prepararColeta(ctx, operacao, payload) {
     const chaveAtivo = ctx.stub.createCompositeKey(PREFIXO_ATIVO, [payload.assetRef]);
     if (!estadoVazio(await ctx.stub.getState(chaveAtivo))) {
       throw erroCC(CODIGOS.ATIVO_JA_EXISTE, 'Já existe um ativo com este assetRef.');
     }
-    return { payload, chaveAtivo };
-  }
-
-  async _aplicarColeta(ctx, operacao, hashOperacao, { payload, chaveAtivo }) {
     const agora = this._agora(ctx);
-    const seq = 1;
-    const ativo = {
+    return {
       assetRef: payload.assetRef,
       estado: ESTADOS_DO_VESTIGIO.COLETADO,
       custodianDid: operacao.signerDid,
       hashVestigio: payload.hashVestigio,
       ...(payload.anexoSha256 === undefined ? {} : { anexoSha256: payload.anexoSha256 }),
-      seq,
-      ultimoOperationHash: hashOperacao,
       criadoEm: agora,
       criadoEmTx: ctx.stub.getTxID(),
     };
-    await this._gravar(ctx, chaveAtivo, ativo);
-    await this._gravar(ctx, ctx.stub.createCompositeKey(PREFIXO_ATIVO_OPERACAO, [payload.assetRef, this._sequenciaOrdenavel(seq)]), {
+  }
+
+  /** Grava ASSET e o índice AOP: a coleta cria o ativo em seq 1; as demais operações incrementam a seq. */
+  async _gravarNovoEstadoDoAtivo(ctx, operacao, hashOperacao, conteudo) {
+    const seq = (conteudo.seq ?? 0) + 1;
+    const ativo = { ...conteudo, seq, ultimoOperationHash: hashOperacao };
+    await this._gravar(ctx, ctx.stub.createCompositeKey(PREFIXO_ATIVO, [ativo.assetRef]), ativo);
+    await this._gravar(ctx, ctx.stub.createCompositeKey(PREFIXO_ATIVO_OPERACAO, [ativo.assetRef, this._sequenciaOrdenavel(seq)]), {
       seq,
       operationId: operacao.operationId,
       operation: operacao.operation,
       operationHashSha256: hashOperacao,
       signerDid: operacao.signerDid,
       estadoApos: ativo.estado,
-      registradaEm: agora,
+      registradaEm: this._agora(ctx),
     });
   }
 
-  _validarPayloadDeColeta(payload) {
-    const campos = Object.keys(payload);
-    const valido = campos.every((campo) => CAMPOS_DO_PAYLOAD_DE_COLETA.has(campo))
-      && typeof payload.assetRef === 'string' && PADRAO_ASSET_REF.test(payload.assetRef)
-      && typeof payload.hashVestigio === 'string' && PADRAO_HASH_SHA256.test(payload.hashVestigio)
-      && (payload.anexoSha256 === undefined
-        || (typeof payload.anexoSha256 === 'string' && PADRAO_HASH_SHA256.test(payload.anexoSha256)))
-      && this._identificadorValido(payload.credencialId);
-    if (!valido) {
-      throw erroCC(CODIGOS.PAYLOAD_INVALIDO, 'Payload da coleta inválido: apenas assetRef, hashVestigio, anexoSha256 e credencialId.');
-    }
-    return payload;
-  }
-
-  /** RN17: a VC de permissão do signatário precisa existir, ser dele, de perfil COLETOR/CUSTODIA, não revogada e não expirada. */
-  async _exigirPermissaoDeColeta(ctx, operacao, signatario, payload) {
-    const credencial = await this._lerEstado(ctx, ctx.stub.createCompositeKey(PREFIXO_CREDENCIAL, [payload.credencialId]));
+  /** RN17: a VC do signatário existe, é dele, tem perfil permitido para a operação e método de DID coerente. */
+  async _exigirPermissaoDaOperacao(ctx, operacao, signatario) {
+    const credencial = await this._lerEstado(ctx, ctx.stub.createCompositeKey(PREFIXO_CREDENCIAL, [operacao.payload.credencialId]));
     const regra = credencial ? ESCOPO_POR_PERFIL[credencial.perfil] : undefined;
     if (!credencial || credencial.tipo !== 'PERMISSAO' || credencial.did !== operacao.signerDid
-        || !PERFIS_QUE_REGISTRAM_COLETA.has(credencial.perfil) || !regra || signatario.metodoDid !== regra.metodoDid
-        || (credencial.operacoes?.length > 0 && !credencial.operacoes.includes('COLETA_REGISTRAR'))) {
-      throw erroCC(CODIGOS.NAO_AUTORIZADO, 'O signatário não possui permissão vigente para registrar coleta.');
+        || !OPERACOES[operacao.operation].perfis.includes(credencial.perfil) || !regra || signatario.metodoDid !== regra.metodoDid
+        || (credencial.operacoes?.length > 0 && !credencial.operacoes.includes(operacao.operation))) {
+      throw erroCC(CODIGOS.NAO_AUTORIZADO, `O signatário não possui permissão vigente para ${operacao.operation}.`);
     }
+    this._exigirCredencialVigente(ctx, credencial);
+  }
+
+  _exigirCredencialVigente(ctx, credencial, codigo = CODIGOS.CREDENCIAL_INVALIDA) {
     if (credencial.revogada || credencial.status !== 'ATIVA'
         || (credencial.expiraEm && Date.parse(credencial.expiraEm) <= this._agoraMs(ctx))) {
-      throw erroCC(CODIGOS.CREDENCIAL_INVALIDA, 'A credencial de permissão está revogada ou expirada.');
+      throw erroCC(codigo, 'A credencial de permissão está revogada ou expirada.');
     }
+  }
+
+  /** O destinatário precisa ser um DID ativo com VC vigente de perfil que recebe (RN17 também vale para quem recebe). */
+  async _exigirDestinoApto(ctx, payload) {
+    const credencial = await this._lerEstado(ctx, ctx.stub.createCompositeKey(PREFIXO_CREDENCIAL, [payload.destinoCredencialId]));
+    const regra = credencial ? ESCOPO_POR_PERFIL[credencial.perfil] : undefined;
+    const destino = await this._lerEstado(ctx, ctx.stub.createCompositeKey(PREFIXO_DID, [payload.destinoDid]));
+    const apto = credencial && credencial.tipo === 'PERMISSAO' && credencial.did === payload.destinoDid
+      && PERFIS_QUE_RECEBEM_REMESSA.includes(credencial.perfil) && regra
+      && destino && this._documentoAtivoV2(destino) && destino.metodoDid === regra.metodoDid
+      && !(credencial.operacoes?.length > 0 && !credencial.operacoes.includes('REMESSA_RECEBER'));
+    if (!apto) throw erroCC(CODIGOS.DESTINO_INVALIDO, 'O destinatário não possui permissão para receber remessas.');
+    this._exigirCredencialVigente(ctx, credencial, CODIGOS.DESTINO_INVALIDO);
   }
 
   async _obterAtivo(ctx, assetRef) {
@@ -901,7 +899,6 @@ class CustodyChainContract extends Contract {
     if (operacao.type !== 'CustodyChainSignedOperation'
         || operacao.version !== 1
         || !this._identificadorValido(operacao.operationId)
-        || !OPERACOES_ASSINADAS_SUPORTADAS.has(operacao.operation)
         || !ehObjetoSimples(operacao.payload)
         || typeof operacao.signerDid !== 'string' || !PADRAO_DID.test(operacao.signerDid)
         || typeof operacao.keyId !== 'string' || !operacao.keyId.startsWith(`${operacao.signerDid}#`)
@@ -913,6 +910,10 @@ class CustodyChainContract extends Contract {
         || !assinaturaBase64UrlValida(operacao.signature)
         || !this._valoresCanonicos(operacao)) {
       throw erroCC(CODIGOS.ENVELOPE_INVALIDO, 'Envelope da operação assinada inválido.');
+    }
+    // Sem política não há operação: nada é gravado "só porque está assinado".
+    if (!operacaoConhecida(operacao.operation)) {
+      throw erroCC(CODIGOS.OPERACAO_DESCONHECIDA, 'Operação desconhecida: não há política de custódia para ela.');
     }
   }
 

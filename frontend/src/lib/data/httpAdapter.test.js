@@ -68,10 +68,6 @@ test('sessaoAtual devolve o usuário ou null (e limpa o estado) em 401', async (
   assert.equal(get(sessao), null);
 });
 
-test('as operações de custódia ainda não construídas falham com "não implementado nesta fatia"', async () => {
-  await assert.rejects(http.registrarEvento({ vestigioId: '1', tipo: 'transferir' }), /não implementado nesta fatia/);
-});
-
 test('o modo api não oferece "simular adulteração" (ela é feita por ./custody.sh simular-adulteracao); o mock oferece', async () => {
   const mock = await import('./mockAdapter.js');
   assert.equal(typeof http.simularAdulteracao, 'undefined');
@@ -275,4 +271,54 @@ test('cadastrarVestigio: lacre repetido, hash divergente e FALHA do ledger viram
   await assert.rejects(http.cadastrarVestigio(entrada), (erro) => erro.codigo === 'HASH_DIVERGENTE');
   falso(resposta(202, { operationId: OP1, vestigio: VESTIGIO }), estado('FALHA', { codigo: 'CC_CREDENCIAL_INVALIDA', mensagem: 'revogada' }));
   await assert.rejects(http.cadastrarVestigio(entrada), (erro) => erro.codigo === 'CC_CREDENCIAL_INVALIDA' && /não foi concluída/.test(erro.message));
+});
+
+// ------------------------------------------------------------------ ciclo de custódia (Fatia 4)
+
+test('registrarEvento esconde o 202: POST /vestigios/:id/eventos, espera o ledger e devolve o estado novo em `para`', async () => {
+  falso(
+    resposta(202, { operationId: OP1 }), estado('PENDENTE'), estado('PUBLICADO'),
+    resposta(200, { vestigio: { ...VESTIGIO, estado: 'Recebido' } }),
+  );
+  const retorno = await http.registrarEvento({ vestigioId: '5', tipo: 'receber', lacreInformado: 'LAC-1' });
+
+  assert.deepEqual(retorno, { vestigioId: '5', tipo: 'receber', para: 'Recebido', simulado: false });
+  assert.equal(chamadas[0].url, '/api/vestigios/5/eventos');
+  assert.equal(chamadas[0].method, 'POST');
+  assert.deepEqual(JSON.parse(chamadas[0].body), { tipo: 'receber', lacreInformado: 'LAC-1' });
+  assert.deepEqual(chamadas.slice(1).map((c) => c.url), [
+    `/api/operacoes/${encodeURIComponent(OP1)}`, `/api/operacoes/${encodeURIComponent(OP1)}`, '/api/vestigios/5',
+  ]);
+});
+
+test('registrarEvento: cada tipo do contrato chega ao servidor com os seus parâmetros e nada além', async () => {
+  const pedidos = [
+    { vestigioId: '5', tipo: 'transferir', destinoId: '7' },
+    { vestigioId: '5', tipo: 'recusar', justificativa: 'Embalagem violada.' },
+    { vestigioId: '5', tipo: 'iniciarPericia' },
+    { vestigioId: '5', tipo: 'emitirLaudo', conclusao: 'Sem indícios.' },
+    { vestigioId: '5', tipo: 'armazenar' },
+  ];
+  for (const { vestigioId, ...corpo } of pedidos) {
+    falso(resposta(202, { operationId: OP1 }), estado('PUBLICADO'), resposta(200, { vestigio: VESTIGIO }));
+    await http.registrarEvento({ vestigioId, ...corpo });
+    assert.deepEqual(JSON.parse(chamadas[0].body), corpo);
+  }
+});
+
+test('registrarEvento: 409 por agregado ocupado, RN16, transição inválida e FALHA do ledger chegam como mensagens legíveis', async () => {
+  falso(resposta(409, { codigo: 'OPERACAO_EM_ANDAMENTO', mensagem: 'Já existe uma operação em andamento para este vestígio.' }));
+  await assert.rejects(http.registrarEvento({ vestigioId: '5', tipo: 'armazenar' }), (erro) => erro.status === 409 && erro.codigo === 'OPERACAO_EM_ANDAMENTO');
+  falso(resposta(403, { codigo: 'RN16_MESMO_ATOR', mensagem: 'RN16: quem registrou a transferência não pode aprová-la.' }));
+  await assert.rejects(http.registrarEvento({ vestigioId: '5', tipo: 'receber', lacreInformado: 'x' }), /RN16/);
+  falso(resposta(501, { codigo: 'EVENTO_NAO_SUPORTADO', mensagem: 'A destinação final ainda não está disponível.' }));
+  await assert.rejects(http.registrarEvento({ vestigioId: '5', tipo: 'autorizarDestinacao', numeroAutorizacao: 'X' }), /destinação final/);
+  falso(resposta(202, { operationId: OP1 }), resposta(200, { operationId: OP1, estado: 'FALHA', erro: { codigo: 'CC_TRANSICAO_INVALIDA', mensagem: 'Transição inválida' } }));
+  await assert.rejects(http.registrarEvento({ vestigioId: '5', tipo: 'armazenar' }), /CC_TRANSICAO_INVALIDA/);
+});
+
+test('listarDestinatarios: GET /api/destinatarios', async () => {
+  falso(resposta(200, { destinatarios: [{ id: '2', nome: 'Carlos', perfil: 'central' }] }));
+  assert.deepEqual(await http.listarDestinatarios(), [{ id: '2', nome: 'Carlos', perfil: 'central' }]);
+  assert.equal(chamadas[0].url, '/api/destinatarios');
 });

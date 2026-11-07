@@ -27,11 +27,13 @@ async function comAdmin(corpo) {
   }
 }
 
-async function registrarEAtivarPeloGateway(servidor, admin, titular, metodoDid) {
-  const registro = comandoRegistro(titular, metodoDid);
+/** `numero` (2 dígitos) diferencia os commandId quando o mesmo teste registra mais de um titular. */
+async function registrarEAtivarPeloGateway(servidor, admin, titular, metodoDid, numero = null) {
+  const idComando = (base) => (numero === null ? {} : { commandId: `${base.slice(0, -2)}${numero}` });
+  const registro = comandoRegistro(titular, metodoDid, idComando('urn:uuid:11111111-1111-1111-1111-111111111111'));
   const pendente = await servidor.chamar('POST', '/v2/dids/pending', { command: registro, signature: assinar(titular.privateKey, registro) });
   assert.equal(pendente.status, 201);
-  const ativacao = comandoAtivacao(admin, titular.did);
+  const ativacao = comandoAtivacao(admin, titular.did, idComando('urn:uuid:33333333-3333-3333-3333-333333333333'));
   const ativo = await servidor.chamar('POST', `/v2/dids/${titular.did}/activate`, {
     command: ativacao, keyId: admin.keyId, signature: assinar(admin.privateKey, ativacao),
   });
@@ -51,7 +53,7 @@ test('fluxo completo: bootstrap, resolução, registro pendente, ativação, VC,
     assert.equal(ativo.status, 'ATIVO');
 
     const vc = criarVcPermissao(admin, {
-      subjectDid: perito.did, perfil: 'PERITO',
+      subjectDid: perito.did, perfil: 'PERITO', credentialId: 'urn:uuid:55555555-5555-5555-5555-555555555556',
       authorization: { processoId: '10', assetId: '42', operations: ['LAUDO_EMITIR'] },
     });
     const emitida = await servidor.chamar('POST', '/v2/credenciais/permissao', { credential: vc });
@@ -60,12 +62,17 @@ test('fluxo completo: bootstrap, resolução, registro pendente, ativação, VC,
     assert.equal((await servidor.chamar('GET', `/v2/credenciais/${vc.id}`)).corpo.perfil, 'PERITO');
     assert.deepEqual((await servidor.chamar('GET', `/v2/credenciais/${vc.id}/verificar`)).corpo, { valido: true, motivo: null });
 
-    const operacao = operacaoAssinada(perito);
+    const coletor = gerarIdentidade('did:legal:delegate:coletor-gw', 'did:legal:delegate:coletor-gw#key-1');
+    await registrarEAtivarPeloGateway(servidor, admin, coletor, 'did:legal:delegate', '22');
+    const vcColetor = criarVcPermissao(admin, { subjectDid: coletor.did, perfil: 'COLETOR', credentialId: harness.CREDENCIAL_PADRAO });
+    assert.equal((await servidor.chamar('POST', '/v2/credenciais/permissao', { credential: vcColetor })).status, 201);
+    const operacao = operacaoAssinada(coletor);
     const registrada = await servidor.chamar('POST', '/v2/operacoes', { operation: operacao });
     assert.equal(registrada.status, 201);
     assert.equal(registrada.corpo.operationId, operacao.operationId);
     assert.equal((await servidor.chamar('GET', `/v2/operacoes/${operacao.operationId}`)).corpo.formato, 'SIGNED_OPERATION_V1');
-    assert.deepEqual((await servidor.chamar('GET', '/v2/ativos/42/historico')).corpo, []);
+    const historico = (await servidor.chamar('GET', `/v2/ativos/${harness.ASSET_REF_PADRAO}/historico`)).corpo;
+    assert.deepEqual(historico.map((item) => item.operationId), [operacao.operationId]);
 
     const revogacao = {
       type: 'CustodyChainCredentialRevocation', version: 1, commandId: 'urn:uuid:66666666-6666-6666-6666-666666666666',
@@ -186,15 +193,38 @@ test('validação no gateway: assinatura inválida, comando sem tipo e parâmetr
 
 test('operação idempotente passa pelo gateway; conteúdo diferente com o mesmo id devolve 409', async () => {
   await comAdmin(async ({ servidor, admin }) => {
-    const perito = gerarIdentidade('did:legal:expert:op-gw', 'did:legal:expert:op-gw#key-1');
-    await registrarEAtivarPeloGateway(servidor, admin, perito, 'did:legal:expert');
-    const operacao = operacaoAssinada(perito);
+    const coletor = gerarIdentidade('did:legal:delegate:op-gw', 'did:legal:delegate:op-gw#key-1');
+    await registrarEAtivarPeloGateway(servidor, admin, coletor, 'did:legal:delegate');
+    await servidor.chamar('POST', '/v2/credenciais/permissao', {
+      credential: criarVcPermissao(admin, { subjectDid: coletor.did, perfil: 'COLETOR', credentialId: harness.CREDENCIAL_PADRAO }),
+    });
+    const operacao = operacaoAssinada(coletor);
     assert.equal((await servidor.chamar('POST', '/v2/operacoes', { operation: operacao })).status, 201);
     assert.equal((await servidor.chamar('POST', '/v2/operacoes', { operation: operacao })).status, 201);
-    const conflito = await servidor.chamar('POST', '/v2/operacoes', { operation: operacaoAssinada(perito, { payload: { assetId: '99', processoId: '10' } }) });
+    const alterada = operacaoAssinada(coletor, { payload: { ...operacao.payload, hashVestigio: 'c'.repeat(64) } });
+    const conflito = await servidor.chamar('POST', '/v2/operacoes', { operation: alterada });
     assert.equal(conflito.status, 409);
     assert.equal(conflito.corpo.codigo, 'CC_CONFLITO_IDEMPOTENCIA');
   });
+});
+
+test('operação desconhecida é recusada pelo gateway antes de qualquer transação (CC_OPERACAO_DESCONHECIDA, 400)', async () => {
+  const ledger = ledgerComChaincode();
+  const servidor = await iniciarServidor(ledger);
+  try {
+    const coletor = gerarIdentidade('did:legal:delegate:desconhecida-gw', 'did:legal:delegate:desconhecida-gw#key-1');
+    const submetidas = [];
+    const original = ledger.submeter;
+    ledger.submeter = (...argumentos) => { submetidas.push(argumentos[0]); return original(...argumentos); };
+    for (const operation of ['LACRE_ROMPER', 'AMOSTRA_CONSUMIR', 'OPERACAO_QUALQUER']) {
+      const resposta = await servidor.chamar('POST', '/v2/operacoes', { operation: operacaoAssinada(coletor, { operation }) });
+      assert.equal(resposta.status, 400);
+      assert.equal(resposta.corpo.codigo, 'CC_OPERACAO_DESCONHECIDA');
+    }
+    assert.deepEqual(submetidas, []);
+  } finally {
+    await servidor.fechar();
+  }
 });
 
 test('traduzirErro: mapeia por código (inclusive no formato details do Fabric), ignora texto solto e esconde falhas internas', () => {
@@ -216,7 +246,7 @@ test('todo código do contrato compartilhado tem status válido e é o que o cha
   const { codigos } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'contracts', 'chaincode-error-codes.json'), 'utf8'));
   assert.deepEqual(STATUS_POR_CODIGO_CC, codigos);
   for (const [codigo, status] of Object.entries(codigos)) {
-    assert.match(codigo, /^CC_[A-Z_]+$/);
+    assert.match(codigo, /^CC_[A-Z0-9_]+$/);
     assert.ok(Number.isInteger(status) && status >= 400 && status <= 599, codigo);
   }
 });

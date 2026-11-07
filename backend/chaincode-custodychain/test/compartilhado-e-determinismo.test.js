@@ -34,7 +34,7 @@ for (const vetor of vectors) {
     assert.equal(hashCanonico(vetor.unsigned), vetor.sha256);
   });
 
-  test(`vetor "${vetor.name}": o contrato registra a operação e grava o hash do vetor`, async () => {
+  test(`vetor "${vetor.name}": a assinatura do vetor vale no contrato e só a política de custódia o recusa (payload fora do esquema fechado)`, async () => {
     const contrato = new CustodyChainContract();
     const ctx = contexto('Org1MSP', '2026-10-06T12:00:30.000Z');
     const admin = await iniciarComAdmin(contrato, ctx);
@@ -46,9 +46,9 @@ for (const vetor of vectors) {
     ctx.definirHorario('2026-10-06T12:00:30.000Z');
 
     const assinada = { ...vetor.unsigned, signature: assinar(signatario.privateKey, vetor.unsigned) };
-    await contrato.RegistrarOperacaoAssinadaV1(ctx, JSON.stringify(assinada));
-    const registro = JSON.parse(await contrato.ObterOperacaoAssinadaV1(ctx, vetor.unsigned.operationId));
-    assert.equal(registro.operationHashSha256, vetor.sha256);
+    // Chegar a CC_PAYLOAD_INVALIDO prova que envelope, assinatura sobre o hash canônico e janela do vetor passaram.
+    await assert.rejects(contrato.RegistrarOperacaoAssinadaV1(ctx, JSON.stringify(assinada)), /^Error: CC_PAYLOAD_INVALIDO: /);
+    await assert.rejects(contrato.ObterOperacaoAssinadaV1(ctx, vetor.unsigned.operationId), /^Error: CC_OPERACAO_NAO_ENCONTRADA: /);
   });
 }
 

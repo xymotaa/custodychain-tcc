@@ -6,6 +6,7 @@
 const { criarRepositorioDeIntervenientes } = require('./repositorioDeIntervenientes');
 const { criarRepositorioDeLedger } = require('./repositorioDeLedger');
 const { criarRepositorioDeVestigios } = require('./repositorioDeVestigios');
+const { criarRepositorioDeCustodia } = require('./repositorioDeCustodia');
 const { criarAuditoria, criarAuditoriaNaTransacao } = require('./auditoria');
 
 function criarUnidadeDeTrabalho({ pool, agora = () => new Date() }) {
@@ -13,6 +14,7 @@ function criarUnidadeDeTrabalho({ pool, agora = () => new Date() }) {
     intervenientes: criarRepositorioDeIntervenientes(pool),
     ledger: criarRepositorioDeLedger(pool),
     vestigios: criarRepositorioDeVestigios(pool),
+    custodia: criarRepositorioDeCustodia(pool),
     auditoria: criarAuditoria({ pool, agora }),
 
     /** Roda `trabalho(repositorios)` em uma transação: commit se resolver, rollback se lançar. */
@@ -24,6 +26,7 @@ function criarUnidadeDeTrabalho({ pool, agora = () => new Date() }) {
           intervenientes: criarRepositorioDeIntervenientes(conexao),
           ledger: criarRepositorioDeLedger(conexao),
           vestigios: criarRepositorioDeVestigios(conexao),
+          custodia: criarRepositorioDeCustodia(conexao),
           auditoria: criarAuditoriaNaTransacao(conexao, agora),
         });
         await conexao.commit();

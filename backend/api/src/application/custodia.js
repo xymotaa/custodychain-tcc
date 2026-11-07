@@ -1,0 +1,272 @@
+// Autoria: Lucas Barros Mota (2026)
+// Ciclo de custódia (T-04, T-05, T-11): transferir, receber, recusar, iniciar perícia, emitir laudo e armazenar.
+// Todo evento é ASSÍNCRONO (D9), como o cadastro:
+//   1. valida permissão (policy.js), custódia, estado (tabela de transições) e RN16 contra o MySQL, para o usuário
+//      receber o erro na hora; o chaincode repete as regras e é a autoridade;
+//   2. a wallet assina a operação com a sessão do usuário (b2). O payload só leva identificadores opacos, hashes,
+//      booleanos e inteiros: nenhum texto de caso chega ao ledger (RN15/RNF17);
+//   3. TX1 (com o vestígio travado): confere de novo que nada mudou, recusa se já houver operação aberta no vestígio
+//      (409), grava a intenção (remessa PENDENTE, laudo) e a linha PENDENTE da outbox com os bytes do envelope;
+//   4. a outbox publica e a TX2 (projetores.js) aplica estado, custodiante, perícia, armazenamento e lacre.
+// Conferência de lacre: o número digitado é comparado AQUI com lacre.numero do MySQL e descartado; ao ledger e ao
+// banco vai somente o booleano `lacreConfere` (D8).
+'use strict';
+
+const crypto = require('node:crypto');
+const { requisicaoInvalida, conflito, ErroAplicacao, acessoNegado } = require('../domain/erros');
+const { exigirPermissao, pode } = require('../domain/permissoes');
+const { perfilParaFrontend } = require('../domain/perfis');
+const { ESTADOS_DO_VESTIGIO: E, podeTransitar } = require('../domain/estadosDoVestigio');
+const { calcularHashDoVestigio } = require('../domain/hashVestigio');
+const { hashDoLaudo, hashDosVestigios, lacresConferem } = require('../domain/laudo');
+const { montarEnvelopeDeOperacao } = require('../domain/envelopeAssinado');
+const { TIPOS_DE_OPERACAO, EVENTOS, eventoNumerado } = require('../domain/tiposDeOperacao');
+const { hashCanonico } = require('../../../shared/c14n.cjs');
+const { comWallet } = require('./errosDeServico');
+const { exigirVestigio, exigirCredencialVigente, PADRAO_ID } = require('./precondicoes');
+
+const LIMITE_LACRE = 40;
+const LIMITE_JUSTIFICATIVA = 2000;
+const JUSTIFICATIVA_MINIMA = 10;
+const LIMITE_CONCLUSAO = 5000;
+const ERRNO_DUPLICADO = 'ER_DUP_ENTRY';
+const PERFIS_DESTINATARIOS = ['CUSTODIA', 'PERITO'];
+
+const sha256DoTexto = (texto) => crypto.createHash('sha256').update(texto, 'utf8').digest('hex');
+const textoValido = (valor, limite) => typeof valor === 'string' && valor.trim().length > 0 && valor.length <= limite;
+
+const proibido = (codigo, mensagem) => new ErroAplicacao(403, codigo, mensagem);
+const transicaoInvalida = (mensagem) => conflito('TRANSICAO_INVALIDA', mensagem);
+
+function exigirCustodiante(vestigio, ator) {
+  if (vestigio.custodianteId !== ator.id) {
+    throw proibido('NAO_E_CUSTODIANTE', 'Só o responsável pela custódia pode executar esta ação.');
+  }
+}
+
+function exigirTransicao(vestigio, para) {
+  if (!podeTransitar(vestigio.estado, para)) {
+    throw transicaoInvalida(`Esta ação não é possível com o vestígio em ${vestigio.estado}.`);
+  }
+}
+
+/** A remessa em trânsito que o ator pode receber ou recusar (destino certo, RN16). */
+function exigirRemessaParaMim(vestigio, ator) {
+  const remessa = vestigio.remessaPendente;
+  if (vestigio.estado !== E.EM_TRANSPORTE || !remessa) throw transicaoInvalida('Este vestígio não está em trânsito.');
+  if (remessa.destinoId !== ator.id) throw proibido('NAO_E_DESTINATARIO', 'Este vestígio foi enviado a outro responsável.');
+  if (remessa.origemId === ator.id) throw proibido('RN16_MESMO_ATOR', 'RN16: quem registrou a transferência não pode aprová-la.');
+  return remessa;
+}
+
+function criarCasosDeUsoDeCustodia({
+  unidade, carteira, acordarWorker = () => {}, aoPerderSessao = () => {},
+  agora = () => new Date(), gerarUuid = () => crypto.randomUUID(), gerarNonce,
+}) {
+  const naWallet = (ator, chamada) => comWallet(chamada, { aoPerderSessao: () => aoPerderSessao(ator) });
+
+  /** Destinatário apto: ativo, com identidade ativa, perfil que recebe (policy.js) e VC de permissão vigente. */
+  async function exigirDestinatarioApto(destinoId, ator) {
+    if (typeof destinoId !== 'string' || !PADRAO_ID.test(destinoId)) throw requisicaoInvalida('Selecione o destinatário.');
+    if (destinoId === ator.id) throw requisicaoInvalida('O destino deve ser diferente da origem.');
+    const destino = await unidade.intervenientes.buscarPorId(destinoId);
+    if (!destino || !pode(destino, 'receber')) throw new ErroAplicacao(422, 'DESTINO_INVALIDO', 'O destinatário precisa ter perfil de recebimento.');
+    const credencial = await unidade.intervenientes.buscarCredencialDePermissaoVigente(destino.id);
+    const apto = destino.situacao === 'ATIVO' && destino.identidadeEstado === 'ATIVA'
+      && credencial && credencial.validaAte.getTime() > agora().getTime();
+    if (!apto) throw new ErroAplicacao(422, 'DESTINO_INVALIDO', 'O destinatário não está apto a receber (sem credencial vigente).');
+    return { destino, credencialId: credencial.identificador };
+  }
+
+  // Cada especificação valida o pedido contra o estado lido e devolve o que a operação precisa:
+  //   payload (sem assetRef e credencialId), comando (privado, vai para comando_json), de/para da linha do tempo e,
+  //   se há o que gravar na TX1, `gravarIntencao(tx, contexto)` devolvendo campos extras do comando.
+  const ESPECIFICACOES = {
+    transferir: {
+      acao: 'movimentar', operacao: 'REMESSA_CRIAR', evento: EVENTOS.VESTIGIO_REMESSA_CRIAR, parametros: ['destinoId'],
+      async preparar({ vestigio, ator, parametros }) {
+        exigirCustodiante(vestigio, ator);
+        exigirTransicao(vestigio, E.EM_TRANSPORTE);
+        const { destino, credencialId } = await exigirDestinatarioApto(parametros.destinoId, ator);
+        return {
+          payload: { destinoDid: destino.did, destinoCredencialId: credencialId },
+          comando: { autorId: ator.id, destinoId: destino.id, de: vestigio.estado, para: E.EM_TRANSPORTE },
+          async gravarIntencao(tx, { envelope }) {
+            const movimentacaoId = await tx.custodia.inserirRemessa({
+              vestigioId: vestigio.id, origemId: ator.id, destinoId: destino.id, criadoPorId: ator.id,
+              estadoAnterior: vestigio.estado, remessaOperationId: envelope.operationId, saidaEm: agora(),
+            });
+            return { movimentacaoId };
+          },
+        };
+      },
+    },
+
+    receber: {
+      acao: 'receber', operacao: 'REMESSA_RECEBER', evento: EVENTOS.VESTIGIO_REMESSA_RECEBER, parametros: ['lacreInformado'],
+      async preparar({ vestigio, ator, parametros }) {
+        const remessa = exigirRemessaParaMim(vestigio, ator);
+        if (!textoValido(parametros.lacreInformado, LIMITE_LACRE)) throw requisicaoInvalida('Informe o número do lacre conferido.');
+        // O número digitado é usado só nesta comparação: não vai ao banco, ao comando nem ao ledger.
+        const lacreConfere = lacresConferem(vestigio.lacre, parametros.lacreInformado);
+        return {
+          payload: { remessaOperationId: remessa.remessaOperationId, lacreConfere },
+          comando: {
+            autorId: ator.id, movimentacaoId: remessa.movimentacaoId, origemId: remessa.origemId, lacreConfere,
+            de: E.EM_TRANSPORTE, para: lacreConfere ? E.RECEBIDO : E.CUSTODIA_COMPROMETIDA,
+          },
+        };
+      },
+    },
+
+    recusar: {
+      acao: 'receber', operacao: 'REMESSA_RECUSAR', evento: EVENTOS.VESTIGIO_REMESSA_RECUSAR, parametros: ['justificativa'],
+      async preparar({ vestigio, ator, parametros }) {
+        const remessa = exigirRemessaParaMim(vestigio, ator);
+        const { justificativa } = parametros;
+        if (!textoValido(justificativa, LIMITE_JUSTIFICATIVA) || justificativa.trim().length < JUSTIFICATIVA_MINIMA) {
+          throw requisicaoInvalida(`Informe uma justificativa com pelo menos ${JUSTIFICATIVA_MINIMA} caracteres.`);
+        }
+        const motivo = justificativa.trim();
+        return {
+          // RN19: ao ledger vai só o hash; o texto fica em movimentacao.motivo_recusa, no MySQL.
+          payload: { remessaOperationId: remessa.remessaOperationId, justificativaHash: sha256DoTexto(motivo) },
+          comando: {
+            autorId: ator.id, movimentacaoId: remessa.movimentacaoId, origemId: remessa.origemId, motivo,
+            de: E.EM_TRANSPORTE, para: remessa.estadoAnterior,
+          },
+        };
+      },
+    },
+
+    iniciarPericia: {
+      acao: 'iniciarPericia', operacao: 'PERICIA_INICIAR', evento: EVENTOS.VESTIGIO_PERICIA_INICIAR, parametros: [],
+      async preparar({ vestigio, ator }) {
+        exigirCustodiante(vestigio, ator);
+        exigirTransicao(vestigio, E.EM_PERICIA);
+        return { payload: {}, comando: { autorId: ator.id, processoId: vestigio.processoId, de: vestigio.estado, para: E.EM_PERICIA } };
+      },
+    },
+
+    emitirLaudo: {
+      acao: 'emitirLaudo', operacao: 'LAUDO_EMITIR', evento: EVENTOS.VESTIGIO_LAUDO_EMITIR, parametros: ['conclusao'],
+      async preparar({ vestigio, ator, parametros }) {
+        exigirCustodiante(vestigio, ator);
+        // Nova versão (RN05) é permitida com o vestígio já Periciado; a primeira emissão parte de EmPericia.
+        if (vestigio.estado !== E.PERICIADO) exigirTransicao(vestigio, E.PERICIADO);
+        if (!textoValido(parametros.conclusao, LIMITE_CONCLUSAO)) throw requisicaoInvalida('Informe a conclusão do laudo.');
+        const conteudo = parametros.conclusao.trim();
+        const hashLaudo = hashDoLaudo(conteudo);
+        const hashVestigios = hashDosVestigios(calcularHashDoVestigio({ ...vestigio, anexoSha256: vestigio.anexo?.sha256 }));
+        const laudoVersao = (await unidade.custodia.maiorVersaoDoLaudo(vestigio.id)) + 1;
+        const vigente = await unidade.custodia.buscarLaudoVigente(vestigio.id);
+        return {
+          payload: { hashLaudo, hashVestigios, laudoVersao, ...(vigente ? { laudoAnteriorHash: vigente.hashLaudo } : {}) },
+          comando: { autorId: ator.id, laudoVersao, de: vestigio.estado, para: E.PERICIADO },
+          async gravarIntencao(tx) {
+            const pericia = await tx.custodia.buscarUltimaPericia(vestigio.id);
+            if (!pericia) throw conflito('PERICIA_INEXISTENTE', 'Não há perícia registrada para este vestígio.');
+            const laudoId = await tx.custodia.inserirLaudo({
+              periciaId: pericia.id, numero: `LD-${vestigio.rotuloRE}`, versao: laudoVersao, laudoAnteriorId: vigente?.id ?? null,
+              conteudo, hashLaudo, hashVestigios,
+            });
+            return { laudoId };
+          },
+        };
+      },
+    },
+
+    armazenar: {
+      acao: 'armazenar', operacao: 'GUARDA_REGISTRAR', evento: EVENTOS.VESTIGIO_GUARDA_REGISTRAR, parametros: [],
+      async preparar({ vestigio, ator }) {
+        exigirCustodiante(vestigio, ator);
+        exigirTransicao(vestigio, E.ARMAZENADO);
+        return { payload: {}, comando: { autorId: ator.id, de: vestigio.estado, para: E.ARMAZENADO } };
+      },
+    },
+  };
+
+  /** Mesma impressão do vestígio no momento da leitura: se mudar até o TX1, outro evento passou na frente. */
+  const assinaturaDoEstado = (vestigio) => [vestigio.estado, vestigio.custodianteId, vestigio.remessaPendente?.movimentacaoId ?? ''].join('|');
+
+  async function gravarIntencao(tx, { ator, origem, vestigio, especificacao, preparado, envelope, assinada }) {
+    await tx.vestigios.travarPorId(vestigio.id);
+    const atual = await tx.vestigios.buscarPorId(vestigio.id);
+    if (assinaturaDoEstado(atual) !== assinaturaDoEstado(vestigio)) {
+      throw conflito('ESTADO_MUDOU', 'O vestígio mudou de situação enquanto o pedido era preparado. Atualize e tente de novo.');
+    }
+    if (await tx.ledger.existeOperacaoAberta(vestigio.assetRef)) {
+      throw conflito('OPERACAO_EM_ANDAMENTO', 'Já existe uma operação em andamento para este vestígio. Aguarde a confirmação.');
+    }
+    const extras = await preparado.gravarIntencao?.(tx, { envelope }) ?? {};
+    const corpo = { operation: assinada };
+    const ordinal = 1 + await tx.ledger.contarEventos({
+      entidadeOrigem: 'vestigio', registroOrigemId: vestigio.id, prefixoDoEvento: especificacao.evento,
+    });
+    await tx.ledger.inserirPendente({
+      operationId: envelope.operationId, tipoEnvelope: TIPOS_DE_OPERACAO.OPERACAO_ASSINADA, envelopeJson: JSON.stringify(corpo),
+      hashCanonico: hashCanonico(corpo), comandoJson: JSON.stringify({ vestigioId: vestigio.id, ...preparado.comando, ...extras }),
+      agregadoId: vestigio.assetRef, solicitanteId: ator.id, entidadeOrigem: 'vestigio', registroOrigemId: vestigio.id,
+      evento: eventoNumerado(especificacao.evento, ordinal), expiraEm: new Date(envelope.expiresAt), vestigioId: vestigio.id,
+    });
+    await tx.auditoria.registrar({
+      ...origem, intervenienteId: ator.id, acao: 'CUSTODIA_SOLICITADA', entidade: 'vestigio', registroId: vestigio.id,
+    });
+  }
+
+  /** Aceita só os parâmetros que o tipo conhece: o que sobra é erro do cliente, não é ignorado em silêncio. */
+  function parametrosDoTipo(especificacao, entrada) {
+    const { tipo, ...parametros } = entrada;
+    const desconhecidos = Object.keys(parametros).filter((nome) => !especificacao.parametros.includes(nome));
+    if (desconhecidos.length > 0) throw requisicaoInvalida(`Parâmetro não aceito: ${desconhecidos.join(', ')}.`);
+    return parametros;
+  }
+
+  async function registrarEvento({ ator, vestigioId, entrada, origem = {} }) {
+    const tipo = entrada?.tipo;
+    if (tipo === 'autorizarDestinacao') {
+      throw new ErroAplicacao(501, 'EVENTO_NAO_SUPORTADO', 'A destinação final ainda não está disponível.');
+    }
+    const especificacao = typeof tipo === 'string' && Object.hasOwn(ESPECIFICACOES, tipo) ? ESPECIFICACOES[tipo] : null;
+    if (!especificacao) throw requisicaoInvalida('Evento desconhecido.');
+    exigirPermissao(ator, especificacao.acao);
+    const parametros = parametrosDoTipo(especificacao, entrada);
+
+    const vestigio = await exigirVestigio(unidade, vestigioId);
+    if (vestigio.ancoragem !== 'ANCORADO') throw conflito('VESTIGIO_NAO_ANCORADO', 'O cadastro do vestígio ainda não foi confirmado pelo ledger.');
+    if (await unidade.ledger.existeOperacaoAberta(vestigio.assetRef)) {
+      throw conflito('OPERACAO_EM_ANDAMENTO', 'Já existe uma operação em andamento para este vestígio. Aguarde a confirmação.');
+    }
+    const preparado = await especificacao.preparar({ vestigio, ator, parametros });
+    const credencialId = await exigirCredencialVigente({ unidade, ator, agora });
+
+    const envelope = montarEnvelopeDeOperacao({
+      operation: especificacao.operacao,
+      payload: { assetRef: vestigio.assetRef, ...preparado.payload, credencialId },
+      signerDid: ator.did, keyId: ator.keyId, agora, gerarUuid, ...(gerarNonce ? { gerarNonce } : {}),
+    });
+    const assinada = await naWallet(ator, () => carteira.assinarOperacao(ator.handleDaWallet, envelope));
+
+    try {
+      await unidade.executar((tx) => gravarIntencao(tx, { ator, origem, vestigio, especificacao, preparado, envelope, assinada }));
+    } catch (erro) {
+      if (erro?.code === ERRNO_DUPLICADO) throw conflito('OPERACAO_CONCORRENTE', 'Outra operação sobre este vestígio passou na frente. Tente de novo.');
+      throw erro;
+    }
+    acordarWorker();
+    return { operationId: envelope.operationId };
+  }
+
+  /** Candidatos a destinatário de uma remessa (T-05): só quem pode transferir os vê. */
+  async function listarDestinatarios({ ator }) {
+    if (!pode(ator, 'movimentar')) throw acessoNegado();
+    const aptos = await unidade.intervenientes.listarAptosPorPerfis({ perfisCodigos: PERFIS_DESTINATARIOS, agora: agora() });
+    return aptos
+      .filter((usuario) => usuario.id !== ator.id && pode(usuario, 'receber'))
+      .map((usuario) => ({ id: usuario.id, nome: usuario.nome, perfil: perfilParaFrontend(usuario.perfilCodigo) }));
+  }
+
+  return { registrarEvento, listarDestinatarios };
+}
+
+module.exports = { criarCasosDeUsoDeCustodia };

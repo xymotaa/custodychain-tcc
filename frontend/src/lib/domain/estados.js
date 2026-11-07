@@ -31,17 +31,13 @@ const TRANSICOES = Object.freeze({
   [ESTADOS.COLETADO]: [ESTADOS.EM_TRANSPORTE],
   // Divergência de lacre na conferência leva a CustodiaComprometida (RN21).
   [ESTADOS.EM_TRANSPORTE]: [ESTADOS.RECEBIDO, ESTADOS.CUSTODIA_COMPROMETIDA],
-  [ESTADOS.RECEBIDO]: [ESTADOS.EM_PERICIA, ESTADOS.ARMAZENADO],
+  // D2 (art. 158-F do CPP): depois de recebido, periciado ou comprometido, o vestígio pode ser devolvido à Central.
+  [ESTADOS.RECEBIDO]: [ESTADOS.EM_PERICIA, ESTADOS.ARMAZENADO, ESTADOS.EM_TRANSPORTE],
   [ESTADOS.EM_PERICIA]: [ESTADOS.PERICIADO],
-  [ESTADOS.PERICIADO]: [ESTADOS.ARMAZENADO],
-  [ESTADOS.CUSTODIA_COMPROMETIDA]: [ESTADOS.ARMAZENADO],
+  [ESTADOS.PERICIADO]: [ESTADOS.ARMAZENADO, ESTADOS.EM_TRANSPORTE],
+  [ESTADOS.CUSTODIA_COMPROMETIDA]: [ESTADOS.ARMAZENADO, ESTADOS.EM_TRANSPORTE],
   [ESTADOS.ARMAZENADO]: [ESTADOS.DESCARTADO], // exige autorização judicial
   [ESTADOS.DESCARTADO]: [],
-});
-
-// RN19: a recusa reverte ao estado anterior ao transporte, nunca a um estado indefinido.
-const REVERSOES = Object.freeze({
-  [ESTADOS.EM_TRANSPORTE]: ESTADOS.COLETADO,
 });
 
 export function estadosSeguintes(estado) {
@@ -61,10 +57,12 @@ export function transitar(de, para) {
   return para;
 }
 
-export function estadoAposRecusa(estadoAtual) {
-  const anterior = REVERSOES[estadoAtual];
-  if (!anterior) throw new Error(`Recusa não se aplica ao estado ${estadoAtual}`);
-  return anterior;
+/** RN19: a recusa devolve o vestígio ao estado anterior à remessa, que precisa ser um estado de onde se transporta. */
+export function estadoAposRecusa(estadoAnterior) {
+  if (!podeTransitar(estadoAnterior, ESTADOS.EM_TRANSPORTE)) {
+    throw new Error(`Recusa não se aplica: o estado anterior ${estadoAnterior} não transporta`);
+  }
+  return estadoAnterior;
 }
 
 export function ehTerminal(estado) {

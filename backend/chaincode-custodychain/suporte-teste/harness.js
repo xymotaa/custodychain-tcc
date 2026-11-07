@@ -9,6 +9,9 @@ const { multikeyDeChavePublica, assinarCanonico } = require('../lib/compartilhad
 const HORARIO_INICIAL = '2027-01-15T08:00:00.000Z';
 const DID_ADMIN = 'did:legal:admin:teste-001';
 const KEY_ID_ADMIN = `${DID_ADMIN}#auth-1`;
+const ASSET_REF_PADRAO = '3f1c2b7a-8d4e-4a61-9b0c-5e2d7a9f1c44';
+// Mesmo id que criarVcPermissao usa por padrão: a operação padrão referencia a VC padrão do titular.
+const CREDENCIAL_PADRAO = 'urn:uuid:55555555-5555-5555-5555-555555555555';
 
 function longDoProtobuf(segundos) {
   // Long armazena 64 bits em low/high (32 cada); `.low` sozinho perde tudo acima de 2^32.
@@ -97,16 +100,20 @@ function comandoAtivacao(admin, subjectDid, extras = {}) {
   };
 }
 
-/** Registra (prova de posse) e ativa (assinatura do admin) um titular. */
-async function registrarEAtivar(contrato, ctx, admin, titular, metodoDid) {
-  const registro = comandoRegistro(titular, metodoDid);
+/**
+ * Registra (prova de posse) e ativa (assinatura do admin) um titular. `numero` (2 dígitos hex, a partir de 1)
+ * diferencia os commandId quando o mesmo cenário registra vários titulares.
+ */
+async function registrarEAtivar(contrato, ctx, admin, titular, metodoDid, numero = null) {
+  const comParaNumero = (id) => (numero === null ? id : `${id.slice(0, -2)}${String(numero).padStart(2, '0')}`);
+  const registro = comandoRegistro(titular, metodoDid, numero === null ? {} : { commandId: comParaNumero('urn:uuid:11111111-1111-1111-1111-111111111111') });
   await contrato.RegistrarDidV2Pendente(ctx, JSON.stringify(registro), assinar(titular.privateKey, registro));
-  const ativacao = comandoAtivacao(admin, titular.did);
+  const ativacao = comandoAtivacao(admin, titular.did, numero === null ? {} : { commandId: comParaNumero('urn:uuid:33333333-3333-3333-3333-333333333333') });
   await contrato.AtivarDidV2(ctx, JSON.stringify(ativacao), admin.keyId, assinar(admin.privateKey, ativacao));
 }
 
 function criarVcPermissao(admin, { subjectDid, perfil, authorization, credentialId } = {}) {
-  const id = credentialId || 'urn:uuid:55555555-5555-5555-5555-555555555555';
+  const id = credentialId || CREDENCIAL_PADRAO;
   const credencial = {
     '@context': ['https://www.w3.org/2018/credentials/v1'],
     id,
@@ -134,8 +141,8 @@ function operacaoBase(signatario, extras = {}) {
   return {
     type: 'CustodyChainSignedOperation', version: 1,
     operationId: 'urn:uuid:77777777-7777-7777-7777-777777777777',
-    operation: 'LAUDO_EMITIR',
-    payload: { assetId: '42', processoId: '10' },
+    operation: 'COLETA_REGISTRAR',
+    payload: { assetRef: ASSET_REF_PADRAO, hashVestigio: 'a'.repeat(64), credencialId: CREDENCIAL_PADRAO },
     signerDid: signatario.did, keyId: signatario.keyId, algorithm: 'Ed25519',
     canonicalization: 'custodychain-json-c14n-v1', audience: 'custodychain-ledger',
     timestamp: '2027-01-15T08:00:00.000Z', expiresAt: '2027-01-15T08:05:00.000Z',
@@ -151,5 +158,5 @@ const operacaoAssinada = (signatario, extras) => {
 
 module.exports = {
   contexto, gerarIdentidade, assinar, lerDocumento, iniciarComAdmin, comandoRegistro, comandoAtivacao,
-  registrarEAtivar, criarVcPermissao, operacaoBase, operacaoAssinada, DID_ADMIN, KEY_ID_ADMIN,
+  registrarEAtivar, criarVcPermissao, operacaoBase, operacaoAssinada, DID_ADMIN, KEY_ID_ADMIN, ASSET_REF_PADRAO, CREDENCIAL_PADRAO,
 };

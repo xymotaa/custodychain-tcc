@@ -1,0 +1,167 @@
+// Autoria: Lucas Barros Mota (2026)
+// Acesso a movimentacao, pericia, laudo e armazenamento (ciclo de custódia). SQL puro e parametrizado;
+// `executor` é o pool ou a conexão de uma transação. Papel "app" do banco: SELECT/INSERT/UPDATE apenas (RN03).
+// Toda mudança de situação é CONDICIONAL à situação anterior, então reaplicar uma projeção é inofensivo.
+'use strict';
+
+const { lerInstante } = require('./instantes');
+
+const ETAPA_DO_TRANSPORTE = 6;
+const TIPO_DA_REMESSA = 'REMESSA';
+
+const paraLaudo = (linha) => (linha ? {
+  id: String(linha.id), numero: linha.numero, versao: linha.versao, conteudo: linha.conteudo,
+  hashLaudo: linha.hashLaudo, hashVestigios: linha.hashVestigios, assinadoEm: lerInstante(linha.assinadoEm),
+} : null);
+
+function criarRepositorioDeCustodia(executor) {
+  return {
+    // ---------------------------------------------------------------- movimentacao (remessa, recebimento, recusa)
+
+    /** A remessa nasce PENDENTE na TX1; `remessaOperationId` liga a linha à operação do ledger. */
+    async inserirRemessa({ vestigioId, origemId, destinoId, criadoPorId, estadoAnterior, remessaOperationId, saidaEm }) {
+      const [resultado] = await executor.query(
+        `INSERT INTO movimentacao (vestigio_id, tipo, etapa, situacao, origem_id, destino_id, criado_por_id,
+           estado_anterior, remessa_operation_id, data_hora_saida)
+         VALUES (?, ?, ?, 'PENDENTE', ?, ?, ?, ?, ?, ?)`,
+        [vestigioId, TIPO_DA_REMESSA, ETAPA_DO_TRANSPORTE, origemId, destinoId, criadoPorId, estadoAnterior, remessaOperationId, saidaEm],
+      );
+      return String(resultado.insertId);
+    },
+
+    /** TX2 do recebimento. O número de lacre digitado NÃO chega aqui: só o resultado da conferência (RN21). */
+    async projetarRemessaAceita({ id, aprovadoPorId, lacreConfere, em }) {
+      await executor.query(
+        `UPDATE movimentacao SET situacao = 'ACEITA', aprovado_por_id = ?, lacre_confere = ?, data_hora_chegada = ?
+          WHERE id = ? AND situacao = 'PENDENTE'`,
+        [aprovadoPorId, lacreConfere ? 1 : 0, em, id],
+      );
+    },
+
+    /** TX2 da recusa (RN19). O texto da justificativa fica só aqui, no MySQL; ao ledger vai o hash. */
+    async projetarRemessaRecusada({ id, recusadaPorId, motivo, em }) {
+      await executor.query(
+        `UPDATE movimentacao SET situacao = 'RECUSADA', aprovado_por_id = ?, motivo_recusa = ?, data_hora_chegada = ?
+          WHERE id = ? AND situacao = 'PENDENTE'`,
+        [recusadaPorId, motivo, em, id],
+      );
+    },
+
+    /** O ledger recusou a remessa em definitivo: o estado do vestígio não mudou e a remessa não vale. */
+    async marcarRemessaFalha(id) {
+      await executor.query("UPDATE movimentacao SET situacao = 'FALHA' WHERE id = ? AND situacao = 'PENDENTE'", [id]);
+    },
+
+    async buscarRemessa(id) {
+      const [linhas] = await executor.query(
+        `SELECT id, vestigio_id AS vestigioId, situacao, lacre_confere AS lacreConfere, motivo_recusa AS motivoRecusa,
+                aprovado_por_id AS aprovadoPorId, estado_anterior AS estadoAnterior, remessa_operation_id AS remessaOperationId
+           FROM movimentacao WHERE id = ?`, [id],
+      );
+      if (!linhas[0]) return null;
+      const { lacreConfere, aprovadoPorId } = linhas[0];
+      return {
+        ...linhas[0], id: String(linhas[0].id), vestigioId: String(linhas[0].vestigioId),
+        lacreConfere: lacreConfere === null ? null : Boolean(lacreConfere),
+        aprovadoPorId: aprovadoPorId === null ? null : String(aprovadoPorId),
+      };
+    },
+
+    // ---------------------------------------------------------------- perícia e laudo
+
+    /** TX2 do início da perícia: a perícia só existe depois da confirmação do ledger. */
+    async inserirPericiaEmExecucao({ vestigioId, processoId, peritoId, em }) {
+      const [resultado] = await executor.query(
+        `INSERT INTO pericia (vestigio_id, processo_id, perito_id, situacao, solicitada_em, recebida_em)
+         VALUES (?, ?, ?, 'EM_EXECUCAO', ?, ?)`,
+        [vestigioId, processoId, peritoId, em, em],
+      );
+      return String(resultado.insertId);
+    },
+
+    /** Perícia mais recente do vestígio (em execução ou concluída), ou null. O laudo se liga a ela. */
+    async buscarUltimaPericia(vestigioId) {
+      const [linhas] = await executor.query('SELECT id, situacao FROM pericia WHERE vestigio_id = ? ORDER BY id DESC LIMIT 1', [vestigioId]);
+      return linhas[0] ? { id: String(linhas[0].id), situacao: linhas[0].situacao } : null;
+    },
+
+    async concluirPericia({ id, em }) {
+      await executor.query("UPDATE pericia SET situacao = 'CONCLUIDA', concluida_em = ? WHERE id = ? AND situacao = 'EM_EXECUCAO'", [em, id]);
+    },
+
+    /**
+     * Maior versão de laudo já gravada para o vestígio (inclusive as nunca confirmadas): a próxima versão é sempre
+     * maior, então uma emissão recusada pelo ledger não bloqueia a seguinte (o ledger aceita lacunas, RN05).
+     */
+    async maiorVersaoDoLaudo(vestigioId) {
+      const [[{ maior }]] = await executor.query(
+        `SELECT COALESCE(MAX(l.versao), 0) AS maior FROM laudo l JOIN pericia p ON p.id = l.pericia_id WHERE p.vestigio_id = ?`,
+        [vestigioId],
+      );
+      return Number(maior);
+    },
+
+    /** Laudo vigente = a maior versão CONFIRMADA pelo ledger (assinado_em preenchido na TX2). */
+    async buscarLaudoVigente(vestigioId) {
+      const [linhas] = await executor.query(
+        `SELECT l.id, l.numero, l.versao, l.conteudo, l.hash_laudo AS hashLaudo, l.hash_vestigios AS hashVestigios,
+                l.assinado_em AS assinadoEm
+           FROM laudo l JOIN pericia p ON p.id = l.pericia_id
+          WHERE p.vestigio_id = ? AND l.assinado_em IS NOT NULL
+          ORDER BY l.versao DESC LIMIT 1`,
+        [vestigioId],
+      );
+      return paraLaudo(linhas[0]);
+    },
+
+    /** Todas as versões confirmadas, da mais antiga à mais nova (RN05: nenhuma é sobrescrita). */
+    async listarLaudosConfirmados(vestigioId) {
+      const [linhas] = await executor.query(
+        `SELECT l.id, l.numero, l.versao, l.conteudo, l.hash_laudo AS hashLaudo, l.hash_vestigios AS hashVestigios,
+                l.assinado_em AS assinadoEm
+           FROM laudo l JOIN pericia p ON p.id = l.pericia_id
+          WHERE p.vestigio_id = ? AND l.assinado_em IS NOT NULL ORDER BY l.versao`,
+        [vestigioId],
+      );
+      return linhas.map(paraLaudo);
+    },
+
+    /** TX1 da emissão: o conteúdo e os hashes ficam gravados antes de o ledger confirmar; nunca se edita. */
+    async inserirLaudo({ periciaId, numero, versao, laudoAnteriorId, conteudo, hashLaudo, hashVestigios }) {
+      const [resultado] = await executor.query(
+        `INSERT INTO laudo (pericia_id, numero, versao, laudo_anterior_id, conteudo, hash_laudo, hash_vestigios)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [periciaId, numero, versao, laudoAnteriorId, conteudo, hashLaudo, hashVestigios],
+      );
+      return String(resultado.insertId);
+    },
+
+    /** TX2 da emissão: o ledger confirmou, então o laudo passa a valer (assinado_em é preenchido uma única vez). */
+    async confirmarLaudo({ id, assinadoPorId, em }) {
+      await executor.query(
+        'UPDATE laudo SET assinado_por_id = ?, assinado_em = ? WHERE id = ? AND assinado_em IS NULL', [assinadoPorId, em, id],
+      );
+    },
+
+    // ---------------------------------------------------------------- armazenamento
+
+    /** TX2 da guarda: o vestígio só entra no armazenamento depois da confirmação do ledger. */
+    async inserirArmazenamento({ vestigioId, recebidoPorId, em }) {
+      const [resultado] = await executor.query(
+        "INSERT INTO armazenamento (vestigio_id, situacao, recebido_por_id, entrada_em) VALUES (?, 'GUARDADO', ?, ?)",
+        [vestigioId, recebidoPorId, em],
+      );
+      return String(resultado.insertId);
+    },
+
+    async buscarArmazenamentoAtual(vestigioId) {
+      const [linhas] = await executor.query(
+        "SELECT id, recebido_por_id AS recebidoPorId FROM armazenamento WHERE vestigio_id = ? AND situacao = 'GUARDADO' ORDER BY id DESC LIMIT 1",
+        [vestigioId],
+      );
+      return linhas[0] ? { id: String(linhas[0].id), recebidoPorId: String(linhas[0].recebidoPorId) } : null;
+    },
+  };
+}
+
+module.exports = { criarRepositorioDeCustodia };

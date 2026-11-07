@@ -13,6 +13,8 @@ test('matriz de permissões do doc', () => {
   assert.equal(pode(P.CENTRAL, 'armazenar'), true);
   assert.equal(pode(P.EXTERNO, 'autorizarDestinacao'), true);
   assert.equal(pode(P.COLETOR, 'receber'), false);
+  assert.equal(pode(P.PERITO, 'movimentar'), true, 'D2: o Perito devolve à Central depois da perícia');
+  assert.equal(pode(P.EXTERNO, 'movimentar'), false);
   assert.equal(pode(P.ADMINISTRADOR, 'gerirUsuarios'), true);
 });
 
@@ -26,6 +28,7 @@ test('menu varia por perfil', () => {
   assert.ok(caminhos(P.ADMINISTRADOR).includes('/usuarios'));
   assert.ok(!caminhos(P.EXTERNO).includes('/usuarios'));
   assert.ok(caminhos(P.PERITO).includes('/recebimento'));
+  assert.ok(caminhos(P.PERITO).includes('/movimentacoes'));
 });
 
 test('ações do vestígio dependem de perfil, estado e responsável', async () => {

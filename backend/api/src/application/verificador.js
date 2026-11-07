@@ -10,6 +10,8 @@ const { naoEncontrado, ledgerIndisponivel } = require('../domain/erros');
 const { exigirPermissao } = require('../domain/permissoes');
 const { calcularHashDoVestigio } = require('../domain/hashVestigio');
 const { lerOperacaoGravada } = require('../domain/envelopeAssinado');
+const { hashDoLaudo, hashDosVestigios } = require('../domain/laudo');
+const { ESTADOS_DO_VESTIGIO } = require('../domain/estadosDoVestigio');
 const { ErroDeServico } = require('../infra/clienteDeServico');
 
 const DIVERGENCIAS = Object.freeze({
@@ -26,6 +28,9 @@ const DIVERGENCIAS = Object.freeze({
   ASSINATURA_DIVERGENTE: 'ASSINATURA_DIVERGENTE',
   OPERACAO_AUSENTE_NO_BANCO: 'OPERACAO_AUSENTE_NO_BANCO',
   ANCORAGEM_INCONSISTENTE: 'ANCORAGEM_INCONSISTENTE',
+  SEQUENCIA_DO_LEDGER: 'SEQUENCIA_DO_LEDGER',
+  REMESSA_DIVERGENTE: 'REMESSA_DIVERGENTE',
+  LAUDO_DIVERGENTE: 'LAUDO_DIVERGENTE',
 });
 
 const CODIGOS_DE_AUSENCIA = new Set(['CC_ATIVO_NAO_ENCONTRADO', 'CC_OPERACAO_NAO_ENCONTRADA']);
@@ -65,12 +70,53 @@ function criarCasosDoVerificador({ unidade, gateway, armazem }) {
     return emDisco === vestigio.anexo.sha256 ? [] : [DIVERGENCIAS.ANEXO_ALTERADO];
   }
 
-  function conferirAtivo(vestigio, ativo, hashRecalculado) {
+  /**
+   * O ASSET do ledger contra o MySQL. Se o ledger já aplicou operações cuja projeção (TX2) ainda não terminou no
+   * MySQL, o banco está só ATRASADO, não adulterado: estado, custodiante, remessa e laudo não são comparados até a
+   * projeção terminar (as operações continuam conferidas uma a uma pelo conjunto de operationId).
+   */
+  function conferirAtivo(vestigio, ativo, hashRecalculado, { laudo, bancoAtrasado, estadoProjetado }) {
     const divergencias = [];
     if (hashRecalculado !== ativo.hashVestigio) divergencias.push(DIVERGENCIAS.HASH_DO_VESTIGIO);
+    if (bancoAtrasado) {
+      // Atraso não é carta branca: o MySQL tem de estar exatamente no estado da última operação JÁ projetada
+      // (PUBLICADA). Um estado revertido ou adiantado por fora do fluxo continua Divergente.
+      if (estadoProjetado !== undefined && vestigio.estado !== estadoProjetado) divergencias.push(DIVERGENCIAS.ESTADO);
+      return divergencias;
+    }
     if (vestigio.estado !== ativo.estado) divergencias.push(DIVERGENCIAS.ESTADO);
     if (vestigio.responsavelDid !== ativo.custodianDid) divergencias.push(DIVERGENCIAS.CUSTODIANTE);
+    divergencias.push(...conferirRemessa(vestigio, ativo), ...conferirLaudo(ativo, laudo, hashRecalculado));
     return divergencias;
+  }
+
+  function conferirRemessa(vestigio, ativo) {
+    const noBanco = vestigio.estado === ESTADOS_DO_VESTIGIO.EM_TRANSPORTE ? vestigio.remessaPendente : null;
+    const noLedger = ativo.transferenciaPendente ?? null;
+    if (!noBanco && !noLedger) return [];
+    const igual = noBanco && noLedger
+      && noBanco.destinoDid === noLedger.destinoDid && noBanco.remessaOperationId === noLedger.remessaOperationId
+      && noBanco.estadoAnterior === noLedger.estadoAnterior;
+    return igual ? [] : [DIVERGENCIAS.REMESSA_DIVERGENTE];
+  }
+
+  /** RN05/RN13: o laudo vigente do MySQL tem de reproduzir o hash e a versão do ledger, e estar amarrado ao vestígio. */
+  function conferirLaudo(ativo, laudo, hashRecalculado) {
+    if (!ativo.hashLaudo && !laudo) return [];
+    const reproduz = ativo.hashLaudo && laudo
+      && ativo.laudoVersao === laudo.versao
+      && hashDoLaudo(laudo.conteudo ?? '') === ativo.hashLaudo
+      && laudo.hashLaudo === ativo.hashLaudo
+      && laudo.hashVestigios === hashDosVestigios(hashRecalculado);
+    return reproduz ? [] : [DIVERGENCIAS.LAUDO_DIVERGENTE];
+  }
+
+  /** O que o ledger diz de si mesmo: seq contínua e ultimoOperationHash igual ao da última operação do histórico. */
+  function conferirSequencia(ativo, historico) {
+    const ultimo = historico.at(-1);
+    const continua = historico.every((item, indice) => item.seq === indice + 1);
+    const coerente = ultimo && continua && ativo.seq === ultimo.seq && ativo.ultimoOperationHash === ultimo.operationHashSha256;
+    return coerente ? [] : [DIVERGENCIAS.SEQUENCIA_DO_LEDGER];
   }
 
   /**
@@ -83,13 +129,20 @@ function criarCasosDoVerificador({ unidade, gateway, armazem }) {
     return historico.some((item) => !conhecidas.has(item.operationId)) ? [DIVERGENCIAS.OPERACAO_AUSENTE_NO_BANCO] : [];
   }
 
-  async function conferirNoLedger(vestigio, operacoes, registros, hashRecalculado) {
+  async function conferirNoLedger(vestigio, operacoes, registros, hashRecalculado, laudo) {
     const ativo = await noLedger(() => gateway.lerAtivo(vestigio.assetRef));
     if (!ativo) {
       return { ativo: null, divergencias: [DIVERGENCIAS.ATIVO_AUSENTE_NO_LEDGER], eventos: operacoes.map((_, i) => ({ seq: i + 1, ok: false })) };
     }
     const historico = await noLedger(() => gateway.historicoDoAtivo(vestigio.assetRef)) ?? [];
-    const divergencias = [...conferirAtivo(vestigio, ativo, hashRecalculado), ...await conferirAnexo(vestigio, ativo)];
+    const idsNoLedger = new Set(historico.map((item) => item.operationId));
+    const bancoAtrasado = registros.some((registro) => ['PENDENTE', 'PROCESSANDO'].includes(registro.estado) && idsNoLedger.has(registro.operationId));
+    const publicados = new Set(registros.filter((registro) => registro.estado === 'PUBLICADO').map((registro) => registro.operationId));
+    const estadoProjetado = historico.findLast((item) => publicados.has(item.operationId))?.estadoApos;
+    const divergencias = [
+      ...conferirAtivo(vestigio, ativo, hashRecalculado, { laudo, bancoAtrasado, estadoProjetado }), ...await conferirAnexo(vestigio, ativo),
+      ...conferirSequencia(ativo, historico),
+    ];
     divergencias.push(...conferirConjuntoDeOperacoes(historico, registros));
     const itemPorOperacao = new Map(historico.map((item) => [item.operationId, item]));
 
@@ -113,7 +166,11 @@ function criarCasosDoVerificador({ unidade, gateway, armazem }) {
     const lido = /^[1-9][0-9]{0,17}$/.test(String(id))
       ? await unidade.executar(async (repos) => {
         const encontrado = await repos.vestigios.buscarPorId(id);
-        return encontrado && { vestigio: encontrado, registros: await repos.ledger.listarDoVestigio(encontrado.id) };
+        return encontrado && {
+          vestigio: encontrado,
+          registros: await repos.ledger.listarDoVestigio(encontrado.id),
+          laudo: await repos.custodia.buscarLaudoVigente(encontrado.id),
+        };
       })
       : null;
     if (!lido) throw naoEncontrado('VESTIGIO_NAO_ENCONTRADO', 'Vestígio não encontrado.');
@@ -133,7 +190,7 @@ function criarCasosDoVerificador({ unidade, gateway, armazem }) {
 
     // Vestígio ANCORADO sem nenhuma linha PUBLICADA (linhas apagadas) também exige conferir o ledger.
     const { ativo, divergencias, eventos } = temConfirmada || vestigio.ancoragem === 'ANCORADO'
-      ? await conferirNoLedger(vestigio, operacoes, lido.registros, hashRecalculado)
+      ? await conferirNoLedger(vestigio, operacoes, lido.registros, hashRecalculado, lido.laudo)
       : { ativo: null, divergencias: [], eventos: [] };
     if (temConfirmada !== (vestigio.ancoragem === 'ANCORADO')) divergencias.push(DIVERGENCIAS.ANCORAGEM_INCONSISTENTE);
 

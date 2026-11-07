@@ -52,7 +52,7 @@ function exigirJsonNasEscritas(req, res, next) {
  */
 function criarApp({
   casosDeUsoDeSessao, casosDeUsoDeUsuarios, casosDeUsoDeTrocaDeSenha, casosDeUsoDeOperacoes,
-  casosDeUsoDeVestigios, casosDeUsoDeAnexos, casosDoVerificador, limiteDeAnexoBytes = LIMITE_PADRAO_DE_ANEXO_BYTES,
+  casosDeUsoDeVestigios, casosDeUsoDeCustodia, casosDeUsoDeAnexos, casosDoVerificador, limiteDeAnexoBytes = LIMITE_PADRAO_DE_ANEXO_BYTES,
   cookieSeguro = false, registrarErro = console.error,
 }) {
   const app = express();
@@ -165,6 +165,19 @@ function criarApp({
     app.post('/api/vestigios', autenticada(), rota(async (req, res) => {
       const { ator, origem } = req.contexto;
       res.status(202).json(await casosDeUsoDeVestigios.cadastrarVestigio({ ator, entrada: corpoDaRequisicao(req), origem }));
+    }));
+  }
+
+  if (casosDeUsoDeCustodia) {
+    app.post('/api/vestigios/:id/eventos', autenticada(), rota(async (req, res) => {
+      const { ator, origem } = req.contexto;
+      res.status(202).json(await casosDeUsoDeCustodia.registrarEvento({
+        ator, vestigioId: req.params.id, entrada: corpoDaRequisicao(req), origem,
+      }));
+    }));
+
+    app.get('/api/destinatarios', autenticada(), rota(async (req, res) => {
+      res.json({ destinatarios: await casosDeUsoDeCustodia.listarDestinatarios({ ator: req.contexto.ator }) });
     }));
   }
 

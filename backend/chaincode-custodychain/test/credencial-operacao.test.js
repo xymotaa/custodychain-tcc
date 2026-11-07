@@ -24,6 +24,17 @@ async function cenarioComPerito() {
   return { contrato, ctx, admin, perito };
 }
 
+/** Titular com VC de COLETOR (sem escopo): a operação padrão do harness é uma coleta válida dele. */
+async function cenarioComColetor() {
+  const contrato = new CustodyChainContract();
+  const ctx = contexto();
+  const admin = await iniciarComAdmin(contrato, ctx);
+  const coletor = gerarIdentidade('did:legal:delegate:coletor-op', 'did:legal:delegate:coletor-op#key-1');
+  await registrarEAtivar(contrato, ctx, admin, coletor, 'did:legal:delegate');
+  await contrato.EmitirCredencialPermissaoV2(ctx, JSON.stringify(criarVcPermissao(admin, { subjectDid: coletor.did, perfil: 'COLETOR' })));
+  return { contrato, ctx, admin, perito: coletor };
+}
+
 const escopoPericial = { processoId: '10', assetId: '42', operations: ['PERICIA_RECEBER', 'LACRE_ROMPER', 'LAUDO_EMITIR'] };
 
 test('emite a VC de permissão do próprio admin (sem escopo) e a verifica', async () => {
@@ -129,7 +140,7 @@ test('verificação reporta credencial inexistente, expirada e titular revogado'
 });
 
 test('registra operação assinada, é idempotente e recusa mesmo operationId com conteúdo diferente', async () => {
-  const { contrato, ctx, perito } = await cenarioComPerito();
+  const { contrato, ctx, perito } = await cenarioComColetor();
   const assinada = operacaoAssinada(perito);
 
   assert.equal(await contrato.RegistrarOperacaoAssinadaV1(ctx, JSON.stringify(assinada)), assinada.operationId);
@@ -138,12 +149,12 @@ test('registra operação assinada, é idempotente e recusa mesmo operationId co
   assert.equal(registro.formato, 'SIGNED_OPERATION_V1');
   assert.equal(registro.signedOperation.signature, assinada.signature);
 
-  const alterada = operacaoAssinada(perito, { payload: { assetId: '43', processoId: '10' } });
+  const alterada = operacaoAssinada(perito, { payload: { ...operacaoBase(perito).payload, hashVestigio: 'c'.repeat(64) } });
   await rejeitaCom(contrato.RegistrarOperacaoAssinadaV1(ctx, JSON.stringify(alterada)), 'CC_CONFLITO_IDEMPOTENCIA');
 });
 
 test('reenvio idempotente funciona mesmo expirado e depois da rotação da chave (sem consultar a chave atual)', async () => {
-  const { contrato, ctx, perito } = await cenarioComPerito();
+  const { contrato, ctx, perito } = await cenarioComColetor();
   const assinada = operacaoAssinada(perito);
   await contrato.RegistrarOperacaoAssinadaV1(ctx, JSON.stringify(assinada));
 
@@ -158,7 +169,7 @@ test('reenvio idempotente funciona mesmo expirado e depois da rotação da chave
 });
 
 test('mesmo hash com assinatura diferente no reenvio é conflito', async () => {
-  const { contrato, ctx, perito } = await cenarioComPerito();
+  const { contrato, ctx, perito } = await cenarioComColetor();
   const assinada = operacaoAssinada(perito);
   await contrato.RegistrarOperacaoAssinadaV1(ctx, JSON.stringify(assinada));
   const outraAssinatura = assinar(gerarIdentidade(perito.did, perito.keyId).privateKey, operacaoBase(perito));
@@ -166,7 +177,7 @@ test('mesmo hash com assinatura diferente no reenvio é conflito', async () => {
 });
 
 test('nova operação recusa assinatura inválida, janela vencida, DID inativo e chave sem capacidade', async () => {
-  const { contrato, ctx, perito } = await cenarioComPerito();
+  const { contrato, ctx, perito } = await cenarioComColetor();
   const impostor = gerarIdentidade(perito.did, perito.keyId);
   const forjada = { ...operacaoBase(perito), signature: assinar(impostor.privateKey, operacaoBase(perito)) };
   await rejeitaCom(contrato.RegistrarOperacaoAssinadaV1(ctx, JSON.stringify(forjada)), 'CC_ASSINATURA_INVALIDA');
@@ -188,9 +199,9 @@ test('nova operação recusa assinatura inválida, janela vencida, DID inativo e
 });
 
 test('envelope malformado, operação desconhecida e número não inteiro são recusados', async () => {
-  const { contrato, ctx, perito } = await cenarioComPerito();
+  const { contrato, ctx, perito } = await cenarioComColetor();
   const base = { operationId: 'urn:uuid:77777777-0000-0000-0000-000000000009' };
-  await rejeitaCom(contrato.RegistrarOperacaoAssinadaV1(ctx, JSON.stringify(operacaoAssinada(perito, { ...base, operation: 'OPERACAO_X' }))), 'CC_ENVELOPE_INVALIDO');
+  await rejeitaCom(contrato.RegistrarOperacaoAssinadaV1(ctx, JSON.stringify(operacaoAssinada(perito, { ...base, operation: 'OPERACAO_X' }))), 'CC_OPERACAO_DESCONHECIDA');
   await rejeitaCom(contrato.RegistrarOperacaoAssinadaV1(ctx, JSON.stringify({ ...operacaoBase(perito, { ...base, payload: { valor: 1.5 } }), signature: 'A'.repeat(86) })), 'CC_ENVELOPE_INVALIDO');
   await rejeitaCom(contrato.RegistrarOperacaoAssinadaV1(ctx, '[]'), 'CC_ENVELOPE_INVALIDO');
   await rejeitaCom(contrato.ObterOperacaoAssinadaV1(ctx, 'urn:uuid:77777777-0000-0000-0000-00000000000a'), 'CC_OPERACAO_NAO_ENCONTRADA');

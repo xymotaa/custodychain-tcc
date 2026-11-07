@@ -5,19 +5,26 @@
 'use strict';
 
 const { prefixoDoRE } = require('../domain/rotulos');
+const { ETAPA_E_FASE_POR_ESTADO } = require('../domain/estadosDoVestigio');
 const { lerInstante } = require('./instantes');
 
 const SELECIONAR_VESTIGIO = `
   SELECT v.id, v.rotulo_evidencia AS rotuloRE, v.rotulo_conjunto AS rotuloRC, v.processo_id AS processoId,
-         t.descricao AS tipo, v.descricao, l.numero AS lacre, v.estado, v.ancoragem, v.asset_ref AS assetRef,
+         t.descricao AS tipo, v.descricao, l.numero AS lacre, l.situacao AS lacreSituacao, v.estado, v.etapa_atual AS etapa, v.fase_atual AS fase,
+         v.ancoragem, v.asset_ref AS assetRef,
          v.hash_sha256 AS hashGravado, v.criador_id AS criadorId, v.custodiante_atual_id AS custodianteId,
          v.criado_em AS criadoEm, resp.id AS responsavelId, resp.nome AS responsavelNome, resp.did AS responsavelDid,
-         a.nome_arquivo AS anexoNome, a.tamanho_bytes AS anexoTamanho, a.hash_sha256 AS anexoSha256
+         a.nome_arquivo AS anexoNome, a.tamanho_bytes AS anexoTamanho, a.hash_sha256 AS anexoSha256,
+         m.id AS remessaId, m.origem_id AS remessaOrigemId, m.destino_id AS remessaDestinoId,
+         m.data_hora_saida AS remessaEm, m.estado_anterior AS remessaEstadoAnterior,
+         m.remessa_operation_id AS remessaOperationId, destino.did AS remessaDestinoDid
     FROM vestigio v
     JOIN tipo_vestigio t ON t.id = v.tipo_vestigio_id
     JOIN lacre l ON l.id = (SELECT MIN(id) FROM lacre WHERE vestigio_id = v.id)
     LEFT JOIN anexo a ON a.id = (SELECT MIN(id) FROM anexo WHERE vestigio_id = v.id)
-    LEFT JOIN interveniente resp ON resp.id = COALESCE(v.custodiante_atual_id, v.criador_id)`;
+    LEFT JOIN interveniente resp ON resp.id = COALESCE(v.custodiante_atual_id, v.criador_id)
+    LEFT JOIN movimentacao m ON m.id = (SELECT MAX(id) FROM movimentacao WHERE vestigio_id = v.id AND situacao = 'PENDENTE')
+    LEFT JOIN interveniente destino ON destino.id = m.destino_id`;
 
 const textoOuNulo = (valor) => (valor === null || valor === undefined ? null : String(valor));
 
@@ -29,7 +36,10 @@ const paraVestigio = (linha) => (linha ? {
   tipo: linha.tipo,
   descricao: linha.descricao,
   lacre: linha.lacre,
+  lacreSituacao: linha.lacreSituacao,
   estado: linha.estado,
+  etapa: Number(linha.etapa),
+  fase: linha.fase,
   ancoragem: linha.ancoragem,
   assetRef: linha.assetRef,
   hashGravado: linha.hashGravado,
@@ -42,6 +52,16 @@ const paraVestigio = (linha) => (linha ? {
   anexo: linha.anexoSha256
     ? { nome: linha.anexoNome, tamanho: Number(linha.anexoTamanho), sha256: linha.anexoSha256 }
     : null,
+  // Remessa PENDENTE mais recente. Só vale como "em trânsito" quando o estado já é EmTransporte (TX2 aplicada).
+  remessaPendente: linha.remessaId === null || linha.remessaId === undefined ? null : {
+    movimentacaoId: String(linha.remessaId),
+    origemId: String(linha.remessaOrigemId),
+    destinoId: String(linha.remessaDestinoId),
+    destinoDid: linha.remessaDestinoDid,
+    em: lerInstante(linha.remessaEm),
+    estadoAnterior: linha.remessaEstadoAnterior,
+    remessaOperationId: linha.remessaOperationId,
+  },
 } : null);
 
 function criarRepositorioDeVestigios(executor) {
@@ -114,11 +134,39 @@ function criarRepositorioDeVestigios(executor) {
 
     /** TX2 do cadastro: só agora o estado muda. Condicional a PENDENTE, então reaplicar é inofensivo. */
     async projetarCadastroConfirmado({ id, estado, custodianteId, em }) {
+      const { etapa, fase } = ETAPA_E_FASE_POR_ESTADO[estado];
       await executor.query(
-        `UPDATE vestigio SET estado = ?, ancoragem = 'ANCORADO', custodiante_atual_id = ?, atualizado_em = ?
+        `UPDATE vestigio SET estado = ?, etapa_atual = ?, fase_atual = ?, ancoragem = 'ANCORADO', custodiante_atual_id = ?,
+                atualizado_em = ?
           WHERE id = ? AND ancoragem = 'PENDENTE'`,
-        [estado, custodianteId, em, id],
+        [estado, etapa, fase, custodianteId, em, id],
       );
+    },
+
+    /**
+     * TX2 de cada operação de custódia: estado, etapa/fase e custodiante passam a refletir o ledger. A ordem por
+     * agregado (uma operação aberta por vestígio) garante que cada projeção parte do estado que a política previu.
+     */
+    async projetarEstado({ id, estado, custodianteId, em }) {
+      const { etapa, fase } = ETAPA_E_FASE_POR_ESTADO[estado];
+      await executor.query(
+        'UPDATE vestigio SET estado = ?, etapa_atual = ?, fase_atual = ?, custodiante_atual_id = ?, atualizado_em = ? WHERE id = ?',
+        [estado, etapa, fase, custodianteId, em, id],
+      );
+    },
+
+    /** Laudo emitido: o lacre do cadastro é rompido (LACRE_ROMPER foi fundido ao laudo). Só o lacre ainda intacto. */
+    async romperLacre({ vestigioId, rompidoPorId, em }) {
+      await executor.query(
+        "UPDATE lacre SET situacao = 'ROMPIDO', rompido_por_id = ?, rompido_em = ? WHERE vestigio_id = ? AND situacao = 'INTACTO'",
+        [rompidoPorId, em, vestigioId],
+      );
+    },
+
+    /** Serializa as operações sobre o mesmo vestígio (lê a linha travando-a até o fim da transação). */
+    async travarPorId(id) {
+      const [linhas] = await executor.query('SELECT id FROM vestigio WHERE id = ? FOR UPDATE', [id]);
+      return linhas.length > 0;
     },
 
     /** Rejeição definitiva do ledger: o estado do vestígio NÃO muda, só a situação da ancoragem. */

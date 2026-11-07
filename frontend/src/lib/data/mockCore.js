@@ -115,7 +115,7 @@ const comandos = {
   async [TIPOS_EVENTO.RECUSAR](base, vestigio, ator, { justificativa }) {
     const { transferencia } = exigirTransferenciaParaMim(vestigio, ator);
     exigir(typeof justificativa === 'string' && justificativa.trim().length >= JUSTIFICATIVA_MINIMA, `Informe uma justificativa com pelo menos ${JUSTIFICATIVA_MINIMA} caracteres.`);
-    return { novoEstado: estadoAposRecusa(vestigio.estado), responsavelId: transferencia.origemId, transferencia: null, detalhes: { justificativa: justificativa.trim(), origemId: transferencia.origemId } };
+    return { novoEstado: estadoAposRecusa(transferencia.estadoAnterior), responsavelId: transferencia.origemId, transferencia: null, detalhes: { justificativa: justificativa.trim(), origemId: transferencia.origemId } };
   },
 
   async [TIPOS_EVENTO.INICIAR_PERICIA](base, vestigio, ator) {

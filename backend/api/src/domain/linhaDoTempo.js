@@ -1,0 +1,37 @@
+// Autoria: Lucas Barros Mota (2026)
+// Como cada operação da outbox aparece na linha do tempo do vestígio (mesmos tipos de evento do mock do frontend).
+// Os estados "de" e "para" e os detalhes vêm do comando gravado na TX1 (comando_json), que só existe no MySQL.
+'use strict';
+
+const { EVENTOS, nomeDoEvento } = require('./tiposDeOperacao');
+const { ESTADOS_DO_VESTIGIO } = require('./estadosDoVestigio');
+
+const DESCRICOES = Object.freeze({
+  [EVENTOS.VESTIGIO_COLETA_REGISTRAR]: () => ({
+    tipo: 'cadastro', de: ESTADOS_DO_VESTIGIO.RECONHECIDO, para: ESTADOS_DO_VESTIGIO.COLETADO, detalhes: {},
+  }),
+  [EVENTOS.VESTIGIO_REMESSA_CRIAR]: (c) => ({
+    tipo: 'transferir', de: c.de, para: c.para, detalhes: { origemId: c.autorId, destinoId: c.destinoId },
+  }),
+  // A conferência de lacre mostra só o resultado: o número digitado nunca foi gravado (D8).
+  [EVENTOS.VESTIGIO_REMESSA_RECEBER]: (c) => ({
+    tipo: 'receber', de: c.de, para: c.para, detalhes: { origemId: c.origemId, lacreConferido: c.lacreConfere },
+  }),
+  [EVENTOS.VESTIGIO_REMESSA_RECUSAR]: (c) => ({
+    tipo: 'recusar', de: c.de, para: c.para, detalhes: { origemId: c.origemId, justificativa: c.motivo },
+  }),
+  [EVENTOS.VESTIGIO_PERICIA_INICIAR]: (c) => ({ tipo: 'iniciarPericia', de: c.de, para: c.para, detalhes: {} }),
+  [EVENTOS.VESTIGIO_LAUDO_EMITIR]: (c) => ({
+    tipo: 'emitirLaudo', de: c.de, para: c.para, detalhes: { lacreRompido: true, laudoVersao: c.laudoVersao },
+  }),
+  [EVENTOS.VESTIGIO_GUARDA_REGISTRAR]: (c) => ({ tipo: 'armazenar', de: c.de, para: c.para, detalhes: {} }),
+});
+
+/** `{ tipo, de, para, detalhes }` da operação, ou null se o evento não é de vestígio. */
+function descreverEvento(evento, comandoJson) {
+  const descrever = DESCRICOES[nomeDoEvento(evento)];
+  if (!descrever) return null;
+  return descrever(comandoJson ? JSON.parse(comandoJson) : {});
+}
+
+module.exports = { descreverEvento };

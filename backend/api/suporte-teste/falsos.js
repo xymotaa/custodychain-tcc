@@ -12,6 +12,7 @@ const { criarCasosDeUsoDeUsuarios } = require('../src/application/usuarios');
 const { criarCasosDeUsoDeTrocaDeSenha } = require('../src/application/trocaDeSenha');
 const { criarCasosDeUsoDeOperacoes } = require('../src/application/operacoes');
 const { criarCasosDeUsoDeVestigios } = require('../src/application/vestigios');
+const { criarCasosDeUsoDeCustodia } = require('../src/application/custodia');
 const { criarCasosDeUsoDeAnexos } = require('../src/application/anexos');
 const { criarCasosDoVerificador } = require('../src/application/verificador');
 const { criarArmazemDeAnexos } = require('../src/infra/armazemDeAnexos');
@@ -210,6 +211,7 @@ async function iniciarApi(opcoes = {}) {
     casosDeUsoDeTrocaDeSenha: criarCasosDeUsoDeTrocaDeSenha({ ...dependenciasDeEscrita, limitador }),
     casosDeUsoDeOperacoes: criarCasosDeUsoDeOperacoes({ unidade: banco.unidade }),
     casosDeUsoDeVestigios: criarCasosDeUsoDeVestigios({ ...dependenciasDeEscrita, armazem }),
+    casosDeUsoDeCustodia: criarCasosDeUsoDeCustodia(dependenciasDeEscrita),
     casosDeUsoDeAnexos: criarCasosDeUsoDeAnexos({ armazem }),
     casosDoVerificador: criarCasosDoVerificador({ unidade: banco.unidade, gateway, armazem }),
     limiteDeAnexoBytes: opcoes.limiteDeAnexoBytes,

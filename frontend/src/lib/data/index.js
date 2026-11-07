@@ -8,7 +8,8 @@
 //   listarVestigios() / obterVestigio(id)
 //   cadastrarVestigio({ processoId, tipo, descricao, lacre, anexo, arquivoAnexo, hashVestigio })
 //                                      (`arquivoAnexo` é o File: só o modo api o envia ao servidor; o mock o ignora)
-//   registrarEvento({ vestigioId, tipo, ...parametros })   (ver TIPOS_EVENTO)
+//   registrarEvento({ vestigioId, tipo, ...parametros })   (ver TIPOS_EVENTO) -> { para: <estado novo>, ... }
+//   listarDestinatarios()              -> [{ id, nome, perfil }]: quem pode receber uma remessa (sem o usuário logado)
 //   linhaDoTempo(vestigioId)           -> eventos em ordem
 //   verificarIntegridade(vestigioId)   -> { integro, hashRegistrado, hashRecalculado, eventos, ancoradoEm, txId, ... }
 //                                      no modo api, também `situacao` (VERIFICADO | PENDENTE | FALHA) e `divergencias`
@@ -22,7 +23,7 @@ import * as http from './httpAdapter.js';
 export const MODO_DADOS = import.meta.env?.VITE_DATA_MODE === 'api' ? 'api' : 'mock';
 
 const CONTRATO = ['login', 'logout', 'listarProcessos', 'listarVestigios', 'obterVestigio', 'cadastrarVestigio',
-  'registrarEvento', 'linhaDoTempo', 'verificarIntegridade', 'listarUsuarios', 'criarUsuario'];
+  'registrarEvento', 'listarDestinatarios', 'linhaDoTempo', 'verificarIntegridade', 'listarUsuarios', 'criarUsuario'];
 
 const adaptador = MODO_DADOS === 'api' ? http : mock;
 
@@ -36,7 +37,7 @@ export const ehSimulado = MODO_DADOS === 'mock';
 
 export const {
   login, logout, listarProcessos, listarVestigios, obterVestigio, cadastrarVestigio,
-  registrarEvento, linhaDoTempo, verificarIntegridade, listarUsuarios, criarUsuario,
+  registrarEvento, listarDestinatarios, linhaDoTempo, verificarIntegridade, listarUsuarios, criarUsuario,
 } = adaptador;
 
 export const trocarSenha = adaptador.trocarSenha;

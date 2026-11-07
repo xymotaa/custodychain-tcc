@@ -7,47 +7,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { iniciarPilhaReal } = require('../suporte-teste/pilhaReal');
-const { calcularHashDoVestigio } = require('../src/domain/hashVestigio');
 const { sha256Hex } = require('../src/infra/armazemDeAnexos');
 
-const SENHA_INICIAL = 'senha-inicial-12';
-const NOVA_SENHA = 'nova-senha-bem-forte';
-const DESCRICAO = 'Pistola calibre .40 apreendida na rua das Mangueiras';
-const LACRE = 'LAC-SEGREDO-77';
+const { DESCRICAO, LACRE, comPilha, cenario, entradaDe, cadastrar, ativoNoLedger } = require('../suporte-teste/cenarioDeVestigios');
 
-const comPilha = async (opcoes, corpo) => {
-  const pilha = await iniciarPilhaReal(opcoes);
-  try { await corpo(pilha); } finally { await pilha.fechar(); }
-};
-
-/** Cria o usuário pelo admin, troca a senha provisória e devolve o cookie já liberado. */
-async function usuarioPronto(api, cookieAdmin, login, perfil) {
-  const criado = await api.chamar('POST', '/api/usuarios', { corpo: { nome: 'Fulano de Tal', senha: SENHA_INICIAL, login, perfil }, cookie: cookieAdmin });
-  assert.equal(criado.status, 202, JSON.stringify(criado.corpo));
-  await api.drenar();
-  const cookie = await api.cookieDeEntrada(login, SENHA_INICIAL);
-  const troca = await api.chamar('POST', '/api/sessao/senha', { corpo: { senhaAtual: SENHA_INICIAL, novaSenha: NOVA_SENHA }, cookie });
-  assert.equal(troca.status, 202);
-  await api.drenar();
-  return cookie;
-}
-
-async function cenario(api, perfis = ['coletor']) {
-  const cookieAdmin = await api.cookieDeEntrada();
-  const cookies = { administrador: cookieAdmin };
-  for (const perfil of perfis) cookies[perfil] = await usuarioPronto(api, cookieAdmin, `u-${perfil}`, perfil);
-  return cookies;
-}
-
-const entradaDe = (extras = {}) => {
-  const base = { processoId: '1', tipo: 'Aparelho celular', descricao: DESCRICAO, lacre: LACRE, anexo: null, ...extras };
-  return { ...base, hashVestigio: calcularHashDoVestigio({ ...base, anexoSha256: base.anexo?.sha256 }) };
-};
-const cadastrar = (api, cookie, entrada = entradaDe()) => api.chamar('POST', '/api/vestigios', { corpo: entrada, cookie });
 const enviarAnexo = (api, cookie, conteudo, sha256 = sha256Hex(conteudo), tipo = 'application/octet-stream') =>
   api.chamar('PUT', `/api/anexos/${sha256}`, { bruto: conteudo, tipo, cookie });
-const ativoNoLedger = async (api, assetRef) => JSON.parse(await api.ledger.avaliar('LerAtivo', assetRef));
 
 test('cadastro: 202 grava só a intenção; o estado muda na TX2, depois da confirmação do ledger', async () => {
   await comPilha({}, async (api) => {

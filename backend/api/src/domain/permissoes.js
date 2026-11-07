@@ -8,7 +8,7 @@ const { acessoNegado } = require('./erros');
 
 const ACOES_POR_PERFIL = Object.freeze({
   cadastrar: ['CUSTODIA', 'COLETOR'],
-  movimentar: ['CUSTODIA', 'COLETOR'],
+  movimentar: ['CUSTODIA', 'COLETOR', 'PERITO'], // o Perito devolve à Central depois da perícia (D2)
   receber: ['CUSTODIA', 'PERITO'], // receber e recusar
   iniciarPericia: ['PERITO'],
   emitirLaudo: ['PERITO'],

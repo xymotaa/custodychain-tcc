@@ -67,6 +67,10 @@ export const linhaDoTempo = (vestigioId) => comBase((b) => b.db.eventos[vestigio
 
 export const verificarIntegridade = (vestigioId) => comBase((b) => verificar(b, vestigioId));
 
+/** Candidatos a destinatário: usuários que podem receber, menos quem está logado. */
+export const listarDestinatarios = () =>
+  comBase((b) => b.db.usuarios.filter((u) => u.id !== usuarioLogado().id && pode(u.perfil, 'receber')).map(semSenha));
+
 export const listarUsuarios = () => comBase((b) => b.db.usuarios.map(semSenha));
 
 export const criarUsuario = ({ nome, login: nomeLogin, senha, perfil }) =>

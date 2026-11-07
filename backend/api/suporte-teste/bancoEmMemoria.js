@@ -7,6 +7,7 @@
 
 const crypto = require('node:crypto');
 const { prefixoDoRE } = require('../src/domain/rotulos');
+const { ETAPA_E_FASE_POR_ESTADO } = require('../src/domain/estadosDoVestigio');
 
 const METODO_DID_POR_PERFIL = Object.freeze({
   ADMIN: 'did:legal:admin', CUSTODIA: 'did:legal:custodian', COLETOR: 'did:legal:delegate',
@@ -31,9 +32,13 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
   const linhasDoLedger = [];
   const eventosDeAuditoria = [];
   const linhasDeVestigio = [];
+  const movimentacoes = [];
+  const pericias = [];
+  const laudos = [];
+  const armazenamentos = [];
   const processos = PROCESSOS_SINTETICOS.map((pseudonimo, i) => ({ id: String(i + 1), pseudonimo }));
   const tipos = TIPOS_DE_VESTIGIO.map((descricao, i) => ({ id: String(i + 1), descricao }));
-  const proximo = { usuario: 2, ledger: 1, vestigio: 1 };
+  const proximo = { usuario: 2, ledger: 1, vestigio: 1, movimentacao: 1, pericia: 1, laudo: 1, armazenamento: 1 };
   const falhas = { auditoria: null, rotuloDuplicado: 0 };
 
   const intervenientes = {
@@ -76,6 +81,11 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
     },
     async buscarCredencialDePermissaoVigente(titularId) {
       return credenciais.filter((c) => c.titularId === String(titularId)).at(-1) ?? null;
+    },
+    async listarAptosPorPerfis({ perfisCodigos, agora: instante }) {
+      return [...usuarios.values()].filter((u) => u.situacao === 'ATIVO' && u.identidadeEstado === 'ATIVA'
+        && perfisCodigos.includes(u.perfilCodigo)
+        && credenciais.some((c) => c.titularId === u.id && c.validaAte.getTime() > instante.getTime()));
     },
   };
 
@@ -184,7 +194,7 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
       const id = String(proximo.vestigio++);
       linhasDeVestigio.push({
         id, processoId: String(processoId), tipoId: String(tipoId), rotuloRE, rotuloRC, descricao, hashGravado: hashVestigio, assetRef,
-        criadorId: String(criadorId), custodianteId: null, estado, ancoragem: 'PENDENTE', criadoEm: agora(), lacres: [], anexos: [],
+        criadorId: String(criadorId), custodianteId: null, estado, etapa: 1, fase: 'EXTERNA', ancoragem: 'PENDENTE', criadoEm: agora(), lacres: [], anexos: [],
       });
       return id;
     },
@@ -192,15 +202,25 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
       if (linhasDeVestigio.some((v) => v.lacres.some((l) => l.numero.toLowerCase() === numero.toLowerCase()))) {
         throw duplicado("Duplicate entry for key 'lacre.uq_lacre_numero'");
       }
-      linhasDeVestigio.find((v) => v.id === String(vestigioId)).lacres.push({ numero, aplicadoPorId, aplicadoEm });
+      linhasDeVestigio.find((v) => v.id === String(vestigioId)).lacres.push({ numero, aplicadoPorId, aplicadoEm, situacao: 'INTACTO' });
     },
     async inserirAnexo({ vestigioId, tipo, nomeArquivo, caminhoRelativo, hashSha256, tamanhoBytes, enviadoPorId }) {
       linhasDeVestigio.find((v) => v.id === String(vestigioId)).anexos.push({ tipo, nomeArquivo, caminhoRelativo, hashSha256, tamanhoBytes, enviadoPorId });
     },
     async projetarCadastroConfirmado({ id, estado, custodianteId }) {
       const v = linhasDeVestigio.find((x) => x.id === String(id));
-      if (v?.ancoragem === 'PENDENTE') Object.assign(v, { estado, ancoragem: 'ANCORADO', custodianteId: String(custodianteId) });
+      if (v?.ancoragem === 'PENDENTE') {
+        Object.assign(v, { estado, ...ETAPA_E_FASE_POR_ESTADO[estado], ancoragem: 'ANCORADO', custodianteId: String(custodianteId) });
+      }
     },
+    async projetarEstado({ id, estado, custodianteId }) {
+      Object.assign(linhasDeVestigio.find((x) => x.id === String(id)), { estado, ...ETAPA_E_FASE_POR_ESTADO[estado], custodianteId: String(custodianteId) });
+    },
+    async romperLacre({ vestigioId, rompidoPorId, em }) {
+      const lacre = linhasDeVestigio.find((x) => x.id === String(vestigioId)).lacres.find((l) => l.situacao === 'INTACTO');
+      if (lacre) Object.assign(lacre, { situacao: 'ROMPIDO', rompidoPorId: String(rompidoPorId), rompidoEm: em });
+    },
+    async travarPorId(id) { return linhasDeVestigio.some((x) => x.id === String(id)); },
     async marcarAncoragemFalha(id) {
       const v = linhasDeVestigio.find((x) => x.id === String(id));
       if (v?.ancoragem === 'PENDENTE') v.ancoragem = 'FALHA';
@@ -210,6 +230,15 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
     async listar() { return linhasDeVestigio.map(paraVestigio); },
   };
 
+  /** A remessa PENDENTE mais recente do vestígio (o SQL usa MAX(id) com situacao = 'PENDENTE'). */
+  function remessaPendenteDe(v) {
+    const remessa = movimentacoes.filter((m) => m.vestigioId === v.id && m.situacao === 'PENDENTE').at(-1);
+    return remessa ? {
+      movimentacaoId: remessa.id, origemId: remessa.origemId, destinoId: remessa.destinoId, destinoDid: usuarios.get(remessa.destinoId)?.did ?? null,
+      em: remessa.dataHoraSaida, estadoAnterior: remessa.estadoAnterior, remessaOperationId: remessa.remessaOperationId,
+    } : null;
+  }
+
   /** Mesma junção do SQL: tipo, primeiro lacre e primeiro anexo, e o responsável (custodiante ou, antes da confirmação, criador). */
   function paraVestigio(v) {
     if (!v) return null;
@@ -218,12 +247,99 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
     return {
       id: v.id, rotuloRE: v.rotuloRE, rotuloRC: v.rotuloRC, processoId: v.processoId,
       tipo: tipos.find((t) => t.id === v.tipoId).descricao, descricao: v.descricao, lacre: v.lacres[0].numero,
-      estado: v.estado, ancoragem: v.ancoragem, assetRef: v.assetRef, hashGravado: v.hashGravado, criadorId: v.criadorId,
+      lacreSituacao: v.lacres[0].situacao, estado: v.estado, etapa: v.etapa, fase: v.fase, ancoragem: v.ancoragem, assetRef: v.assetRef, hashGravado: v.hashGravado, criadorId: v.criadorId,
       custodianteId: v.custodianteId, criadoEm: v.criadoEm, responsavelId: responsavel?.id ?? null,
       responsavelNome: responsavel?.nome ?? null, responsavelDid: responsavel?.did ?? null,
       anexo: anexo ? { nome: anexo.nomeArquivo, tamanho: anexo.tamanhoBytes, sha256: anexo.hashSha256 } : null,
+      remessaPendente: remessaPendenteDe(v),
     };
   }
+
+
+  const custodia = {
+    movimentacoes, pericias, laudos, armazenamentos,
+    async inserirRemessa({ vestigioId, origemId, destinoId, criadoPorId, estadoAnterior, remessaOperationId, saidaEm }) {
+      if (movimentacoes.some((m) => m.remessaOperationId === remessaOperationId)) {
+        throw duplicado("Duplicate entry for key 'movimentacao.uq_movimentacao_remessa_operation'");
+      }
+      const id = String(proximo.movimentacao++);
+      movimentacoes.push({
+        id, vestigioId: String(vestigioId), tipo: 'REMESSA', etapa: 6, situacao: 'PENDENTE', origemId: String(origemId), destinoId: String(destinoId),
+        criadoPorId: String(criadoPorId), aprovadoPorId: null, motivoRecusa: null, estadoAnterior, remessaOperationId,
+        lacreConfere: null, dataHoraSaida: saidaEm, dataHoraChegada: null,
+      });
+      return id;
+    },
+    async projetarRemessaAceita({ id, aprovadoPorId, lacreConfere, em }) {
+      const m = movimentacoes.find((x) => x.id === String(id));
+      if (m?.situacao !== 'PENDENTE') return;
+      // Mesmo CHECK do banco (ck_movimentacao_rn16): quem criou não aprova.
+      if (String(aprovadoPorId) === m.criadoPorId) throw new Error('ck_movimentacao_rn16');
+      Object.assign(m, { situacao: 'ACEITA', aprovadoPorId: String(aprovadoPorId), lacreConfere, dataHoraChegada: em });
+    },
+    async projetarRemessaRecusada({ id, recusadaPorId, motivo, em }) {
+      const m = movimentacoes.find((x) => x.id === String(id));
+      if (m?.situacao !== 'PENDENTE') return;
+      if (String(recusadaPorId) === m.criadoPorId) throw new Error('ck_movimentacao_rn16');
+      Object.assign(m, { situacao: 'RECUSADA', aprovadoPorId: String(recusadaPorId), motivoRecusa: motivo, dataHoraChegada: em });
+    },
+    async marcarRemessaFalha(id) {
+      const m = movimentacoes.find((x) => x.id === String(id));
+      if (m?.situacao === 'PENDENTE') m.situacao = 'FALHA';
+    },
+    async buscarRemessa(id) {
+      const m = movimentacoes.find((x) => x.id === String(id));
+      return m ? {
+        id: m.id, vestigioId: m.vestigioId, situacao: m.situacao, lacreConfere: m.lacreConfere, motivoRecusa: m.motivoRecusa,
+        aprovadoPorId: m.aprovadoPorId, estadoAnterior: m.estadoAnterior, remessaOperationId: m.remessaOperationId,
+      } : null;
+    },
+    async inserirPericiaEmExecucao({ vestigioId, processoId, peritoId, em }) {
+      const id = String(proximo.pericia++);
+      pericias.push({ id, vestigioId: String(vestigioId), processoId: String(processoId), peritoId: String(peritoId), situacao: 'EM_EXECUCAO', recebidaEm: em, concluidaEm: null });
+      return id;
+    },
+    async buscarUltimaPericia(vestigioId) {
+      const p = pericias.filter((x) => x.vestigioId === String(vestigioId)).at(-1);
+      return p ? { id: p.id, situacao: p.situacao } : null;
+    },
+    async concluirPericia({ id, em }) {
+      const p = pericias.find((x) => x.id === String(id));
+      if (p?.situacao === 'EM_EXECUCAO') Object.assign(p, { situacao: 'CONCLUIDA', concluidaEm: em });
+    },
+    async maiorVersaoDoLaudo(vestigioId) {
+      return Math.max(0, ...laudos.filter((l) => pericias.find((p) => p.id === l.periciaId).vestigioId === String(vestigioId)).map((l) => l.versao));
+    },
+    async buscarLaudoVigente(vestigioId) {
+      const confirmados = await custodia.listarLaudosConfirmados(vestigioId);
+      return confirmados.at(-1) ?? null;
+    },
+    async listarLaudosConfirmados(vestigioId) {
+      return laudos
+        .filter((l) => l.assinadoEm && pericias.find((p) => p.id === l.periciaId).vestigioId === String(vestigioId))
+        .sort((a, b) => a.versao - b.versao)
+        .map((l) => ({ id: l.id, numero: l.numero, versao: l.versao, conteudo: l.conteudo, hashLaudo: l.hashLaudo, hashVestigios: l.hashVestigios, assinadoEm: l.assinadoEm }));
+    },
+    async inserirLaudo({ periciaId, numero, versao, laudoAnteriorId, conteudo, hashLaudo, hashVestigios }) {
+      if (laudos.some((l) => l.numero === numero && l.versao === versao)) throw duplicado("Duplicate entry for key 'laudo.uq_laudo_numero_versao'");
+      const id = String(proximo.laudo++);
+      laudos.push({ id, periciaId: String(periciaId), numero, versao, laudoAnteriorId, conteudo, hashLaudo, hashVestigios, assinadoPorId: null, assinadoEm: null });
+      return id;
+    },
+    async confirmarLaudo({ id, assinadoPorId, em }) {
+      const l = laudos.find((x) => x.id === String(id));
+      if (l && !l.assinadoEm) Object.assign(l, { assinadoPorId: String(assinadoPorId), assinadoEm: em });
+    },
+    async inserirArmazenamento({ vestigioId, recebidoPorId, em }) {
+      const id = String(proximo.armazenamento++);
+      armazenamentos.push({ id, vestigioId: String(vestigioId), situacao: 'GUARDADO', recebidoPorId: String(recebidoPorId), entradaEm: em });
+      return id;
+    },
+    async buscarArmazenamentoAtual(vestigioId) {
+      const a = armazenamentos.filter((x) => x.vestigioId === String(vestigioId) && x.situacao === 'GUARDADO').at(-1);
+      return a ? { id: a.id, recebidoPorId: a.recebidoPorId } : null;
+    },
+  };
 
   const auditoria = {
     eventos: eventosDeAuditoria,
@@ -239,6 +355,10 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
     linhas: linhasDoLedger.map(copiaDaLinha),
     eventos: eventosDeAuditoria.map(copiaDaLinha),
     vestigios: structuredClone(linhasDeVestigio),
+    movimentacoes: structuredClone(movimentacoes),
+    pericias: structuredClone(pericias),
+    laudos: structuredClone(laudos),
+    armazenamentos: structuredClone(armazenamentos),
     proximo: { ...proximo },
   });
   function restaurar(foto) {
@@ -248,18 +368,22 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
     restaurarLista(linhasDoLedger, foto.linhas);
     restaurarLista(eventosDeAuditoria, foto.eventos);
     linhasDeVestigio.splice(0, linhasDeVestigio.length, ...structuredClone(foto.vestigios));
+    movimentacoes.splice(0, movimentacoes.length, ...structuredClone(foto.movimentacoes));
+    pericias.splice(0, pericias.length, ...structuredClone(foto.pericias));
+    laudos.splice(0, laudos.length, ...structuredClone(foto.laudos));
+    armazenamentos.splice(0, armazenamentos.length, ...structuredClone(foto.armazenamentos));
     Object.assign(proximo, foto.proximo);
   }
 
   let fila = Promise.resolve();
   const unidade = {
-    intervenientes, ledger, vestigios, auditoria,
+    intervenientes, ledger, vestigios, custodia, auditoria,
     /** Transação serializada com rollback; as chamadas concorrentes esperam a vez, como no banco real. */
     executar(trabalho) {
       const execucao = fila.then(async () => {
         const foto = instantaneo();
         try {
-          return await trabalho({ intervenientes, ledger, vestigios, auditoria });
+          return await trabalho({ intervenientes, ledger, vestigios, custodia, auditoria });
         } catch (erro) {
           restaurar(foto);
           throw erro;

@@ -9,6 +9,72 @@ const { ESTADOS_DO_VESTIGIO } = require('../domain/estadosDoVestigio');
 
 const lerComando = (operacao) => JSON.parse(operacao.comandoJson);
 
+/**
+ * Projeções do ciclo de custódia. O estado de domínio só muda aqui, depois que o ledger confirmou, e os campos
+ * "para"/custodiante vêm do comando gravado na TX1 (calculado pela mesma tabela de transições do chaincode).
+ */
+function criarProjetoresDeCustodia(agora) {
+  const auditar = (tx, acao, comando) => tx.auditoria.registrar({
+    acao, entidade: 'vestigio', registroId: comando.vestigioId, intervenienteId: comando.autorId,
+  });
+  const mudarEstado = (tx, comando, custodianteId) => tx.vestigios.projetarEstado({
+    id: comando.vestigioId, estado: comando.para, custodianteId, em: agora(),
+  });
+
+  return {
+    // Em trânsito a custódia continua com quem remeteu.
+    [EVENTOS.VESTIGIO_REMESSA_CRIAR]: async (tx, operacao) => {
+      const comando = lerComando(operacao);
+      await mudarEstado(tx, comando, comando.autorId);
+      await auditar(tx, 'REMESSA_CRIADA', comando);
+    },
+
+    [EVENTOS.VESTIGIO_REMESSA_RECEBER]: async (tx, operacao) => {
+      const comando = lerComando(operacao);
+      await tx.custodia.projetarRemessaAceita({
+        id: comando.movimentacaoId, aprovadoPorId: comando.autorId, lacreConfere: comando.lacreConfere, em: agora(),
+      });
+      await mudarEstado(tx, comando, comando.autorId);
+      await auditar(tx, comando.lacreConfere ? 'REMESSA_ACEITA' : 'LACRE_DIVERGENTE', comando);
+    },
+
+    // RN19: volta ao estado anterior e a custódia retorna a quem criou a remessa.
+    [EVENTOS.VESTIGIO_REMESSA_RECUSAR]: async (tx, operacao) => {
+      const comando = lerComando(operacao);
+      await tx.custodia.projetarRemessaRecusada({ id: comando.movimentacaoId, recusadaPorId: comando.autorId, motivo: comando.motivo, em: agora() });
+      await mudarEstado(tx, comando, comando.origemId);
+      await auditar(tx, 'REMESSA_RECUSADA', comando);
+    },
+
+    [EVENTOS.VESTIGIO_PERICIA_INICIAR]: async (tx, operacao) => {
+      const comando = lerComando(operacao);
+      await tx.custodia.inserirPericiaEmExecucao({
+        vestigioId: comando.vestigioId, processoId: comando.processoId, peritoId: comando.autorId, em: agora(),
+      });
+      await mudarEstado(tx, comando, comando.autorId);
+      await auditar(tx, 'PERICIA_INICIADA', comando);
+    },
+
+    // LACRE_ROMPER foi fundido ao laudo: emitir o laudo rompe o lacre.
+    [EVENTOS.VESTIGIO_LAUDO_EMITIR]: async (tx, operacao) => {
+      const comando = lerComando(operacao);
+      await tx.custodia.confirmarLaudo({ id: comando.laudoId, assinadoPorId: comando.autorId, em: agora() });
+      const pericia = await tx.custodia.buscarUltimaPericia(comando.vestigioId);
+      if (pericia) await tx.custodia.concluirPericia({ id: pericia.id, em: agora() });
+      await tx.vestigios.romperLacre({ vestigioId: comando.vestigioId, rompidoPorId: comando.autorId, em: agora() });
+      await mudarEstado(tx, comando, comando.autorId);
+      await auditar(tx, 'LAUDO_EMITIDO', comando);
+    },
+
+    [EVENTOS.VESTIGIO_GUARDA_REGISTRAR]: async (tx, operacao) => {
+      const comando = lerComando(operacao);
+      await tx.custodia.inserirArmazenamento({ vestigioId: comando.vestigioId, recebidoPorId: comando.autorId, em: agora() });
+      await mudarEstado(tx, comando, comando.autorId);
+      await auditar(tx, 'VESTIGIO_ARMAZENADO', comando);
+    },
+  };
+}
+
 function criarProjetores({ carteira, agora = () => new Date() }) {
   return {
     [EVENTOS.USUARIO_REGISTRAR_DID]: async (tx, operacao) => {
@@ -43,6 +109,8 @@ function criarProjetores({ carteira, agora = () => new Date() }) {
       await tx.auditoria.registrar({ acao: 'SENHA_TROCADA', intervenienteId, registroId: intervenienteId });
     },
 
+    ...criarProjetoresDeCustodia(agora),
+
     // Só depois da confirmação do ledger o vestígio deixa de ser "intenção": estado, custodiante e ancoragem.
     [EVENTOS.VESTIGIO_COLETA_REGISTRAR]: async (tx, operacao) => {
       const { vestigioId, autorId } = lerComando(operacao);
@@ -62,6 +130,12 @@ function criarProjetoresDeFalha() {
   return {
     [EVENTOS.VESTIGIO_COLETA_REGISTRAR]: async (tx, operacao) => {
       await tx.vestigios.marcarAncoragemFalha(lerComando(operacao).vestigioId);
+    },
+
+    // As demais operações de custódia não deixam rastro de domínio a desfazer, exceto a remessa PENDENTE da TX1
+    // (o laudo recusado fica sem `assinado_em`, ou seja, nunca foi confirmado).
+    [EVENTOS.VESTIGIO_REMESSA_CRIAR]: async (tx, operacao) => {
+      await tx.custodia.marcarRemessaFalha(lerComando(operacao).movimentacaoId);
     },
   };
 }

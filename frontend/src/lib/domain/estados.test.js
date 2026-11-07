@@ -10,9 +10,12 @@ const VALIDAS = [
   [E.EM_TRANSPORTE, E.CUSTODIA_COMPROMETIDA],
   [E.RECEBIDO, E.EM_PERICIA],
   [E.RECEBIDO, E.ARMAZENADO],
+  [E.RECEBIDO, E.EM_TRANSPORTE], // D2
   [E.EM_PERICIA, E.PERICIADO],
   [E.PERICIADO, E.ARMAZENADO],
+  [E.PERICIADO, E.EM_TRANSPORTE], // D2
   [E.CUSTODIA_COMPROMETIDA, E.ARMAZENADO],
+  [E.CUSTODIA_COMPROMETIDA, E.EM_TRANSPORTE], // D2
   [E.ARMAZENADO, E.DESCARTADO],
 ];
 
@@ -46,7 +49,14 @@ test('estado desconhecido falha cedo', () => {
   assert.throws(() => estadosSeguintes('Inexistente'), /Estado desconhecido/);
 });
 
-test('RN19: recusa em trânsito reverte para Coletado; fora de trânsito é erro', () => {
-  assert.equal(estadoAposRecusa(E.EM_TRANSPORTE), E.COLETADO);
-  assert.throws(() => estadoAposRecusa(E.RECEBIDO));
+test('RN19: a recusa devolve o estado anterior à remessa (D2: de qualquer estado que transporta)', () => {
+  for (const anterior of [E.COLETADO, E.RECEBIDO, E.PERICIADO, E.CUSTODIA_COMPROMETIDA]) {
+    assert.equal(estadoAposRecusa(anterior), anterior);
+  }
+});
+
+test('RN19: estado anterior que não transporta é erro', () => {
+  assert.throws(() => estadoAposRecusa(E.EM_PERICIA));
+  assert.throws(() => estadoAposRecusa(E.EM_TRANSPORTE));
+  assert.throws(() => estadoAposRecusa(E.ARMAZENADO));
 });

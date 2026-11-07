@@ -3,7 +3,7 @@
 // Usa o papel "app" do banco: SELECT/INSERT/UPDATE apenas (RN03).
 'use strict';
 
-const { lerInstante } = require('./instantes');
+const { lerInstante, formatarInstante } = require('./instantes');
 
 const COLUNAS = `
   i.id, i.login, i.nome, i.did, i.senha_hash AS senhaHash, i.deve_trocar_senha AS deveTrocarSenha,
@@ -28,6 +28,18 @@ function criarRepositorioDeIntervenientes(executor) {
 
     async listar() {
       const [linhas] = await executor.query(`${BASE} ORDER BY i.id`);
+      return linhas.map(paraUsuario);
+    },
+
+    /** Usuários ativos, com identidade ativa e VC de permissão vigente, dos perfis dados (candidatos a destinatário). */
+    async listarAptosPorPerfis({ perfisCodigos, agora }) {
+      const [linhas] = await executor.query(
+        `${BASE} WHERE i.situacao = 'ATIVO' AND i.identidade_estado = 'ATIVA' AND p.codigo IN (?)
+            AND EXISTS (SELECT 1 FROM credencial c WHERE c.titular_id = i.id AND c.tipo = 'PERMISSAO'
+                          AND c.situacao = 'VIGENTE' AND c.valida_ate > ?)
+          ORDER BY i.id`,
+        [perfisCodigos, formatarInstante(agora)],
+      );
       return linhas.map(paraUsuario);
     },
 
