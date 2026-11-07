@@ -2,6 +2,8 @@
 
 Autoria: Lucas Barros Mota (2026)
 
+> **Atualização (Fatia 6, ver `fatia-6-*.md`):** o worker da outbox agora roda `OUTBOX_CONCORRENCIA` laços de drenagem (padrão 4) em vez de um só; a reivindicação atômica e a ordem por agregado não mudaram. Em operações assinadas, a resposta do gateway traz `txId` e `bloco`, que a TX2 grava em `registro_ledger.tx_hash` e `bloco`.
+
 ## O que entrega
 - **Outbox genérica** sobre `registro_ledger` (worker no mesmo processo da API, com lease, backoff e expiração).
 - **Gestão de usuários no backend** (T-10): `GET /api/usuarios` e `POST /api/usuarios` (somente administrador, RN07).

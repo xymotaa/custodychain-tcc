@@ -169,6 +169,11 @@ function criarApp({
       res.json({ vestigio: await casosDeUsoDeVestigios.obterVestigio({ id: req.params.id }) });
     }));
 
+    // DP-7: o texto do laudo só sai para os perfis de verificar (o Coletor não lê).
+    app.get('/api/vestigios/:id/laudos', autenticada(), rota(async (req, res) => {
+      res.json({ laudos: await casosDeUsoDeVestigios.listarLaudos({ ator: req.contexto.ator, id: req.params.id }) });
+    }));
+
     app.get('/api/vestigios/:id/linha-do-tempo', autenticada(), rota(async (req, res) => {
       res.json({ eventos: await casosDeUsoDeVestigios.linhaDoTempo({ id: req.params.id }) });
     }));
@@ -200,6 +205,11 @@ function criarApp({
   }
 
   if (casosDoVerificador) {
+    app.get('/api/vestigios/:id/pacote-verificacao', autenticada(), rota(async (req, res) => {
+      const { ator, origem } = req.contexto;
+      res.json(await casosDoVerificador.emitirPacoteDeVerificacao({ ator, id: req.params.id, origem }));
+    }));
+
     app.get('/api/vestigios/:id/integridade', autenticada(), rota(async (req, res) => {
       res.json(await casosDoVerificador.verificarIntegridade({ ator: req.contexto.ator, id: req.params.id }));
     }));

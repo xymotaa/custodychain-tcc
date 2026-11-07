@@ -1,0 +1,8 @@
+{
+  "name": "custodychain-verificador-externo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Verificador externo (V1): confere um pacote de verificação contra o ledger, lendo só pelo peer da Org2.",
+  "engines": { "node": ">=22.13" },
+  "scripts": { "test": "node --test" }
+}

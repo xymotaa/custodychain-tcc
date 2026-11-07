@@ -4,7 +4,7 @@
 // REAIS: cria usuários sintéticos (coletor, central e perito; ou usa os informados), cadastra três vestígios
 // sintéticos e percorre o ciclo:
 //   A) transferir, receber com lacre ERRADO -> CustodiaComprometida (RN21);
-//   B) transferir, receber com lacre certo, perícia, laudo, devolução à Central, Armazenado, verificador Íntegro;
+//   B) transferir, receber com lacre certo, perícia (rompe o lacre), laudo, reselagem, devolução à Central, Armazenado, verificador Íntegro;
 //   C) transferir, recusa -> volta a Coletado (RN19).
 // No fim confere que NENHUM texto de caso (descrição, lacre digitado, justificativa, laudo, login) está no ledger.
 // Senhas só pelo ambiente do operador e nunca impressas; as dos usuários criados aqui são geradas em memória:
@@ -39,14 +39,18 @@ describe('E2E ciclo de custódia (wallet + gateway + chaincode + MySQL reais)', 
   const vestigios = {};
   const textosDeCaso = [];
   const caso = (rotulo) => {
-    const dados = { tipo: 'Documento', descricao: `Envelope sintético E2E ${rotulo} ${sufixo}`, lacre: `E2E-${rotulo}-${sufixo}` };
-    textosDeCaso.push(dados.descricao, dados.lacre);
+    const dados = { tipo: 'Documento', descricao: `Envelope sintético E2E ${rotulo} ${sufixo}`, lacre: `E2E-${rotulo}-${sufixo}`,
+      localColeta: `Local sintético E2E ${rotulo} ${sufixo}`, dataHoraColeta: new Date(Date.now() - 60_000).toISOString(),
+    };
+    textosDeCaso.push(dados.descricao, dados.lacre, dados.localColeta);
     return dados;
   };
   const LACRE_ERRADO = `E2E-ERRADO-${sufixo}`;
   const JUSTIFICATIVA = `Recusa sintética do ensaio ${sufixo}`;
   const CONCLUSAO = `Laudo sintético do ensaio ${sufixo}`;
-  textosDeCaso.push(LACRE_ERRADO, JUSTIFICATIVA, CONCLUSAO);
+  const MOTIVO_DO_ROMPIMENTO = `Rompimento sintético do ensaio ${sufixo}`;
+  const LACRE_NOVO = `E2E-NOVO-${sufixo}`;
+  textosDeCaso.push(LACRE_ERRADO, JUSTIFICATIVA, CONCLUSAO, MOTIVO_DO_ROMPIMENTO, LACRE_NOVO);
 
   before(async () => {
     const config = lerConfig();
@@ -168,13 +172,14 @@ describe('E2E ciclo de custódia (wallet + gateway + chaincode + MySQL reais)', 
     await evento('central', b.id, { tipo: 'receber', lacreInformado: b.lacre }, 'Recebido');
     await evento('central', b.id, { tipo: 'transferir', destinoId: usuarios.perito.id }, 'EmTransporte');
     await evento('perito', b.id, { tipo: 'receber', lacreInformado: b.lacre }, 'Recebido');
-    await evento('perito', b.id, { tipo: 'iniciarPericia' }, 'EmPericia');
+    await evento('perito', b.id, { tipo: 'iniciarPericia', justificativa: MOTIVO_DO_ROMPIMENTO }, 'EmPericia');
     await evento('perito', b.id, { tipo: 'emitirLaudo', conclusao: CONCLUSAO }, 'Periciado');
+    await evento('perito', b.id, { tipo: 'resselar', novoLacre: LACRE_NOVO }, 'Periciado');
     await evento('perito', b.id, { tipo: 'transferir', destinoId: usuarios.central.id }, 'EmTransporte');
-    await evento('central', b.id, { tipo: 'receber', lacreInformado: b.lacre }, 'Recebido');
+    await evento('central', b.id, { tipo: 'receber', lacreInformado: LACRE_NOVO }, 'Recebido');
     await evento('central', b.id, { tipo: 'armazenar' }, 'Armazenado');
     const linha = (await chamar('GET', `/api/vestigios/${b.id}/linha-do-tempo`, { cookie: sessoes.admin })).corpo.eventos;
-    assert.equal(linha.length, 10);
+    assert.equal(linha.length, 11);
     assert.ok(linha.every((e) => e.confirmado));
   });
 

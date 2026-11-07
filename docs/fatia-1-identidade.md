@@ -2,6 +2,8 @@
 
 Autoria: Lucas Barros Mota (2026)
 
+> **Atualização (Fatia 6, ver `fatia-6-*.md`):** `./custody.sh` ganhou `verificar-trilha` (conferência da trilha de auditoria, somente leitura). O gateway agora responde `{operationId, txId, bloco}` em `POST /v2/operacoes`.
+
 ## Componentes (todos em 127.0.0.1)
 - `backend/wallet` (porta `WALLET_PORT`, 3010): chaves Ed25519 cifradas pela senha de login (scrypt N=32768 assíncrono + AES-256-GCM, AAD did/keyId), sessões em memória (30 min ocioso, 8 h absoluto), `signing_log` com 409 em operationId conflitante. Não existe rota de exportação de chave. SQLite `backend/wallet/data/wallet.db` (0600, fora do git).
 - `backend/gateway` (porta `GATEWAY_PORT`, 3001; 3000 é do gateway original do Loffi): identidade Fabric única Org1MSP, token de serviço, sem CORS, erros por código `CC_*` (`backend/contracts/chaincode-error-codes.json`). **Pendência (Fatia 5): sem TLS, apenas HTTP em loopback.**

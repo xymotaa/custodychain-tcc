@@ -53,7 +53,7 @@ const LIMITE_CREDENCIAL = 16384;
 const LIMITE_OPERACAO = 32768;
 
 const OPERACOES_PERMITIDAS_EM_VC = new Set([
-  'PERICIA_INICIAR', 'PERICIA_RECEBER', 'LACRE_ROMPER', 'LAUDO_EMITIR', 'AMOSTRA_FRACIONAR', 'AMOSTRA_UNIFICAR',
+  'PERICIA_INICIAR', 'PERICIA_RECEBER', 'LACRE_ROMPER', 'LACRE_RESSELAR', 'LAUDO_EMITIR', 'AMOSTRA_FRACIONAR', 'AMOSTRA_UNIFICAR',
   'AMOSTRA_CONSUMIR', 'AMOSTRA_EXAURIR', 'COLETA_REGISTRAR', 'REMESSA_CRIAR', 'REMESSA_RECEBER',
   'REMESSA_RECUSAR', 'GUARDA_REGISTRAR', 'DESTINACAO_SOLICITAR', 'DESTINACAO_APROVAR', 'DESTINACAO_RECUSAR',
 ]);
@@ -63,7 +63,7 @@ const ESCOPO_POR_PERFIL = Object.freeze({
   PERITO: {
     metodoDid: 'did:legal:expert', exigeAtivo: true,
     operacoes: [
-      'PERICIA_INICIAR', 'PERICIA_RECEBER', 'LACRE_ROMPER', 'LAUDO_EMITIR', 'REMESSA_CRIAR', 'REMESSA_RECEBER', 'REMESSA_RECUSAR',
+      'PERICIA_INICIAR', 'PERICIA_RECEBER', 'LACRE_ROMPER', 'LACRE_RESSELAR', 'LAUDO_EMITIR', 'REMESSA_CRIAR', 'REMESSA_RECEBER', 'REMESSA_RECUSAR',
       'AMOSTRA_FRACIONAR', 'AMOSTRA_UNIFICAR', 'AMOSTRA_CONSUMIR', 'AMOSTRA_EXAURIR',
     ],
   },
@@ -562,6 +562,7 @@ class CustodyChainContract extends Contract {
 
   async RegistrarOperacaoAssinadaV1(ctx, operacaoJson) {
     this._exigirMspEscrita(ctx);
+    const txId = ctx.stub.getTxID();
     const operacao = this._lerOperacaoAssinada(operacaoJson);
     this._validarOperacaoAssinada(operacao);
 
@@ -593,7 +594,7 @@ class CustodyChainContract extends Contract {
     if (!this._documentoAtivoV2(signatario)) {
       throw erroCC(CODIGOS.ESTADO_INVALIDO, 'DID do signatário não está ativo para publicar a operação.');
     }
-    const efeito = await this._prepararEfeito(ctx, operacao, signatario);
+    const efeito = await this._prepararEfeito(ctx, operacao, signatario, txId);
 
     await this._gravar(ctx, chave, {
       operationId: operacao.operationId,
@@ -608,7 +609,7 @@ class CustodyChainContract extends Contract {
       signedOperation: operacao,
       registradaEm: this._agora(ctx),
     });
-    await this._gravarNovoEstadoDoAtivo(ctx, operacao, hashOperacao, efeito);
+    await this._gravarNovoEstadoDoAtivo(ctx, operacao, hashOperacao, efeito, txId);
     return operacao.operationId;
   }
 
@@ -640,11 +641,11 @@ class CustodyChainContract extends Contract {
    * Valida o payload (esquema fechado), a permissão do signatário (RN17) e a regra de domínio da operação.
    * Não escreve nada: devolve o ASSET que ficará gravado (sem seq e ultimoOperationHash, que vêm depois).
    */
-  async _prepararEfeito(ctx, operacao, signatario) {
+  async _prepararEfeito(ctx, operacao, signatario, txId) {
     const nome = operacao.operation;
     const payload = validarPayload(nome, operacao.payload);
     await this._exigirPermissaoDaOperacao(ctx, operacao, signatario);
-    if (nome === 'COLETA_REGISTRAR') return this._prepararColeta(ctx, operacao, payload);
+    if (nome === 'COLETA_REGISTRAR') return this._prepararColeta(ctx, operacao, payload, txId);
     const ativo = await this._obterAtivo(ctx, payload.assetRef);
     const proximo = aplicarOperacao({
       nomeDaOperacao: nome, payload, ativo, signerDid: operacao.signerDid, operationId: operacao.operationId,
@@ -653,7 +654,7 @@ class CustodyChainContract extends Contract {
     return proximo;
   }
 
-  async _prepararColeta(ctx, operacao, payload) {
+  async _prepararColeta(ctx, operacao, payload, txId) {
     const chaveAtivo = ctx.stub.createCompositeKey(PREFIXO_ATIVO, [payload.assetRef]);
     if (!estadoVazio(await ctx.stub.getState(chaveAtivo))) {
       throw erroCC(CODIGOS.ATIVO_JA_EXISTE, 'Já existe um ativo com este assetRef.');
@@ -666,12 +667,15 @@ class CustodyChainContract extends Contract {
       hashVestigio: payload.hashVestigio,
       ...(payload.anexoSha256 === undefined ? {} : { anexoSha256: payload.anexoSha256 }),
       criadoEm: agora,
-      criadoEmTx: ctx.stub.getTxID(),
+      criadoEmTx: txId,
     };
   }
 
-  /** Grava ASSET e o índice AOP: a coleta cria o ativo em seq 1; as demais operações incrementam a seq. */
-  async _gravarNovoEstadoDoAtivo(ctx, operacao, hashOperacao, conteudo) {
+  /**
+   * Grava ASSET e o índice AOP: a coleta cria o ativo em seq 1; as demais operações incrementam a seq. C2: o índice
+   * guarda o id da transação que registrou a operação (é o `txId` que a linha do tempo e o verificador mostram).
+   */
+  async _gravarNovoEstadoDoAtivo(ctx, operacao, hashOperacao, conteudo, txId) {
     const seq = (conteudo.seq ?? 0) + 1;
     const ativo = { ...conteudo, seq, ultimoOperationHash: hashOperacao };
     await this._gravar(ctx, ctx.stub.createCompositeKey(PREFIXO_ATIVO, [ativo.assetRef]), ativo);
@@ -682,6 +686,7 @@ class CustodyChainContract extends Contract {
       operationHashSha256: hashOperacao,
       signerDid: operacao.signerDid,
       estadoApos: ativo.estado,
+      txId,
       registradaEm: this._agora(ctx),
     });
   }

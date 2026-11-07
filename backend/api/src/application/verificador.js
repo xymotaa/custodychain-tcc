@@ -8,11 +8,15 @@
 
 const { naoEncontrado, ledgerIndisponivel } = require('../domain/erros');
 const { exigirPermissao } = require('../domain/permissoes');
-const { calcularHashDoVestigio } = require('../domain/hashVestigio');
+const { calcularHashDoVestigio, dadosAncoraveis } = require('../domain/hashVestigio');
 const { lerOperacaoGravada } = require('../domain/envelopeAssinado');
 const { hashDoLaudo, hashDosVestigios } = require('../domain/laudo');
+const { hashCanonico } = require('../../../shared/c14n.cjs');
 const { ESTADOS_DO_VESTIGIO } = require('../domain/estadosDoVestigio');
 const { ErroDeServico } = require('../infra/clienteDeServico');
+const { exigirVestigio } = require('./precondicoes');
+
+const FORMATO_DO_PACOTE = 'custodychain-pacote-v1';
 
 const DIVERGENCIAS = Object.freeze({
   HASH_DO_VESTIGIO: 'HASH_DO_VESTIGIO',
@@ -32,6 +36,7 @@ const DIVERGENCIAS = Object.freeze({
   REMESSA_DIVERGENTE: 'REMESSA_DIVERGENTE',
   LAUDO_DIVERGENTE: 'LAUDO_DIVERGENTE',
   DESTINACAO_DIVERGENTE: 'DESTINACAO_DIVERGENTE',
+  LACRE_DIVERGENTE: 'LACRE_DIVERGENTE',
 });
 
 const CODIGOS_DE_AUSENCIA = new Set(['CC_ATIVO_NAO_ENCONTRADO', 'CC_OPERACAO_NAO_ENCONTRADA']);
@@ -95,7 +100,7 @@ function criarCasosDoVerificador({ unidade, gateway, armazem }) {
     }
     if (vestigio.estado !== ativo.estado) divergencias.push(DIVERGENCIAS.ESTADO);
     if (vestigio.responsavelDid !== ativo.custodianDid) divergencias.push(DIVERGENCIAS.CUSTODIANTE);
-    divergencias.push(...conferirRemessa(vestigio, ativo), ...conferirLaudo(ativo, laudo, hashRecalculado), ...conferirDestinacao(vestigio, ativo));
+    divergencias.push(...conferirRemessa(vestigio, ativo), ...conferirLaudo(ativo, laudo, hashRecalculado), ...conferirDestinacao(vestigio, ativo), ...conferirLacre(vestigio, ativo));
     return divergencias;
   }
 
@@ -121,6 +126,21 @@ function criarCasosDoVerificador({ unidade, gateway, armazem }) {
         && concluidaNoLedger.aprovadorDid === noBancoConcluida.aprovadorDid
         && concluidaNoLedger.solicitacaoOperationId === noBancoConcluida.solicitacaoOperationId);
     return pendenteConfere && concluidaConfere ? [] : [DIVERGENCIAS.DESTINACAO_DIVERGENTE];
+  }
+
+  /**
+   * R1: o lacre do MySQL tem de reproduzir o ledger: rompido ou não e, depois de uma reselagem, o hashLacre (que amarra
+   * o número anterior, o novo e o motivo do rompimento, todos textos que só o MySQL guarda).
+   */
+  function conferirLacre(vestigio, ativo) {
+    if (vestigio.lacreRompido !== (ativo.lacreRompido === true)) return [DIVERGENCIAS.LACRE_DIVERGENTE];
+    const reselado = vestigio.lacreAnteriorNumero !== null;
+    if (reselado !== Boolean(ativo.hashLacre)) return [DIVERGENCIAS.LACRE_DIVERGENTE];
+    if (!reselado) return [];
+    const esperado = hashCanonico({
+      lacreAnterior: vestigio.lacreAnteriorNumero, lacreNovo: vestigio.lacreVigente, justificativa: vestigio.lacreAnteriorJustificativa,
+    });
+    return esperado === ativo.hashLacre ? [] : [DIVERGENCIAS.LACRE_DIVERGENTE];
   }
 
   function conferirRemessa(vestigio, ativo) {
@@ -182,12 +202,17 @@ function criarCasosDoVerificador({ unidade, gateway, armazem }) {
     const eventos = [];
     for (const [indice, operacao] of operacoes.entries()) {
       if (operacao.estado !== 'PUBLICADO') {
-        eventos.push({ seq: indice + 1, ok: null });
+        eventos.push({ seq: indice + 1, ok: null, txId: null, bloco: null });
         continue;
       }
-      const falhas = await conferirOperacao(operacao, itemPorOperacao.get(operacao.operationId));
+      const item = itemPorOperacao.get(operacao.operationId);
+      const falhas = await conferirOperacao(operacao, item);
       divergencias.push(...falhas);
-      eventos.push({ seq: indice + 1, ok: falhas.length === 0 });
+      // C3: o txId é o do ÍNDICE DO LEDGER (autoridade); o bloco é o do recibo guardado no MySQL.
+      eventos.push({
+        seq: indice + 1, ok: falhas.length === 0, txId: item?.txId ?? null,
+        bloco: operacao.bloco === null || operacao.bloco === undefined ? null : Number(operacao.bloco),
+      });
     }
     return { ativo, divergencias, eventos };
   }
@@ -217,7 +242,7 @@ function criarCasosDoVerificador({ unidade, gateway, armazem }) {
     if (!temConfirmada && vestigio.ancoragem !== 'ANCORADO') {
       return {
         ...base, situacao: vestigio.ancoragem === 'FALHA' ? 'FALHA' : 'PENDENTE', integro: false, hashRegistrado: null,
-        eventos: operacoes.map((_, i) => ({ seq: i + 1, ok: null })), ancoradoEm: null, txId: null, divergencias: [],
+        eventos: operacoes.map((_, i) => ({ seq: i + 1, ok: null, txId: null, bloco: null })), ancoradoEm: null, txId: null, divergencias: [],
       };
     }
 
@@ -235,7 +260,25 @@ function criarCasosDoVerificador({ unidade, gateway, armazem }) {
     };
   }
 
-  return { verificarIntegridade };
+  /**
+   * V1: o pacote que o verificador externo (backend/verificador-externo) confere SÓ contra o ledger: o assetRef e os
+   * dados ancoráveis (os mesmos que geram o hashVestigio). Contém texto de caso, por isso é restrito a quem verifica e
+   * cada emissão é auditada.
+   */
+  async function emitirPacoteDeVerificacao({ ator, id, origem = {} }) {
+    exigirPermissao(ator, 'verificar');
+    const vestigio = await exigirVestigio(unidade, id);
+    await unidade.auditoria.registrar({
+      ...origem, intervenienteId: ator.id, acao: 'PACOTE_VERIFICACAO_EMITIDO', entidade: 'vestigio', registroId: vestigio.id,
+    });
+    return {
+      formato: FORMATO_DO_PACOTE,
+      assetRef: vestigio.assetRef,
+      dadosAncoraveis: dadosAncoraveis({ ...vestigio, anexoSha256: vestigio.anexo?.sha256 }),
+    };
+  }
+
+  return { verificarIntegridade, emitirPacoteDeVerificacao };
 }
 
 module.exports = { criarCasosDoVerificador, DIVERGENCIAS };

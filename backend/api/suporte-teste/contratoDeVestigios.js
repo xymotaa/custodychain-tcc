@@ -10,6 +10,7 @@ const { anoUnico } = require('./anoUnico');
 const HASH = 'a'.repeat(64);
 const HASH_DO_ANEXO = 'b'.repeat(64);
 const AGORA = new Date('2027-01-15T08:00:00.000Z');
+const DATA_HORA_DA_COLETA = new Date('2027-01-15T07:30:15.123Z');
 
 /**
  * @param {object} cfg
@@ -40,6 +41,7 @@ function definirContratoDeVestigios({ test, criarAmbiente }) {
     const id = await unidade.vestigios.inserir({
       processoId: processo.id, tipoId: tipo.id, rotuloRE: rotuloRE ?? `RE-${anoUnico()}-0001`, rotuloRC, descricao: 'Smartphone preto, tela trincada.',
       hashVestigio: HASH, assetRef, criadorId, estado: 'Reconhecido',
+      localColeta: 'Sala 3, Delegacia Central', dataHoraColeta: DATA_HORA_DA_COLETA,
     });
     await unidade.vestigios.inserirLacre({ vestigioId: id, numero: lacre, aplicadoPorId: criadorId, aplicadoEm: AGORA });
     if (anexo) {
@@ -72,12 +74,46 @@ function definirContratoDeVestigios({ test, criarAmbiente }) {
       [id, processo.id, 'Aparelho celular', lacre, 'Reconhecido', 'PENDENTE', null, criador, criador],
     );
     assert.equal(v.descricao, 'Smartphone preto, tela trincada.');
+    assert.equal(v.localColeta, 'Sala 3, Delegacia Central');
+    assert.equal(v.dataHoraColeta.toISOString(), DATA_HORA_DA_COLETA.toISOString(), 'L1: o instante da coleta volta idêntico (UTC, ms)');
     assert.equal(v.hashGravado, HASH);
     assert.deepEqual(v.anexo, { nome: 'foto.jpg', tamanho: 1234, sha256: HASH_DO_ANEXO });
     assert.match(v.responsavelDid, /^did:legal:delegate:/);
     assert.ok(v.criadoEm instanceof Date);
     assert.equal((await unidade.vestigios.buscarPorRotuloDeEvidencia(v.rotuloRE)).id, id);
     assert.equal((await unidade.vestigios.buscarPorId('999999999')), null);
+  }));
+
+  test('R1: lacre vigente = maior id que não é reserva; rompimento guarda a justificativa; o substituto reservado só vigora ao ativar', () => comAmbiente(async (unidade) => {
+    const criador = await criarUsuario(unidade);
+    const { id, lacre } = await criarVestigio(unidade, criador);
+    let v = await unidade.vestigios.buscarPorId(id);
+    assert.deepEqual([v.lacreVigente, v.lacreRompido, v.lacreAnteriorNumero], [lacre, false, null]);
+
+    await unidade.vestigios.romperLacre({ vestigioId: id, rompidoPorId: criador, em: AGORA, justificativa: 'Exame do aparelho.' });
+    v = await unidade.vestigios.buscarPorId(id);
+    assert.deepEqual([v.lacreVigente, v.lacreRompido, v.lacreVigenteJustificativa], [lacre, true, 'Exame do aparelho.']);
+
+    const novo = `LAC-NOVO-${unico()}`;
+    const reservadoId = await unidade.vestigios.inserirLacre({
+      vestigioId: id, numero: novo, aplicadoPorId: criador, aplicadoEm: AGORA, lacreAnteriorId: v.lacreVigenteId, situacao: 'SUBSTITUIDO',
+    });
+    assert.match(reservadoId, /^[1-9]\d*$/);
+    v = await unidade.vestigios.buscarPorId(id);
+    assert.deepEqual([v.lacreVigente, v.lacreRompido], [lacre, true], 'a reserva não é o lacre vigente');
+    await assert.rejects(
+      unidade.vestigios.inserirLacre({ vestigioId: id, numero: novo, aplicadoPorId: criador, aplicadoEm: AGORA }),
+      (erro) => erro.code === 'ER_DUP_ENTRY' && /uq_lacre_numero/.test(erro.message),
+    );
+
+    await unidade.vestigios.ativarLacreSubstituto({ id: reservadoId });
+    await unidade.vestigios.ativarLacreSubstituto({ id: reservadoId });
+    v = await unidade.vestigios.buscarPorId(id);
+    assert.deepEqual(
+      [v.lacre, v.lacreVigente, v.lacreRompido, v.lacreAnteriorNumero, v.lacreAnteriorJustificativa],
+      [lacre, novo, false, lacre, 'Exame do aparelho.'],
+      'o lacre do cadastro segue o mesmo (hashVestigio); o vigente é o novo',
+    );
   }));
 
   test('confirmação do ledger (TX2) muda estado, ancoragem e custodiante uma única vez; a falha só toca a ancoragem', () => comAmbiente(async (unidade) => {

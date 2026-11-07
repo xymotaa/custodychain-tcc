@@ -18,6 +18,13 @@ const {
 const HASH_LAUDO = 'c'.repeat(64);
 const HASH_LAUDO_V2 = 'd'.repeat(64);
 const HASH_JUSTIFICATIVA = 'e'.repeat(64);
+const HASH_LACRE = '1'.repeat(64);
+const HASH_LACRE_V2 = '2'.repeat(64);
+
+/** R1: iniciar a perícia rompe o lacre (só o hash da justificativa vai ao ledger). */
+const INICIO_DE_PERICIA = { justificativaHash: HASH_JUSTIFICATIVA };
+const iniciarPericia = (c, perito) => c.enviar(perito, 'PERICIA_INICIAR', INICIO_DE_PERICIA);
+const resselar = (c, perito, hashLacre = HASH_LACRE) => c.enviar(perito, 'LACRE_RESSELAR', { hashLacre });
 
 const recusar = (c, quem, remessa) =>
   c.enviar(quem, 'REMESSA_RECUSAR', { remessaOperationId: remessa.operationId, justificativaHash: HASH_JUSTIFICATIVA });
@@ -31,8 +38,9 @@ async function chegarAPericiado(c) {
   await chegarARecebido(c);
   const paraPerito = await remeter(c, c.pessoas.central, c.pessoas.perito);
   await receber(c, c.pessoas.perito, paraPerito);
-  await c.enviar(c.pessoas.perito, 'PERICIA_INICIAR', {});
+  await iniciarPericia(c, c.pessoas.perito);
   await emitirLaudo(c, c.pessoas.perito);
+  await resselar(c, c.pessoas.perito);
 }
 
 test('ciclo completo: Coletado, EmTransporte, Recebido, EmPericia, Periciado, devolução à Central, Armazenado', async () => {
@@ -55,7 +63,7 @@ test('ciclo completo: Coletado, EmTransporte, Recebido, EmPericia, Periciado, de
 
   const r2 = await remeter(c, central, perito); // D2: a partir de Recebido
   await receber(c, perito, r2);
-  await c.enviar(perito, 'PERICIA_INICIAR', {});
+  await iniciarPericia(c, perito);
   assert.equal((await c.ativo()).estado, 'EmPericia');
   await emitirLaudo(c, perito);
   ativo = await c.ativo();
@@ -63,6 +71,7 @@ test('ciclo completo: Coletado, EmTransporte, Recebido, EmPericia, Periciado, de
   assert.equal(ativo.laudoVersao, 1);
   assert.equal(ativo.hashLaudo, HASH_LAUDO);
 
+  await resselar(c, perito); // R1: o lacre rompido na perícia é substituído antes da devolução
   const r3 = await remeter(c, perito, central); // D2: devolução à Central depois da perícia
   await receber(c, central, r3);
   assert.equal((await c.ativo()).estado, 'Recebido');
@@ -77,15 +86,16 @@ test('histórico em ordem de seq, seq incrementa e ultimoOperationHash encadeia 
   const c = await cenario();
   await chegarAPericiado(c);
   const historico = JSON.parse(await c.contrato.HistoricoDoAtivo(c.ctx, ASSET_REF));
-  assert.deepEqual(historico.map((item) => item.seq), [1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(historico.map((item) => item.seq), [1, 2, 3, 4, 5, 6, 7, 8]);
   assert.deepEqual(historico.map((item) => item.operation), [
     'COLETA_REGISTRAR', 'REMESSA_CRIAR', 'REMESSA_RECEBER', 'REMESSA_CRIAR', 'REMESSA_RECEBER', 'PERICIA_INICIAR', 'LAUDO_EMITIR',
+    'LACRE_RESSELAR',
   ]);
   assert.deepEqual(historico.map((item) => item.estadoApos), [
-    'Coletado', 'EmTransporte', 'Recebido', 'EmTransporte', 'Recebido', 'EmPericia', 'Periciado',
+    'Coletado', 'EmTransporte', 'Recebido', 'EmTransporte', 'Recebido', 'EmPericia', 'Periciado', 'Periciado',
   ]);
   const ativo = await c.ativo();
-  assert.equal(ativo.seq, 7);
+  assert.equal(ativo.seq, 8);
   assert.equal(ativo.ultimoOperationHash, historico.at(-1).operationHashSha256);
   const sop = JSON.parse(await c.contrato.ObterOperacaoAssinadaV1(c.ctx, historico.at(-1).operationId));
   assert.equal(sop.operationHashSha256, ativo.ultimoOperationHash);
@@ -99,8 +109,8 @@ test('perfil sem permissão: cada operação recusa os perfis fora da matriz de 
     ['REMESSA_CRIAR', externo, { destinoDid: central.did, destinoCredencialId: central.credencialId }],
     ['REMESSA_RECEBER', coletor, { remessaOperationId: c.novoId(), lacreConfere: true }],
     ['REMESSA_RECUSAR', coletor, { remessaOperationId: c.novoId(), justificativaHash: HASH_JUSTIFICATIVA }],
-    ['PERICIA_INICIAR', central, {}],
-    ['PERICIA_INICIAR', coletor, {}],
+    ['PERICIA_INICIAR', central, INICIO_DE_PERICIA],
+    ['PERICIA_INICIAR', coletor, INICIO_DE_PERICIA],
     ['LAUDO_EMITIR', central, { hashLaudo: HASH_LAUDO, hashVestigios: hashDosVestigios(HASH_VESTIGIO), laudoVersao: 1 }],
     ['GUARDA_REGISTRAR', coletor, {}],
     ['GUARDA_REGISTRAR', perito, {}],
@@ -118,7 +128,7 @@ test('RN08: só o perito emite laudo, e só o custodiante dele', async () => {
   await chegarARecebido(c);
   const paraPerito = await remeter(c, c.pessoas.central, c.pessoas.perito);
   await receber(c, c.pessoas.perito, paraPerito);
-  await c.enviar(c.pessoas.perito, 'PERICIA_INICIAR', {});
+  await iniciarPericia(c, c.pessoas.perito);
   await rejeitaCom(emitirLaudo(c, c.pessoas.coletor), 'CC_NAO_AUTORIZADO');
   await rejeitaCom(emitirLaudo(c, c.pessoas.central), 'CC_NAO_AUTORIZADO');
   assert.equal((await c.ativo()).estado, 'EmPericia');
@@ -129,7 +139,7 @@ test('não-custodiante: quem não tem a custódia não remete, não inicia perí
   await chegarARecebido(c); // custodiante: central
   await rejeitaCom(remeter(c, c.pessoas.outraCentral, c.pessoas.perito), 'CC_NAO_E_CUSTODIANTE');
   await rejeitaCom(c.enviar(c.pessoas.outraCentral, 'GUARDA_REGISTRAR', {}), 'CC_NAO_E_CUSTODIANTE');
-  await rejeitaCom(c.enviar(c.pessoas.perito, 'PERICIA_INICIAR', {}), 'CC_NAO_E_CUSTODIANTE');
+  await rejeitaCom(iniciarPericia(c, c.pessoas.perito), 'CC_NAO_E_CUSTODIANTE');
   assert.equal((await c.ativo()).seq, 3);
 });
 
@@ -153,13 +163,13 @@ test('estado inválido: a política recusa operações fora da tabela de transi�
 
 test('estado inválido: perícia e laudo só nos estados certos; ativo inexistente é 404', async () => {
   const c = await cenario();
-  await rejeitaCom(c.enviar(c.pessoas.perito, 'PERICIA_INICIAR', {}), 'CC_ATIVO_NAO_ENCONTRADO');
+  await rejeitaCom(iniciarPericia(c, c.pessoas.perito), 'CC_ATIVO_NAO_ENCONTRADO');
   await chegarARecebido(c);
   const paraPerito = await remeter(c, c.pessoas.central, c.pessoas.perito);
   await receber(c, c.pessoas.perito, paraPerito);
   await rejeitaCom(emitirLaudo(c, c.pessoas.perito), 'CC_TRANSICAO_INVALIDA'); // Recebido, sem iniciar a perícia
-  await c.enviar(c.pessoas.perito, 'PERICIA_INICIAR', {});
-  await rejeitaCom(c.enviar(c.pessoas.perito, 'PERICIA_INICIAR', {}), 'CC_TRANSICAO_INVALIDA'); // já EmPericia
+  await iniciarPericia(c, c.pessoas.perito);
+  await rejeitaCom(iniciarPericia(c, c.pessoas.perito), 'CC_TRANSICAO_INVALIDA'); // já EmPericia
   await rejeitaCom(remeter(c, c.pessoas.perito, c.pessoas.central), 'CC_TRANSICAO_INVALIDA'); // EmPericia não transporta
   await rejeitaCom(c.enviar(c.pessoas.perito, 'GUARDA_REGISTRAR', {}), 'CC_NAO_AUTORIZADO');
 });
@@ -228,8 +238,9 @@ test('RN19: a recusa volta ao estado anterior e devolve a custódia a quem remet
 
   const r4 = await remeter(c, central, perito);
   await receber(c, perito, r4);
-  await c.enviar(perito, 'PERICIA_INICIAR', {});
+  await iniciarPericia(c, perito);
   await emitirLaudo(c, perito);
+  await resselar(c, perito);
   const r5 = await remeter(c, perito, central); // de Periciado
   await recusar(c, central, r5);
   ativo = await c.ativo();
@@ -257,6 +268,89 @@ test('RN21: lacre divergente leva a CustodiaComprometida, com o destino como cus
   await c.enviar(central, 'GUARDA_REGISTRAR', {});
   ativo = await c.ativo();
   assert.equal(ativo.estado, 'Armazenado');
+});
+
+test('C2: cada operação do histórico guarda o txId próprio; o reenvio idempotente não cria nem altera índice', async () => {
+  const c = await cenario();
+  const { coletor, central } = c.pessoas;
+  await coletar(c);
+  const remessa = await remeter(c, coletor, central);
+  await receber(c, central, remessa);
+  const historico = JSON.parse(await c.contrato.HistoricoDoAtivo(c.ctx, ASSET_REF));
+  const txIds = historico.map((item) => item.txId);
+  assert.equal(txIds.length, 3);
+  assert.ok(txIds.every((txId) => /^tx\d+$/.test(txId)));
+  assert.equal(new Set(txIds).size, 3, 'uma transação por operação');
+
+  await c.contrato.RegistrarOperacaoAssinadaV1(c.ctx, JSON.stringify(remessa));
+  assert.deepEqual(JSON.parse(await c.contrato.HistoricoDoAtivo(c.ctx, ASSET_REF)), historico);
+});
+
+test('R1: iniciar a perícia rompe o lacre; remessa e guarda recusam com CC_LACRE_ROMPIDO até a reselagem', async () => {
+  const c = await cenario();
+  const { central, perito } = c.pessoas;
+  await chegarARecebido(c);
+  await receber(c, perito, await remeter(c, central, perito));
+  assert.equal((await c.ativo()).lacreRompido, undefined, 'recebido: o lacre segue intacto');
+
+  await iniciarPericia(c, perito);
+  assert.equal((await c.ativo()).lacreRompido, true);
+  await rejeitaCom(remeter(c, perito, central), 'CC_TRANSICAO_INVALIDA'); // EmPericia não transporta (a transição vem antes)
+  await emitirLaudo(c, perito);
+  await rejeitaCom(remeter(c, perito, central), 'CC_LACRE_ROMPIDO');
+  assert.equal((await c.ativo()).estado, 'Periciado');
+});
+
+test('R1: LACRE_RESSELAR só pelo Perito custodiante, com o vestígio Periciado e o lacre rompido; não muda o estado', async () => {
+  const c = await cenario();
+  const { central, perito, coletor } = c.pessoas;
+  await chegarARecebido(c);
+  await receber(c, perito, await remeter(c, central, perito));
+  await rejeitaCom(resselar(c, perito), 'CC_TRANSICAO_INVALIDA'); // Recebido, lacre intacto
+  await iniciarPericia(c, perito);
+  await rejeitaCom(resselar(c, perito), 'CC_TRANSICAO_INVALIDA'); // EmPericia: ainda sem laudo
+  await emitirLaudo(c, perito);
+
+  await rejeitaCom(resselar(c, central), 'CC_NAO_AUTORIZADO');
+  await rejeitaCom(resselar(c, coletor), 'CC_NAO_AUTORIZADO');
+  const antes = await c.ativo();
+  await resselar(c, perito, HASH_LACRE);
+  const depois = await c.ativo();
+  assert.deepEqual([depois.estado, depois.lacreRompido, depois.hashLacre, depois.seq], ['Periciado', false, HASH_LACRE, antes.seq + 1]);
+  assert.equal(depois.custodianDid, perito.did);
+  const historico = JSON.parse(await c.contrato.HistoricoDoAtivo(c.ctx, ASSET_REF));
+  assert.deepEqual([historico.at(-1).operation, historico.at(-1).estadoApos], ['LACRE_RESSELAR', 'Periciado']);
+
+  await rejeitaCom(resselar(c, perito, HASH_LACRE_V2), 'CC_TRANSICAO_INVALIDA'); // lacre já íntegro: nada a resselar
+  const r = await remeter(c, perito, central);
+  await receber(c, central, r);
+  await c.enviar(central, 'GUARDA_REGISTRAR', {});
+  assert.equal((await c.ativo()).estado, 'Armazenado');
+});
+
+test('R1: GUARDA_REGISTRAR recusa com o lacre rompido (CC_LACRE_ROMPIDO), e o perito não é custodiante da guarda', async () => {
+  const c = await cenario();
+  const { central, perito } = c.pessoas;
+  await chegarARecebido(c);
+  await receber(c, perito, await remeter(c, central, perito));
+  await iniciarPericia(c, perito);
+  await emitirLaudo(c, perito);
+  // GUARDA é da Central; o ativo está com o Perito e lacre rompido: a política de perfil vem antes do lacre.
+  await rejeitaCom(c.enviar(perito, 'GUARDA_REGISTRAR', {}), 'CC_NAO_AUTORIZADO');
+  assert.equal((await c.ativo()).estado, 'Periciado');
+});
+
+test('S1: a custódia comprometida não é lavada por uma remessa seguinte com lacre conferido', async () => {
+  const c = await cenario();
+  const { coletor, central, perito } = c.pessoas;
+  await coletar(c);
+  await receber(c, central, await remeter(c, coletor, central), false);
+  assert.equal((await c.ativo()).estado, 'CustodiaComprometida');
+
+  await receber(c, perito, await remeter(c, central, perito), true);
+  const ativo = await c.ativo();
+  assert.equal(ativo.estado, 'CustodiaComprometida', 'lacre conferido não restaura a custódia');
+  assert.equal(ativo.custodianDid, perito.did);
 });
 
 test('RN17: VC revogada ou expirada do signatário bloqueia a operação', async () => {
@@ -304,7 +398,7 @@ test('RN05/RN13: o laudo amarra o hash dos vestígios e a nova versão nunca sob
   await chegarARecebido(c);
   const r = await remeter(c, c.pessoas.central, perito);
   await receber(c, perito, r);
-  await c.enviar(perito, 'PERICIA_INICIAR', {});
+  await iniciarPericia(c, perito);
 
   await rejeitaCom(emitirLaudo(c, perito, { hashVestigios: 'f'.repeat(64) }), 'CC_LAUDO_VINCULO_INVALIDO');
   await rejeitaCom(emitirLaudo(c, perito, { laudoAnteriorHash: HASH_LAUDO }), 'CC_LAUDO_VERSAO_INVALIDA'); // não há laudo anterior
@@ -370,7 +464,11 @@ test('esquema fechado por operação: campo extra, ausente, de formato errado ou
     [perito, 'REMESSA_RECEBER', { remessaOperationId: c.novoId() }],
     [perito, 'REMESSA_RECUSAR', { remessaOperationId: c.novoId(), justificativaHash: 'embalagem violada' }],
     [perito, 'REMESSA_RECUSAR', { remessaOperationId: c.novoId(), justificativaHash: HASH_JUSTIFICATIVA, justificativa: 'embalagem violada' }],
-    [perito, 'PERICIA_INICIAR', { observacao: 'x' }],
+    [perito, 'PERICIA_INICIAR', { ...INICIO_DE_PERICIA, observacao: 'x' }],
+    [perito, 'PERICIA_INICIAR', {}],
+    [perito, 'PERICIA_INICIAR', { justificativaHash: 'rompido por desgaste' }],
+    [perito, 'LACRE_RESSELAR', { hashLacre: 'LAC-2002' }],
+    [perito, 'LACRE_RESSELAR', { hashLacre: HASH_LACRE, lacreNovo: 'LAC-2002' }],
     [perito, 'LAUDO_EMITIR', { hashLaudo: HASH_LAUDO, hashVestigios: hashDosVestigios(HASH_VESTIGIO), laudoVersao: 1, conclusao: 'Sem indícios' }],
     [perito, 'LAUDO_EMITIR', { hashLaudo: HASH_LAUDO, hashVestigios: hashDosVestigios(HASH_VESTIGIO), laudoVersao: '1' }],
     [perito, 'LAUDO_EMITIR', { hashLaudo: HASH_LAUDO, hashVestigios: hashDosVestigios(HASH_VESTIGIO), laudoVersao: 0 }],
@@ -459,7 +557,7 @@ test('paridade: os perfis de cada operação são os da matriz de frontend/src/l
   const perfilDoBanco = { administrador: 'ADMIN', central: 'CUSTODIA', coletor: 'COLETOR', perito: 'PERITO', externo: 'EXTERNO' };
   const acaoDaOperacao = {
     COLETA_REGISTRAR: 'cadastrar', REMESSA_CRIAR: 'movimentar', REMESSA_RECEBER: 'receber', REMESSA_RECUSAR: 'receber',
-    PERICIA_INICIAR: 'iniciarPericia', LAUDO_EMITIR: 'emitirLaudo', GUARDA_REGISTRAR: 'armazenar',
+    PERICIA_INICIAR: 'iniciarPericia', LACRE_RESSELAR: 'resselar', LAUDO_EMITIR: 'emitirLaudo', GUARDA_REGISTRAR: 'armazenar',
     DESTINACAO_SOLICITAR: 'solicitarDestinacao', DESTINACAO_APROVAR: 'autorizarDestinacao', DESTINACAO_RECUSAR: 'autorizarDestinacao',
   };
   assert.deepEqual(Object.keys(acaoDaOperacao).sort(), [...NOMES_DAS_OPERACOES].sort());

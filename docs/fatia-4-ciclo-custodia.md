@@ -2,6 +2,11 @@
 
 Autoria: Lucas Barros Mota (2026)
 
+> **Atualização (Fatia 6, ver `fatia-6-*.md`):**
+> - **S1:** em `REMESSA_RECEBER`, a custódia comprometida persiste (`estadoAnterior === CustodiaComprometida` mantém `CustodiaComprometida` mesmo com `lacreConfere = true`).
+> - **R1 (substitui "o laudo rompe o lacre"):** `PERICIA_INICIAR` passa a ter `justificativaHash` e **rompe o lacre** (`lacreRompido: true`); o laudo não rompe mais. Nova operação `LACRE_RESSELAR` (Perito, vestígio Periciado com lacre rompido, `hashLacre`). `REMESSA_CRIAR` e `GUARDA_REGISTRAR` recusam com `CC_LACRE_ROMPIDO` (409) até a reselagem. A conferência de lacre usa o lacre **vigente**; o `hashVestigio` continua usando o do cadastro. Os "Riscos" sobre lacre depois do laudo e a ausência de substituição de lacre ficam superados.
+> - **T-09:** iniciar perícia, emitir laudo (e nova versão) e devolver saíram da T-11 para a tela `/pericia`; a T-11 mantém "Armazenar".
+
 ## O que entrega
 - **Chaincode** `custodychain`: política de domínio do ciclo (`lib/politicaDeCustodia.js`) com seis operações novas (`REMESSA_CRIAR`, `REMESSA_RECEBER`, `REMESSA_RECUSAR`, `PERICIA_INICIAR`, `LAUDO_EMITIR`, `GUARDA_REGISTRAR`), além da `COLETA_REGISTRAR`. Fecha a lacuna da Fatia 3: **operação sem política é recusada** (`CC_OPERACAO_DESCONHECIDA`).
 - **Gateway**: recusa o nome de operação desconhecido antes de gastar uma transação (lista em `backend/contracts/operacoes-assinadas.json`, a mesma da política do chaincode) e mapeia por **código** os novos `CC_*`.

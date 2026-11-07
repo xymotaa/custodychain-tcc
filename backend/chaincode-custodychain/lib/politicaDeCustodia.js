@@ -88,9 +88,16 @@ const OPERACOES = Object.freeze({
       assetRef: campo.assetRef, remessaOperationId: campo.identificador, justificativaHash: campo.hash, credencialId: campo.identificador,
     },
   },
+  // R1: iniciar a perícia ROMPE o lacre; ao ledger vai só o hash da justificativa (o texto fica no MySQL).
   PERICIA_INICIAR: {
     perfis: ['PERITO'],
-    obrigatorios: { assetRef: campo.assetRef, credencialId: campo.identificador },
+    obrigatorios: { assetRef: campo.assetRef, justificativaHash: campo.hash, credencialId: campo.identificador },
+  },
+  // R1: o Perito reseala o vestígio periciado. `hashLacre` = SHA-256(c14n-v1 { lacreAnterior, lacreNovo, justificativa });
+  // os números dos lacres e o texto ficam só no MySQL (D8).
+  LACRE_RESSELAR: {
+    perfis: ['PERITO'],
+    obrigatorios: { assetRef: campo.assetRef, hashLacre: campo.hash, credencialId: campo.identificador },
   },
   LAUDO_EMITIR: {
     perfis: ['PERITO'],
@@ -178,6 +185,7 @@ const semRemessaPendente = ({ transferenciaPendente, ...restante }) => restante;
 function criarRemessa(ativo, payload, signerDid, operationId) {
   exigirCustodiante(ativo, signerDid);
   exigirTransicao(ativo.estado, E.EM_TRANSPORTE);
+  exigirLacreIntacto(ativo);
   if (payload.destinoDid === signerDid) {
     throw erroCC(CODIGOS.RN16_MESMO_ATOR, 'RN16: o destinatário da remessa não pode ser quem a criou.');
   }
@@ -190,6 +198,14 @@ function criarRemessa(ativo, payload, signerDid, operationId) {
   };
 }
 
+/**
+ * RN21 + S1: lacre divergente compromete a custódia, e a custódia comprometida não é "lavada" por uma remessa
+ * seguinte com lacre conferido. Espelhado em estados.js (frontend) e estadosDoVestigio.js (API); um teste compara.
+ */
+const estadoAposRecebimento = (estadoAnterior, lacreConfere) => (
+  estadoAnterior === E.CUSTODIA_COMPROMETIDA || !lacreConfere ? E.CUSTODIA_COMPROMETIDA : E.RECEBIDO
+);
+
 function receberRemessa(ativo, payload, signerDid) {
   const pendente = exigirRemessaPendente(ativo, payload.remessaOperationId);
   exigirDestinatario(pendente, signerDid);
@@ -197,7 +213,7 @@ function receberRemessa(ativo, payload, signerDid) {
     throw erroCC(CODIGOS.RN16_MESMO_ATOR, 'RN16: quem criou a remessa não pode recebê-la.');
   }
   // RN21: divergência de lacre não é revertida em silêncio; a custódia é comprometida e fica registrada.
-  const estado = payload.lacreConfere ? E.RECEBIDO : E.CUSTODIA_COMPROMETIDA;
+  const estado = estadoAposRecebimento(pendente.estadoAnterior, payload.lacreConfere);
   exigirTransicao(ativo.estado, estado);
   return { ...semRemessaPendente(ativo), estado, custodianDid: signerDid };
 }
@@ -212,10 +228,26 @@ function recusarRemessa(ativo, payload, signerDid) {
   return { ...semRemessaPendente(ativo), estado: pendente.estadoAnterior, custodianDid: pendente.criadaPor };
 }
 
+/** R1: enquanto o lacre estiver rompido o vestígio não segue viagem nem é guardado. */
+function exigirLacreIntacto(ativo) {
+  if (ativo.lacreRompido === true) {
+    throw erroCC(CODIGOS.LACRE_ROMPIDO, 'O lacre está rompido: resele o vestígio antes de transferi-lo ou guardá-lo.');
+  }
+}
+
 function iniciarPericia(ativo, _payload, signerDid) {
   exigirCustodiante(ativo, signerDid);
   exigirTransicao(ativo.estado, E.EM_PERICIA);
-  return { ...ativo, estado: E.EM_PERICIA };
+  return { ...ativo, estado: E.EM_PERICIA, lacreRompido: true };
+}
+
+/** R1: só o custodiante, com o vestígio Periciado e o lacre rompido; o estado não muda. */
+function resselarLacre(ativo, payload, signerDid) {
+  exigirCustodiante(ativo, signerDid);
+  if (ativo.estado !== E.PERICIADO || ativo.lacreRompido !== true) {
+    throw erroCC(CODIGOS.TRANSICAO_INVALIDA, 'A reselagem exige o vestígio Periciado com o lacre rompido.');
+  }
+  return { ...ativo, hashLacre: payload.hashLacre, lacreRompido: false };
 }
 
 /**
@@ -244,6 +276,7 @@ function emitirLaudo(ativo, payload, signerDid) {
 function registrarGuarda(ativo, _payload, signerDid) {
   exigirCustodiante(ativo, signerDid);
   exigirTransicao(ativo.estado, E.ARMAZENADO);
+  exigirLacreIntacto(ativo);
   return { ...ativo, estado: E.ARMAZENADO };
 }
 
@@ -312,6 +345,7 @@ const EFEITOS = Object.freeze({
   REMESSA_RECEBER: receberRemessa,
   REMESSA_RECUSAR: recusarRemessa,
   PERICIA_INICIAR: iniciarPericia,
+  LACRE_RESSELAR: resselarLacre,
   LAUDO_EMITIR: emitirLaudo,
   GUARDA_REGISTRAR: registrarGuarda,
 });
@@ -323,5 +357,5 @@ function aplicarOperacao({ nomeDaOperacao, payload, ativo, signerDid, operationI
 
 module.exports = {
   ESTADOS_DO_VESTIGIO, TRANSICOES, OPERACOES, NOMES_DAS_OPERACOES, operacaoConhecida, validarPayload,
-  aplicarOperacao, hashDosVestigios, PADRAO_ASSET_REF, PADRAO_HASH_SHA256, PADRAO_DID,
+  aplicarOperacao, hashDosVestigios, estadoAposRecebimento, PADRAO_ASSET_REF, PADRAO_HASH_SHA256, PADRAO_DID,
 };

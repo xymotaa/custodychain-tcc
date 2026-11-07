@@ -36,7 +36,7 @@
   ];
 
   const meusVestigios = $derived(
-    (carga.dados?.vestigios ?? []).filter((v) => podeTransitar(v.estado, ESTADOS.EM_TRANSPORTE) && v.responsavelId === $sessao.id),
+    (carga.dados?.vestigios ?? []).filter((v) => podeTransitar(v.estado, ESTADOS.EM_TRANSPORTE) && v.responsavelId === $sessao.id && !v.lacreRompido),
   );
   const opcoesVestigio = $derived(meusVestigios.map((v) => ({ valor: v.id, rotulo: `${v.rotuloRE} · ${v.tipo}` })));
   const opcoesDestino = $derived(
@@ -73,7 +73,7 @@
 {:else}
   {@const { movimentacoes, nomeDe } = carga.dados}
   <div class="space-y-4">
-    <Card titulo="Transferir vestígio" descricao="Somente vestígios sob a sua custódia que podem seguir viagem: coletados, recebidos, periciados ou com custódia comprometida.">
+    <Card titulo="Transferir vestígio" descricao="Somente vestígios sob a sua custódia que podem seguir viagem: coletados, recebidos, periciados (com o lacre íntegro) ou com custódia comprometida.">
       {#if opcoesVestigio.length === 0}
         <EmptyState icone="package" titulo="Nenhum vestígio disponível para transferir" descricao="Cadastre um vestígio ou aguarde a devolução de uma recusa." />
       {:else}

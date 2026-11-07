@@ -65,6 +65,16 @@ export function estadoAposRecusa(estadoAnterior) {
   return estadoAnterior;
 }
 
+/**
+ * RN21 + S1: lacre divergente compromete a custódia, e a custódia comprometida não é "lavada" por uma remessa
+ * seguinte com lacre conferido. Espelho de estadoAposRecebimento do chaincode e da API (teste de paridade).
+ */
+export function estadoAposRecebimento(estadoAnterior, lacreConfere) {
+  return estadoAnterior === ESTADOS.CUSTODIA_COMPROMETIDA || !lacreConfere
+    ? ESTADOS.CUSTODIA_COMPROMETIDA
+    : ESTADOS.RECEBIDO;
+}
+
 export function ehTerminal(estado) {
   return estadosSeguintes(estado).length === 0;
 }

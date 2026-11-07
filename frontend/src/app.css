@@ -87,3 +87,20 @@
     }
   }
 }
+
+/* T-08: o PDF é a impressão do navegador. Fora do documento (menu, barra superior, botões, avisos) nada é impresso, e o
+   papel sai sempre no tema claro, qualquer que seja o tema escolhido na tela. */
+@media print {
+  :root, .dark {
+    --bg: 255 255 255; --surface: 255 255 255; --surface-2: 245 245 245; --border: 190 190 190; --border-strong: 120 120 120;
+    --text: 0 0 0; --text-muted: 70 70 70; --primary: 14 100 112; --success: 21 98 50; --warning: 138 75 11; --danger: 161 38 34;
+    --info: 29 78 137; --simulated: 109 40 217; color-scheme: light;
+  }
+  header.fixed, #barra-lateral, .nao-imprimir, [aria-live] { display: none !important; }
+  #conteudo { padding: 0 !important; min-height: 0 !important; }
+  #conteudo > div { padding: 0 !important; }
+  .documento { break-inside: auto; }
+  .documento section, .documento tr { break-inside: avoid; }
+  a { color: inherit; text-decoration: none; }
+  @page { margin: 14mm; }
+}

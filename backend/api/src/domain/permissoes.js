@@ -12,11 +12,13 @@ const ACOES_POR_PERFIL = Object.freeze({
   receber: ['CUSTODIA', 'PERITO'], // receber e recusar
   iniciarPericia: ['PERITO'],
   emitirLaudo: ['PERITO'],
+  resselar: ['PERITO'], // R1: reselagem do vestígio periciado
   armazenar: ['CUSTODIA'],
   solicitarDestinacao: ['CUSTODIA'], // D3, etapa 1: a Central solicita anexando a decisão judicial
   autorizarDestinacao: ['ADMIN', 'EXTERNO'], // D3, etapa 2: aprovar ou recusar (distinto de quem solicitou, RN16)
   consultarArquivo: ['ADMIN', 'CUSTODIA', 'PERITO', 'EXTERNO'],
   verificar: ['ADMIN', 'CUSTODIA', 'PERITO', 'EXTERNO'],
+  gerarRelatorio: ['ADMIN', 'CUSTODIA', 'PERITO', 'EXTERNO'], // T-08: relatório do processo e comprovante do vestígio
   gerirUsuarios: ['ADMIN'],
 });
 

@@ -17,6 +17,9 @@
 //   linhaDoTempo(vestigioId)           -> eventos em ordem
 //   verificarIntegridade(vestigioId)   -> { integro, hashRegistrado, hashRecalculado, eventos, ancoradoEm, txId, ... }
 //                                      no modo api, também `situacao` (VERIFICADO | PENDENTE | FALHA) e `divergencias`
+//   listarLaudos(vestigioId)           -> { laudos: [{ versao, hashLaudo, conteudo, emitidoEm, vigente }], geradoEm, simulado }
+//   relatorioDoProcesso(processoId)    -> { processo, itens, resumo, geradoEm, simulado }   (T-08; só pseudônimo, laudo só versão e hash)
+//   comprovanteDoVestigio(vestigioId)  -> { vestigio, verificacao, eventos (txId e bloco), laudoVigente, geradoEm, simulado }
 //   listarUsuarios() / criarUsuario({ nome, login, senha, perfil })
 // Extras só do modo api: trocarSenha({ senhaAtual, novaSenha }) (troca obrigatória no primeiro acesso) e, para o
 // administrador na T-10, revogarPermissao(usuarioId) e resetarSenha(usuarioId, senhaProvisoria).
@@ -28,7 +31,8 @@ import * as http from './httpAdapter.js';
 export const MODO_DADOS = import.meta.env?.VITE_DATA_MODE === 'api' ? 'api' : 'mock';
 
 const CONTRATO = ['login', 'logout', 'listarProcessos', 'listarVestigios', 'obterVestigio', 'cadastrarVestigio',
-  'registrarEvento', 'listarDestinatarios', 'consultarArquivo', 'linhaDoTempo', 'verificarIntegridade', 'listarUsuarios', 'criarUsuario'];
+  'registrarEvento', 'listarDestinatarios', 'consultarArquivo', 'linhaDoTempo', 'verificarIntegridade', 'listarUsuarios', 'criarUsuario',
+  'listarLaudos', 'relatorioDoProcesso', 'comprovanteDoVestigio'];
 
 const adaptador = MODO_DADOS === 'api' ? http : mock;
 
@@ -42,7 +46,8 @@ export const ehSimulado = MODO_DADOS === 'mock';
 
 export const {
   login, logout, listarProcessos, listarVestigios, obterVestigio, cadastrarVestigio,
-  registrarEvento, listarDestinatarios, consultarArquivo, linhaDoTempo, verificarIntegridade, listarUsuarios, criarUsuario,
+  registrarEvento, listarDestinatarios, consultarArquivo, linhaDoTempo, verificarIntegridade, listarUsuarios, criarUsuario, listarLaudos,
+  relatorioDoProcesso, comprovanteDoVestigio,
 } = adaptador;
 
 export const trocarSenha = adaptador.trocarSenha;

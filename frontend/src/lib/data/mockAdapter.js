@@ -3,9 +3,10 @@
 // Implementa o mesmo contrato de lib/data/index.js que a API real implementará.
 import { ler, gravar } from './armazenamento.js';
 import { construirSeeds } from './seeds.js';
-import { aplicarEvento, criarVestigio, verificar, adulterarNoBanco, consultarArquivo as consultarArquivoNaBase } from './mockCore.js';
+import { aplicarEvento, criarVestigio, verificar, adulterarNoBanco, listarLaudosDoVestigio, reunirPartesDoComprovante, consultarArquivo as consultarArquivoNaBase } from './mockCore.js';
 import { definirSessao, limparSessao, usuarioLogado } from '../stores/session.js';
 import { pode } from '../policy.js';
+import { montarComprovante, montarRelatorioDoProcesso } from './relatorios.js';
 
 const CHAVE_BASE = 'cc.mock.base';
 let latenciaMs = 300; // deixa os estados de carregamento visíveis na demonstração
@@ -62,6 +63,27 @@ export const obterVestigio = (id) =>
 export const cadastrarVestigio = (entrada) => comBase((b) => criarVestigio(b, viaRede(entrada), usuarioLogado(), agora()));
 
 export const registrarEvento = (comando) => comBase((b) => aplicarEvento(b, viaRede(comando), usuarioLogado(), agora()));
+
+/** C4: versões do laudo do vestígio, com o selo de simulado. */
+export const listarLaudos = (vestigioId) =>
+  comBase((b) => ({ laudos: listarLaudosDoVestigio(b, vestigioId, usuarioLogado()), geradoEm: agora(), simulado: true }));
+
+/** C4/T-08: comprovante do vestígio (hash, carimbo, txId e bloco por evento, resultado do verificador). */
+export const comprovanteDoVestigio = (vestigioId) =>
+  comBase(async (b) => montarComprovante({ ...(await reunirPartesDoComprovante(b, vestigioId, usuarioLogado())), geradoEm: agora(), simulado: true }));
+
+/** C4/T-08: relatório de um processo, com um resumo por vestígio. */
+export const relatorioDoProcesso = (processoId) =>
+  comBase(async (b) => {
+    const processo = b.db.processos.find((p) => p.id === processoId);
+    if (!processo) throw new Error('Processo não encontrado.');
+    const geradoEm = agora();
+    const comprovantes = [];
+    for (const v of b.db.vestigios.filter((x) => x.processoId === processoId)) {
+      comprovantes.push(montarComprovante({ ...(await reunirPartesDoComprovante(b, v.id, usuarioLogado())), geradoEm, simulado: true }));
+    }
+    return montarRelatorioDoProcesso({ processo, comprovantes, geradoEm, simulado: true });
+  });
 
 export const linhaDoTempo = (vestigioId) => comBase((b) => b.db.eventos[vestigioId] ?? []);
 

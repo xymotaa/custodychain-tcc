@@ -3,9 +3,7 @@
   import PageHeader from '../lib/ui/PageHeader.svelte';
   import Card from '../lib/ui/Card.svelte';
   import Button from '../lib/ui/Button.svelte';
-  import Modal from '../lib/ui/Modal.svelte';
   import ConfirmDialog from '../lib/ui/ConfirmDialog.svelte';
-  import Textarea from '../lib/ui/Textarea.svelte';
   import Skeleton from '../lib/ui/Skeleton.svelte';
   import ErrorState from '../lib/ui/ErrorState.svelte';
   import EmptyState from '../lib/ui/EmptyState.svelte';
@@ -14,7 +12,10 @@
   import SimuladoBadge from '../lib/ui/SimuladoBadge.svelte';
   import HashDisplay from '../lib/ui/HashDisplay.svelte';
   import Timeline from '../lib/ui/Timeline.svelte';
+  import FileInput from '../lib/ui/FileInput.svelte';
   import Icon from '../lib/ui/Icon.svelte';
+  import { conferirArquivo } from '../lib/domain/vestigio.js';
+  import { sha256DeArquivo } from '../lib/crypto/hash.js';
   import { criarCarga } from '../lib/ui/carga.svelte.js';
   import { avisar } from '../lib/ui/toast.js';
   import { obterVestigio, linhaDoTempo, verificarIntegridade, registrarEvento, simularAdulteracao, suportaSimularAdulteracao } from '../lib/data/index.js';
@@ -33,11 +34,7 @@
     { chave: 'estado', rotulo: 'Estado' },
   ];
 
-  const ROTULO_ACAO = {
-    iniciarPericia: 'Iniciar perícia',
-    emitirLaudo: 'Emitir laudo (rompe o lacre)',
-    armazenar: 'Armazenar',
-  };
+  const ROTULO_ACAO = { armazenar: 'Armazenar' };
 
   // Detalhe do vestígio selecionado (reexecuta ao trocar de id).
   let detalhe = $state(null);
@@ -65,10 +62,24 @@
 
   let confirmarAdulteracao = $state(false);
   let adulterando = $state(false);
-  let dialogoAcao = $state(null); // 'emitirLaudo'
-  let abertoAcao = $state(false);
-  let textoAcao = $state('');
   let erroAcao = $state('');
+
+  // V0: "Conferir arquivo". O SHA-256 é calculado neste navegador; o arquivo não é enviado a lugar nenhum.
+  let conferencia = $state(null); // { situacao: 'CONFERE' | 'DIVERGE' | 'SEM_ANEXO', hash, nome } | null
+  let conferindo = $state(false);
+  async function conferirArquivoEscolhido(arquivo) {
+    conferencia = null;
+    if (!arquivo) return;
+    conferindo = true;
+    try {
+      const hash = await sha256DeArquivo(arquivo);
+      conferencia = { situacao: conferirArquivo(hash, detalhe.vestigio), hash, nome: arquivo.name };
+    } catch {
+      avisar('erro', 'Não foi possível ler o arquivo para calcular o hash.');
+    } finally {
+      conferindo = false;
+    }
+  }
   let executando = $state(false);
 
   const acoesDisponiveis = $derived(detalhe ? acoesDoVestigio($sessao.perfil, $sessao.id, detalhe.vestigio) : []);
@@ -92,35 +103,16 @@
     erroAcao = '';
     try {
       await registrarEvento({ vestigioId: params.id, tipo, ...parametros });
-      abertoAcao = false;
       avisar('sucesso', `${ROTULO_ACAO[tipo]}: registrado.`);
       await carregarDetalhe(params.id);
     } catch (e) {
       erroAcao = e.message;
-      if (!abertoAcao) avisar('erro', e.message);
+      avisar('erro', e.message);
     } finally {
       executando = false;
     }
   }
 
-  function abrirAcao(acao) {
-    if (acao === 'emitirLaudo') {
-      dialogoAcao = acao;
-      textoAcao = erroAcao = '';
-      abertoAcao = true;
-    } else {
-      executarAcao(acao);
-    }
-  }
-
-  function confirmarDialogoAcao(evento) {
-    evento.preventDefault();
-    if (!textoAcao.trim()) {
-      erroAcao = 'Este campo é obrigatório.';
-      return;
-    }
-    executarAcao(dialogoAcao, { conclusao: textoAcao });
-  }
 </script>
 
 {#if !params.id}
@@ -224,13 +216,39 @@
       {/if}
     </Card>
 
+    <Card titulo="Conferir arquivo" descricao="Confira se um arquivo que você tem em mãos é o anexo registrado deste vestígio. O arquivo não sai do seu navegador: só o hash dele é comparado.">
+      <FileInput rotulo="Arquivo a conferir" onselecionar={conferirArquivoEscolhido} />
+      {#if conferindo}<div class="mt-3"><Skeleton linhas={1} /></div>{/if}
+      {#if conferencia}
+        {@const confere = conferencia.situacao === 'CONFERE'}
+        <div role="status" class={['mt-3 flex items-start gap-3 border border-l-4 border-border bg-surface p-3', confere ? 'border-l-success' : 'border-l-danger']}>
+          <span class={confere ? 'text-success' : 'text-danger'}><Icon nome={confere ? 'shield-check' : 'shield-alert'} tamanho={20} /></span>
+          <div class="min-w-0">
+            <p class={['text-sm font-semibold', confere ? 'text-success' : 'text-danger']}>
+              {conferencia.situacao === 'CONFERE' ? 'O arquivo confere' : conferencia.situacao === 'DIVERGE' ? 'O arquivo não confere' : 'Este vestígio não tem anexo'}
+            </p>
+            <p class="text-sm text-text">
+              {#if conferencia.situacao === 'CONFERE'}
+                O hash de «{conferencia.nome}» é o do anexo registrado.{integridade.integro ? ' O verificador confirma que esse anexo é o mesmo que o ledger guarda.' : ' Atenção: a verificação de integridade deste vestígio não está íntegra.'}
+              {:else if conferencia.situacao === 'DIVERGE'}
+                O hash de «{conferencia.nome}» é diferente do anexo registrado: não é o mesmo arquivo.
+              {:else}
+                Não há anexo registrado para comparar.
+              {/if}
+            </p>
+            <div class="mt-1"><HashDisplay hash={conferencia.hash} rotulo="SHA-256 do arquivo" /></div>
+          </div>
+        </div>
+      {/if}
+    </Card>
+
     <Card titulo="Ações de custódia" descricao="Disponíveis conforme o seu perfil e o estado do vestígio.">
       {#if acoesDisponiveis.length === 0}
         <p class="text-sm text-muted">Nenhuma ação disponível para o seu perfil neste estado.</p>
       {:else}
         <div class="flex flex-wrap gap-2">
           {#each acoesDisponiveis as acao (acao)}
-            <Button carregando={executando && !abertoAcao} onclick={() => abrirAcao(acao)}>{ROTULO_ACAO[acao]}</Button>
+            <Button carregando={executando} onclick={() => executarAcao(acao)}>{ROTULO_ACAO[acao]}</Button>
           {/each}
         </div>
       {/if}
@@ -255,14 +273,4 @@
     onconfirmar={adulterar}
   />
 
-  <Modal bind:aberto={abertoAcao} titulo={ROTULO_ACAO[dialogoAcao] ?? ''}>
-    <form id="form-acao" onsubmit={confirmarDialogoAcao} class="space-y-4" novalidate>
-      <p class="text-sm text-muted">Emitir o laudo rompe o lacre do vestígio e o move para Periciado.</p>
-      <Textarea rotulo="Conclusão do laudo" bind:value={textoAcao} obrigatorio erro={erroAcao} />
-    </form>
-    {#snippet rodape()}
-      <Button variante="secundaria" desabilitado={executando} onclick={() => (abertoAcao = false)}>Cancelar</Button>
-      <Button tipo="submit" form="form-acao" carregando={executando}>Confirmar</Button>
-    {/snippet}
-  </Modal>
 {/if}

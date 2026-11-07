@@ -110,9 +110,44 @@ test('o servidor recalcula o hashVestigio: divergência é 422 e nada é gravado
     assert.equal(api.banco.vestigios.linhas.length, 0);
     assert.equal(api.banco.ledger.linhas.filter((l) => l.vestigioId).length, 0);
 
-    for (const invalida of [{ processoId: '99' }, { processoId: 'x' }, { tipo: 'Inventado' }, { lacre: '   ' }]) {
+    for (const invalida of [{ processoId: '99' }, { processoId: 'x' }, { tipo: 'Inventado' }, { lacre: '   ' }, { localColeta: '   ' }]) {
       assert.equal((await cadastrar(api, coletor, entradaDe(invalida))).status, 400, JSON.stringify(invalida));
     }
+    assert.equal((await cadastrar(api, coletor, entradaDe({ localColeta: 'x'.repeat(201) }))).status, 400, 'local acima de 200 caracteres');
+  });
+});
+
+test('L1: local e instante da coleta são obrigatórios; o instante é ISO UTC e não pode ser futuro', async () => {
+  await comPilha({}, async (api) => {
+    const { coletor } = await cenario(api);
+    const valida = entradaDe();
+    const semCampo = (nome) => { const { [nome]: _removido, ...resto } = valida; return resto; };
+    for (const nome of ['localColeta', 'dataHoraColeta']) {
+      assert.equal((await cadastrar(api, coletor, semCampo(nome))).status, 400, `sem ${nome}`);
+    }
+    const futura = '2027-01-15T09:30:00.000Z'; // o relógio da pilha de teste é 2027-01-15T08:00Z
+    const invalidas = ['2026-10-01', '2026-10-01T10:00:00', '2026-10-01T10:00:00-03:00', '2026-13-45T10:00:00.000Z', '2026-02-30T10:00:00.000Z', futura, 12345];
+    for (const dataHoraColeta of invalidas) {
+      const resposta = await cadastrar(api, coletor, { ...valida, dataHoraColeta });
+      assert.equal(resposta.status, 400, `dataHoraColeta=${dataHoraColeta}`);
+    }
+    assert.equal(api.banco.vestigios.linhas.length, 0, 'nenhuma entrada inválida grava algo');
+  });
+});
+
+test('L1: local e instante da coleta ficam no MySQL, entram no hash e não vão ao ledger', async () => {
+  await comPilha({}, async (api) => {
+    const { coletor } = await cenario(api);
+    const resposta = await cadastrar(api, coletor, entradaDe({ localColeta: '  Galpão 7, Doca B  ', dataHoraColeta: '2026-10-01T10:00:00Z' }));
+    assert.equal(resposta.status, 202, resposta.texto);
+    await api.drenar();
+    const linha = api.banco.vestigios.linhas[0];
+    assert.equal(linha.localColeta, 'Galpão 7, Doca B');
+    assert.equal(linha.dataHoraColeta.toISOString(), '2026-10-01T10:00:00.000Z');
+    assert.equal(resposta.corpo.vestigio.localColeta, 'Galpão 7, Doca B');
+    assert.equal(resposta.corpo.vestigio.dataHoraColeta, '2026-10-01T10:00:00.000Z');
+    const ledger = JSON.stringify(await ativoNoLedger(api, linha.assetRef));
+    assert.ok(!ledger.includes('Galpão') && !ledger.includes('2026-10-01T10:00'), 'RN15: texto de caso e instante da coleta fora do ledger');
   });
 });
 
@@ -223,7 +258,9 @@ test('verificador: Íntegro com ledger e MySQL concordando; o resultado tem o fo
     assert.equal(corpo.situacao, 'VERIFICADO');
     assert.equal(corpo.simulado, false);
     assert.equal(corpo.hashRegistrado, corpo.hashRecalculado);
-    assert.deepEqual(corpo.eventos, [{ seq: 1, ok: true }]);
+    assert.deepEqual(corpo.eventos.map(({ seq, ok }) => [seq, ok]), [[1, true]]);
+    assert.equal(corpo.eventos[0].txId, corpo.txId, 'C3: o evento traz o txId do índice do ledger');
+    assert.ok(Number.isInteger(corpo.eventos[0].bloco));
     assert.deepEqual(corpo.divergencias, []);
     assert.match(corpo.txId, /^tx\d+$/);
     assert.match(corpo.ancoradoEm, /^\d{4}-\d{2}-\d{2}T/);
@@ -258,6 +295,15 @@ test('verificador: o MySQL adulterado (mesmo sem trigger) vira Divergente, compa
     assert.deepEqual((await verificar()).divergencias, ['HASH_DO_VESTIGIO']);
     linha.lacres[0] = original.lacres[0];
 
+    // L1: local e instante da coleta também são cobertos pelo hash ancorado.
+    linha.localColeta = 'Outro local';
+    assert.deepEqual((await verificar()).divergencias, ['HASH_DO_VESTIGIO']);
+    linha.localColeta = original.localColeta;
+    linha.dataHoraColeta = new Date(original.dataHoraColeta.getTime() + 1000);
+    assert.deepEqual((await verificar()).divergencias, ['HASH_DO_VESTIGIO']);
+    linha.dataHoraColeta = original.dataHoraColeta;
+    assert.equal((await verificar()).integro, true);
+
     linha.estado = 'Armazenado';
     assert.deepEqual((await verificar()).divergencias, ['ESTADO']);
     linha.estado = 'Coletado';
@@ -288,7 +334,7 @@ test('verificador: envelope gravado no MySQL adulterado (payload ou assinatura) 
     const aposPayload = await verificar();
     assert.equal(aposPayload.integro, false);
     assert.ok(aposPayload.divergencias.includes('ENVELOPE_ALTERADO'));
-    assert.deepEqual(aposPayload.eventos, [{ seq: 1, ok: false }]);
+    assert.deepEqual(aposPayload.eventos.map(({ seq, ok }) => [seq, ok]), [[1, false]]);
 
     const comAssinaturaAlterada = JSON.parse(original);
     comAssinaturaAlterada.operation.signature = 'A'.repeat(86);
@@ -495,5 +541,37 @@ test('a assinatura que expira antes do ledger confirmar vira FALHA/EXPIRADA e o 
     assert.deepEqual([operacao.estado, operacao.erro.codigo], ['FALHA', 'EXPIRADA']);
     const atual = api.banco.vestigios.linhas.find((v) => v.id === vestigio.id);
     assert.deepEqual([atual.estado, atual.ancoragem], ['Reconhecido', 'FALHA']);
+  });
+});
+
+test('V1: o pacote de verificação (auditado, só para quem verifica) é conferido pelo verificador externo contra o ledger', async () => {
+  const { verificarPacote } = require('../../verificador-externo/src/verificacao');
+  const { leitorSobre } = require('../../verificador-externo/src/leitorDoPeer');
+  await comPilha({}, async (api) => {
+    const { coletor, administrador } = await cenario(api);
+    const { vestigio } = (await cadastrar(api, coletor)).corpo;
+    await api.drenar();
+    const rota = `/api/vestigios/${vestigio.id}/pacote-verificacao`;
+
+    assert.equal((await api.chamar('GET', rota, { cookie: coletor })).status, 403, 'o Coletor não obtém o pacote');
+    assert.equal((await api.chamar('GET', '/api/vestigios/999/pacote-verificacao', { cookie: administrador })).status, 404);
+    const auditoriasAntes = api.eventosDeAuditoria.filter((e) => e.acao === 'PACOTE_VERIFICACAO_EMITIDO').length;
+
+    const resposta = await api.chamar('GET', rota, { cookie: administrador });
+    assert.equal(resposta.status, 200);
+    const pacote = resposta.corpo;
+    assert.deepEqual(Object.keys(pacote).sort(), ['assetRef', 'dadosAncoraveis', 'formato']);
+    assert.equal(pacote.formato, 'custodychain-pacote-v1');
+    assert.equal(pacote.assetRef, api.banco.vestigios.linhas[0].assetRef);
+    assert.deepEqual(Object.keys(pacote.dadosAncoraveis).sort(), ['anexoSha256', 'dataHoraColeta', 'descricao', 'lacre', 'localColeta', 'processoId', 'tipo']);
+    const auditorias = api.eventosDeAuditoria.filter((e) => e.acao === 'PACOTE_VERIFICACAO_EMITIDO');
+    assert.equal(auditorias.length, auditoriasAntes + 1, 'a emissão do pacote é auditada');
+
+    // O verificador externo só lê o ledger (as quatro leituras do contrato) e chega ao mesmo veredito do verificador da API.
+    const leitor = leitorSobre(async (funcao, argumento) => api.ledger.avaliar(funcao, argumento));
+    const externo = await verificarPacote({ pacote, leitor });
+    assert.deepEqual([externo.integro, externo.divergencias], [true, []]);
+    const adulterado = await verificarPacote({ pacote: { ...pacote, dadosAncoraveis: { ...pacote.dadosAncoraveis, descricao: 'outra' } }, leitor });
+    assert.deepEqual(adulterado.divergencias, ['HASH_DO_VESTIGIO']);
   });
 });

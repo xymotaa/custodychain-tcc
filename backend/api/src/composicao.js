@@ -57,7 +57,7 @@ function comporAplicacao({ config, pool, registrarErro = (linha) => console.erro
     unidade, gateway, projetores: criarProjetores({ carteira, encerrarSessoesDoUsuario }),
     projetoresDeFalha: criarProjetoresDeFalha(), registrarErro,
   });
-  const worker = criarWorkerDaOutbox({ processador, registrarErro });
+  const worker = criarWorkerDaOutbox({ processador, concorrencia: config.outbox?.concorrencia, registrarErro });
 
   const dependenciasDeEscrita = {
     unidade, carteira, gateway, conferirSenha, gerarHashDeSenha,

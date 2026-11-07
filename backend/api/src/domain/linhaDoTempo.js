@@ -20,10 +20,15 @@ const DESCRICOES = Object.freeze({
   [EVENTOS.VESTIGIO_REMESSA_RECUSAR]: (c) => ({
     tipo: 'recusar', de: c.de, para: c.para, detalhes: { origemId: c.origemId, justificativa: c.motivo },
   }),
-  [EVENTOS.VESTIGIO_PERICIA_INICIAR]: (c) => ({ tipo: 'iniciarPericia', de: c.de, para: c.para, detalhes: {} }),
-  [EVENTOS.VESTIGIO_LAUDO_EMITIR]: (c) => ({
-    tipo: 'emitirLaudo', de: c.de, para: c.para, detalhes: { lacreRompido: true, laudoVersao: c.laudoVersao },
+  // R1: iniciar a perícia rompe o lacre (a justificativa é texto do MySQL; ao ledger vai só o hash).
+  [EVENTOS.VESTIGIO_PERICIA_INICIAR]: (c) => ({
+    tipo: 'iniciarPericia', de: c.de, para: c.para, detalhes: { lacreRompido: true, justificativa: c.justificativa },
   }),
+  [EVENTOS.VESTIGIO_LAUDO_EMITIR]: (c) => ({
+    tipo: 'emitirLaudo', de: c.de, para: c.para, detalhes: { laudoVersao: c.laudoVersao },
+  }),
+  // Os números dos lacres ficam fora da linha do tempo: só o fato de a reselagem ter ocorrido.
+  [EVENTOS.VESTIGIO_LACRE_RESSELAR]: (c) => ({ tipo: 'resselar', de: c.de, para: c.para, detalhes: { lacreRompido: false } }),
   [EVENTOS.VESTIGIO_DESTINACAO_SOLICITAR]: (c) => ({
     tipo: 'solicitarDestinacao', de: c.de, para: c.para, detalhes: { tipoDestinacao: c.tipoDestinacao },
   }),

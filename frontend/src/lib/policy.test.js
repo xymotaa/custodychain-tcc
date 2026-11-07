@@ -34,8 +34,7 @@ test('menu varia por perfil', () => {
 test('ações do vestígio dependem de perfil, estado e responsável', async () => {
   const { acoesDoVestigio } = await import('./policy.js');
   const emPericia = { estado: 'EmPericia', responsavelId: 'u-perito' };
-  assert.deepEqual(acoesDoVestigio(P.PERITO, 'u-perito', emPericia), ['emitirLaudo']);
-  assert.deepEqual(acoesDoVestigio(P.PERITO, 'outro', emPericia), []);
+  assert.deepEqual(acoesDoVestigio(P.PERITO, 'u-perito', emPericia), [], 'o laudo saiu da T-11 (agora é a T-09)');
   assert.deepEqual(acoesDoVestigio(P.CENTRAL, 'u-central', { estado: 'Recebido', responsavelId: 'u-central' }), ['armazenar']);
   assert.deepEqual(acoesDoVestigio(P.EXTERNO, 'u-externo', { estado: 'Armazenado', responsavelId: 'u-central' }), [], 'a destinação tem tela própria (T-07)');
 });
@@ -61,4 +60,29 @@ test('painel: solicitação de destinação aguarda resposta de quem não a pedi
   assert.equal(doExterno.vestigios.length, 1);
   assert.equal(doExterno.caminho, '/destinacao');
   assert.equal(pendenciasDoPerfil(P.CENTRAL, 'u-central', vestigios).find((p) => p.rotulo === 'Armazenados para destinar').vestigios.length, 0);
+});
+
+test('T-09: ações da perícia por estado; só o responsável, e só o Perito', async () => {
+  const { acoesDaPericia } = await import('./policy.js');
+  const de = (estado) => ({ estado, responsavelId: 'u-perito' });
+  assert.deepEqual(acoesDaPericia(P.PERITO, 'u-perito', de('Recebido')), ['iniciarPericia']);
+  assert.deepEqual(acoesDaPericia(P.PERITO, 'u-perito', de('EmPericia')), ['emitirLaudo']);
+  assert.deepEqual(acoesDaPericia(P.PERITO, 'u-perito', { ...de('Periciado'), lacreRompido: true }), ['emitirLaudo', 'resselar'], 'R1: rompido, só resselar');
+  assert.deepEqual(acoesDaPericia(P.PERITO, 'u-perito', { ...de('Periciado'), lacreRompido: false }), ['emitirLaudo', 'devolver'], 'resselado: nova versão e devolução');
+  assert.deepEqual(acoesDaPericia(P.PERITO, 'outro', de('Recebido')), []);
+  assert.deepEqual(acoesDaPericia(P.CENTRAL, 'u-perito', de('Recebido')), []);
+});
+
+test('T-09: a rota /pericia é do Perito e aparece no menu dele; as pendências apontam para ela', () => {
+  assert.ok(caminhos(P.PERITO).includes('/pericia'));
+  for (const outro of [P.COLETOR, P.CENTRAL, P.ADMINISTRADOR, P.EXTERNO]) assert.ok(!caminhos(outro).includes('/pericia'), outro);
+  const vestigios = [{ id: 'v1', estado: 'Recebido', responsavelId: 'u-perito' }, { id: 'v2', estado: 'Periciado', responsavelId: 'u-perito' }];
+  const pendencias = pendenciasDoPerfil(P.PERITO, 'u-perito', vestigios);
+  assert.deepEqual(pendencias.filter((p) => p.vestigios.length).map((p) => p.caminho), ['/pericia', '/pericia']);
+});
+
+test('T-08: relatórios para Admin, Central, Perito e Externo; o Coletor não os vê', () => {
+  assert.deepEqual(Object.values(P).filter((p) => pode(p, 'gerarRelatorio')).sort(), [P.ADMINISTRADOR, P.CENTRAL, P.PERITO, P.EXTERNO].sort());
+  for (const perfil of [P.ADMINISTRADOR, P.CENTRAL, P.PERITO, P.EXTERNO]) assert.ok(caminhos(perfil).includes('/relatorios'), perfil);
+  assert.ok(!caminhos(P.COLETOR).includes('/relatorios'));
 });

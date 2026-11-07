@@ -8,7 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { TRANSICOES, ESTADOS_DO_VESTIGIO, ETAPA_E_FASE_POR_ESTADO } = require('../src/domain/estadosDoVestigio');
+const { TRANSICOES, ESTADOS_DO_VESTIGIO, ETAPA_E_FASE_POR_ESTADO, estadoAposRecebimento } = require('../src/domain/estadosDoVestigio');
 const { ACOES_POR_PERFIL } = require('../src/domain/permissoes');
 const { hashDosVestigios, hashDoLaudo, lacresConferem } = require('../src/domain/laudo');
 const politica = require('../../chaincode-custodychain/lib/politicaDeCustodia');
@@ -16,7 +16,7 @@ const { EVENTOS } = require('../src/domain/tiposDeOperacao');
 
 const ACAO_DA_OPERACAO = {
   COLETA_REGISTRAR: 'cadastrar', REMESSA_CRIAR: 'movimentar', REMESSA_RECEBER: 'receber', REMESSA_RECUSAR: 'receber',
-  PERICIA_INICIAR: 'iniciarPericia', LAUDO_EMITIR: 'emitirLaudo', GUARDA_REGISTRAR: 'armazenar',
+  PERICIA_INICIAR: 'iniciarPericia', LACRE_RESSELAR: 'resselar', LAUDO_EMITIR: 'emitirLaudo', GUARDA_REGISTRAR: 'armazenar',
   DESTINACAO_SOLICITAR: 'solicitarDestinacao', DESTINACAO_APROVAR: 'autorizarDestinacao', DESTINACAO_RECUSAR: 'autorizarDestinacao',
 };
 
@@ -28,6 +28,17 @@ test('a tabela de transições da API é a do frontend (estados.js) e a do chain
     assert.deepEqual([...TRANSICOES[estado]].sort(), [...politica.TRANSICOES[estado]].sort(), `chaincode: ${estado}`);
   }
   assert.deepEqual(Object.keys(ETAPA_E_FASE_POR_ESTADO).sort(), Object.values(ESTADOS).sort());
+});
+
+test('S1: o estado após o recebimento é o mesmo no frontend, na API e no chaincode, para todo estado anterior', async () => {
+  const { ESTADOS, estadoAposRecebimento: doFrontend } = await import('../../../frontend/src/lib/domain/estados.js');
+  for (const anterior of Object.values(ESTADOS)) {
+    for (const lacreConfere of [true, false]) {
+      const esperado = estadoAposRecebimento(anterior, lacreConfere);
+      assert.equal(doFrontend(anterior, lacreConfere), esperado, `frontend: ${anterior}/${lacreConfere}`);
+      assert.equal(politica.estadoAposRecebimento(anterior, lacreConfere), esperado, `chaincode: ${anterior}/${lacreConfere}`);
+    }
+  }
 });
 
 test('os perfis de cada operação do chaincode são os das ações da API, que são os de frontend/src/lib/policy.js', async () => {

@@ -63,6 +63,7 @@ test('o COLETOR com VC ativa registra a coleta: ativo Coletado, índice AOP e le
   assert.deepEqual(historico.map((item) => [item.seq, item.operationId, item.operation, item.estadoApos]),
     [[1, ID_OPERACAO, 'COLETA_REGISTRAR', 'Coletado']]);
   assert.equal(historico[0].operationHashSha256, registro.operationHashSha256);
+  assert.equal(historico[0].txId, ativo.criadoEmTx, 'C2: o índice AOP guarda o txId da transação que registrou a operação');
 });
 
 test('anexo é opcional: sem anexoSha256 o ativo não carrega o campo', async () => {

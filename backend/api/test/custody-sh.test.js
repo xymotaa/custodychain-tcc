@@ -238,3 +238,18 @@ test('valor_do_modelo: segredo aleatório, caminho da CA local ou valor literal 
   assert.match(valor('WALLET_SERVICE_TOKEN=__gerado_por_custody_sh__'), /^[0-9a-f]{48}$/);
   assert.equal(valor('WALLET_PORT=3010'), '3010');
 });
+
+// ------------------------------------------------------------- F2: verificar-trilha
+
+test('verificar-trilha existe, só lê (papel da aplicação, sem escrita) e sai sem .env com código 2', () => {
+  assert.match(script, /verificar-trilha\) cmd_verificar_trilha/);
+  assert.match(script, /\|verificar-trilha\|/, 'consta no uso');
+  assert.match(corpoDaFuncao('cmd_verificar_trilha'), /scripts\/verificar-trilha\.js/);
+  const verificador = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'verificar-trilha.js'), 'utf8')
+    .split('\n').filter((linha) => !linha.trim().startsWith('//')).join('\n');
+  assert.match(verificador, /conectar\('app'\)/, 'usa o papel da aplicação, não o de DDL');
+  assert.doesNotMatch(verificador, /\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE)\b/i);
+  if (!fs.existsSync(path.join(RAIZ, 'backend', '.env'))) {
+    assert.equal(rodar('verificar-trilha').status, 2);
+  }
+});

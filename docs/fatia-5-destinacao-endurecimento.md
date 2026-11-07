@@ -2,6 +2,8 @@
 
 Autoria: Lucas Barros Mota (2026)
 
+> **Atualização (Fatia 6, ver `fatia-6-*.md`):** T-08 (relatórios) e T-09 (perícia) foram construídas; o verificador também confere o lacre (`LACRE_DIVERGENTE`). A lista "fora desta fatia" (T-08) fica superada. Backup (`./custody.sh backup`) segue como stub.
+
 ## O que entrega
 1. **Destinação final (T-07), D3 em duas etapas.** A Central de Custódia **solicita** anexando a decisão judicial; um ator **distinto** com a permissão `autorizar destinação` (a matriz do documento v3.0: **Administrador e Órgão externo**) **aprova ou recusa**. A aprovação leva o vestígio **físico** a `Descartado` (descarte ou restituição). O registro digital é perpétuo (RN11): nada é excluído, nem linha, nem arquivo de anexo, nem o ativo no ledger.
 2. **Arquivo (T-06).** Inventário do que está `Armazenado` e busca por hash (do vestígio ou de qualquer anexo), processo, responsável e categoria (RF26 a RF28).

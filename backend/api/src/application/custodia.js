@@ -19,7 +19,7 @@ const crypto = require('node:crypto');
 const { requisicaoInvalida, conflito, ErroAplicacao, acessoNegado } = require('../domain/erros');
 const { exigirPermissao, pode } = require('../domain/permissoes');
 const { perfilParaFrontend } = require('../domain/perfis');
-const { ESTADOS_DO_VESTIGIO: E, podeTransitar } = require('../domain/estadosDoVestigio');
+const { ESTADOS_DO_VESTIGIO: E, podeTransitar, estadoAposRecebimento } = require('../domain/estadosDoVestigio');
 const { calcularHashDoVestigio } = require('../domain/hashVestigio');
 const { hashDoLaudo, hashDosVestigios, lacresConferem } = require('../domain/laudo');
 const { montarEnvelopeDeOperacao } = require('../domain/envelopeAssinado');
@@ -44,12 +44,27 @@ const TIPO_DO_ANEXO_DE_AUTORIZACAO = 'AUTORIZACAO';
 const sha256DoTexto = (texto) => crypto.createHash('sha256').update(texto, 'utf8').digest('hex');
 const textoValido = (valor, limite) => typeof valor === 'string' && valor.trim().length > 0 && valor.length <= limite;
 
+/** Justificativa de texto livre (mín. 10 caracteres), aparada. O texto vai só ao MySQL; ao ledger, o hash. */
+function justificativaValida(valor, deQue) {
+  if (!textoValido(valor, LIMITE_JUSTIFICATIVA) || valor.trim().length < JUSTIFICATIVA_MINIMA) {
+    throw requisicaoInvalida(`Informe a justificativa ${deQue} com pelo menos ${JUSTIFICATIVA_MINIMA} caracteres.`);
+  }
+  return valor.trim();
+}
+
 const proibido = (codigo, mensagem) => new ErroAplicacao(403, codigo, mensagem);
 const transicaoInvalida = (mensagem) => conflito('TRANSICAO_INVALIDA', mensagem);
 
 function exigirCustodiante(vestigio, ator) {
   if (vestigio.custodianteId !== ator.id) {
     throw proibido('NAO_E_CUSTODIANTE', 'Só o responsável pela custódia pode executar esta ação.');
+  }
+}
+
+/** R1: com o lacre rompido o vestígio não segue viagem nem é guardado; é preciso resselá-lo (T-09). */
+function exigirLacreIntacto(vestigio) {
+  if (vestigio.lacreRompido) {
+    throw conflito('LACRE_ROMPIDO', 'O lacre está rompido: o Perito precisa resselar o vestígio antes de transferi-lo ou guardá-lo.');
   }
 }
 
@@ -112,6 +127,7 @@ function criarCasosDeUsoDeCustodia({
       async preparar({ vestigio, ator, parametros }) {
         exigirCustodiante(vestigio, ator);
         exigirTransicao(vestigio, E.EM_TRANSPORTE);
+        exigirLacreIntacto(vestigio);
         const { destino, credencialId } = await exigirDestinatarioApto(parametros.destinoId, ator);
         return {
           payload: { destinoDid: destino.did, destinoCredencialId: credencialId },
@@ -133,12 +149,13 @@ function criarCasosDeUsoDeCustodia({
         const remessa = exigirRemessaParaMim(vestigio, ator);
         if (!textoValido(parametros.lacreInformado, LIMITE_LACRE)) throw requisicaoInvalida('Informe o número do lacre conferido.');
         // O número digitado é usado só nesta comparação: não vai ao banco, ao comando nem ao ledger.
-        const lacreConfere = lacresConferem(vestigio.lacre, parametros.lacreInformado);
+        // R1: confere-se o lacre VIGENTE (o do cadastro pode ter sido substituído numa reselagem).
+        const lacreConfere = lacresConferem(vestigio.lacreVigente, parametros.lacreInformado);
         return {
           payload: { remessaOperationId: remessa.remessaOperationId, lacreConfere },
           comando: {
             autorId: ator.id, movimentacaoId: remessa.movimentacaoId, origemId: remessa.origemId, lacreConfere,
-            de: E.EM_TRANSPORTE, para: lacreConfere ? E.RECEBIDO : E.CUSTODIA_COMPROMETIDA,
+            de: E.EM_TRANSPORTE, para: estadoAposRecebimento(remessa.estadoAnterior, lacreConfere),
           },
         };
       },
@@ -165,11 +182,45 @@ function criarCasosDeUsoDeCustodia({
     },
 
     iniciarPericia: {
-      acao: 'iniciarPericia', operacao: 'PERICIA_INICIAR', evento: EVENTOS.VESTIGIO_PERICIA_INICIAR, parametros: [],
-      async preparar({ vestigio, ator }) {
+      acao: 'iniciarPericia', operacao: 'PERICIA_INICIAR', evento: EVENTOS.VESTIGIO_PERICIA_INICIAR, parametros: ['justificativa'],
+      async preparar({ vestigio, ator, parametros }) {
         exigirCustodiante(vestigio, ator);
         exigirTransicao(vestigio, E.EM_PERICIA);
-        return { payload: {}, comando: { autorId: ator.id, processoId: vestigio.processoId, de: vestigio.estado, para: E.EM_PERICIA } };
+        const justificativa = justificativaValida(parametros.justificativa, 'do rompimento do lacre');
+        return {
+          // R1: iniciar a perícia rompe o lacre. Ao ledger vai só o hash; o texto fica no MySQL (lacre.justificativa_rompimento).
+          payload: { justificativaHash: sha256DoTexto(justificativa) },
+          comando: { autorId: ator.id, processoId: vestigio.processoId, justificativa, de: vestigio.estado, para: E.EM_PERICIA },
+        };
+      },
+    },
+
+    resselar: {
+      acao: 'resselar', operacao: 'LACRE_RESSELAR', evento: EVENTOS.VESTIGIO_LACRE_RESSELAR, parametros: ['novoLacre'],
+      async preparar({ vestigio, ator, parametros }) {
+        exigirCustodiante(vestigio, ator);
+        if (vestigio.estado !== E.PERICIADO || !vestigio.lacreRompido) {
+          throw transicaoInvalida('A reselagem exige o vestígio Periciado com o lacre rompido.');
+        }
+        if (!textoValido(parametros.novoLacre, LIMITE_LACRE)) throw requisicaoInvalida('Informe o número do novo lacre.');
+        const lacreNovo = parametros.novoLacre.trim();
+        return {
+          // hashLacre amarra os dois números e o motivo do rompimento; os textos ficam só no MySQL (D8).
+          payload: {
+            hashLacre: hashCanonico({
+              lacreAnterior: vestigio.lacreVigente, lacreNovo, justificativa: vestigio.lacreVigenteJustificativa,
+            }),
+          },
+          comando: { autorId: ator.id, de: vestigio.estado, para: vestigio.estado },
+          // O lacre novo é reservado já na TX1 (UNIQUE: LACRE_EM_USO) e só vira o vigente quando o ledger confirma.
+          async gravarIntencao(tx) {
+            const lacreNovoId = await tx.vestigios.inserirLacre({
+              vestigioId: vestigio.id, numero: lacreNovo, aplicadoPorId: ator.id, aplicadoEm: agora(),
+              lacreAnteriorId: vestigio.lacreVigenteId, situacao: 'SUBSTITUIDO',
+            });
+            return { lacreNovoId };
+          },
+        };
       },
     },
 
@@ -272,6 +323,7 @@ function criarCasosDeUsoDeCustodia({
       async preparar({ vestigio, ator }) {
         exigirCustodiante(vestigio, ator);
         exigirTransicao(vestigio, E.ARMAZENADO);
+        exigirLacreIntacto(vestigio);
         return { payload: {}, comando: { autorId: ator.id, de: vestigio.estado, para: E.ARMAZENADO } };
       },
     },
@@ -280,6 +332,7 @@ function criarCasosDeUsoDeCustodia({
   /** Mesma impressão do vestígio no momento da leitura: se mudar até o TX1, outro evento passou na frente. */
   const assinaturaDoEstado = (vestigio) => [
     vestigio.estado, vestigio.custodianteId, vestigio.remessaPendente?.movimentacaoId ?? '', vestigio.destinacao?.id ?? '',
+    vestigio.lacreVigenteId,
   ].join('|');
 
   async function gravarIntencao(tx, { ator, origem, vestigio, especificacao, preparado, envelope, assinada }) {
@@ -340,6 +393,7 @@ function criarCasosDeUsoDeCustodia({
     try {
       await unidade.executar((tx) => gravarIntencao(tx, { ator, origem, vestigio, especificacao, preparado, envelope, assinada }));
     } catch (erro) {
+      if (erro?.code === ERRNO_DUPLICADO && /uq_lacre_numero/.test(erro.message)) throw conflito('LACRE_EM_USO', 'Já existe vestígio com este número de lacre.');
       if (erro?.code === ERRNO_DUPLICADO) throw conflito('OPERACAO_CONCORRENTE', 'Outra operação sobre este vestígio passou na frente. Tente de novo.');
       throw erro;
     }

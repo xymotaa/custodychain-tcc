@@ -1,7 +1,7 @@
 // Autoria: Lucas Barros Mota (2026)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ESTADOS as E, podeTransitar, transitar, estadoAposRecusa, ehTerminal, estadosSeguintes } from './estados.js';
+import { ESTADOS as E, podeTransitar, transitar, estadoAposRecusa, estadoAposRecebimento, ehTerminal, estadosSeguintes } from './estados.js';
 
 const VALIDAS = [
   [E.RECONHECIDO, E.COLETADO],
@@ -59,4 +59,11 @@ test('RN19: estado anterior que não transporta é erro', () => {
   assert.throws(() => estadoAposRecusa(E.EM_PERICIA));
   assert.throws(() => estadoAposRecusa(E.EM_TRANSPORTE));
   assert.throws(() => estadoAposRecusa(E.ARMAZENADO));
+});
+
+test('RN21/S1: lacre divergente ou custódia já comprometida resulta em CustodiaComprometida', () => {
+  assert.equal(estadoAposRecebimento(E.COLETADO, true), E.RECEBIDO);
+  assert.equal(estadoAposRecebimento(E.COLETADO, false), E.CUSTODIA_COMPROMETIDA);
+  assert.equal(estadoAposRecebimento(E.CUSTODIA_COMPROMETIDA, true), E.CUSTODIA_COMPROMETIDA);
+  assert.equal(estadoAposRecebimento(E.CUSTODIA_COMPROMETIDA, false), E.CUSTODIA_COMPROMETIDA);
 });

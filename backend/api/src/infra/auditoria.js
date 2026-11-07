@@ -17,6 +17,56 @@ function calcularHashDoRegistro(hashAnterior, campos) {
   return crypto.createHash('sha256').update(hashAnterior + hashCanonico(campos), 'utf8').digest('hex');
 }
 
+const HASH_DA_GENESE = '0'.repeat(64);
+
+/** Os campos que entram no hash de um registro, na forma gravada em log_auditoria (ver anexarNaCadeia). */
+const camposDoRegistroGravado = (registro) => ({
+  acao: registro.acao,
+  entidade: registro.entidade,
+  registro_id: registro.registro_id === null ? null : Number(registro.registro_id),
+  interveniente_id: registro.interveniente_id === null ? null : Number(registro.interveniente_id),
+  data_hora: registro.data_hora,
+  ip: registro.ip,
+  user_agent: registro.user_agent,
+});
+
+/**
+ * Confere a cadeia da trilha (RN14) sem acessar o banco. `registros` vêm de log_auditoria ordenados por id (com
+ * data_hora como texto, como o pool a devolve) e `cabeca` é a linha de auditoria_cabeca. Rupturas:
+ *   - `hash_anterior`: o registro não encadeia com o hash do anterior (ou o primeiro não parte da gênese);
+ *   - `hash_registro`: o hash gravado não corresponde aos campos do próprio registro (conteúdo alterado);
+ *   - `lacuna_de_id`: faltam ids E o encadeamento quebrou ali (registro apagado no meio da trilha);
+ *   - `cabeca_divergente`: a cabeça não aponta para o último registro (registro apagado do fim ou cabeça adulterada).
+ * Um salto de id com a cadeia intacta NÃO é ruptura: o InnoDB queima ids de INSERTs desfeitos por rollback. Fica como aviso.
+ */
+function verificarTrilha(registros, cabeca) {
+  const rupturas = [];
+  const avisos = [];
+  let hashEsperado = HASH_DA_GENESE;
+  let idAnterior = null;
+  for (const registro of registros) {
+    const id = Number(registro.id);
+    const faltaramIds = idAnterior !== null && id > idAnterior + 1;
+    const naoEncadeia = registro.hash_anterior !== hashEsperado;
+    if (naoEncadeia) rupturas.push({ id, tipo: faltaramIds ? 'lacuna_de_id' : 'hash_anterior' });
+    else if (faltaramIds) avisos.push({ id, tipo: 'id_queimado', detalhe: `ids ${idAnterior + 1} a ${id - 1} ausentes com a cadeia íntegra` });
+    if (calcularHashDoRegistro(registro.hash_anterior, camposDoRegistroGravado(registro)) !== registro.hash_registro) {
+      rupturas.push({ id, tipo: 'hash_registro' });
+    }
+    hashEsperado = registro.hash_registro;
+    idAnterior = id;
+  }
+  const ultimo = registros.at(-1);
+  const cabecaEsperada = ultimo
+    ? { ultimo_id: Number(ultimo.id), ultimo_hash: ultimo.hash_registro }
+    : { ultimo_id: null, ultimo_hash: HASH_DA_GENESE };
+  const idDaCabeca = cabeca.ultimo_id === null || cabeca.ultimo_id === undefined ? null : Number(cabeca.ultimo_id);
+  if (cabeca.ultimo_hash !== cabecaEsperada.ultimo_hash || idDaCabeca !== cabecaEsperada.ultimo_id) {
+    rupturas.push({ id: idDaCabeca, tipo: 'cabeca_divergente' });
+  }
+  return { integra: rupturas.length === 0, total: registros.length, rupturas, avisos };
+}
+
 /**
  * Acrescenta um registro à cadeia DENTRO da transação da conexão recebida: trava a linha-cabeça
  * (FOR UPDATE), encadeia pelo último hash e avança a cabeça. Quem chama controla commit e rollback, então
@@ -67,4 +117,6 @@ function criarAuditoriaNaTransacao(conexao, agora = () => new Date()) {
   return { registrar: (evento) => anexarNaCadeia(conexao, evento, agora) };
 }
 
-module.exports = { criarAuditoria, criarAuditoriaNaTransacao, calcularHashDoRegistro, formatarInstante };
+module.exports = {
+  criarAuditoria, criarAuditoriaNaTransacao, calcularHashDoRegistro, verificarTrilha, HASH_DA_GENESE, formatarInstante,
+};

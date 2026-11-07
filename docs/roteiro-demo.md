@@ -1,4 +1,6 @@
-# Roteiro da demonstração (5 min)
+# Roteiro da demonstração
+
+Dois modos: **simulado** (5 min, sem backend, abaixo) e **api** (contra wallet, gateway, Fabric e MySQL reais, seção final). Depois da Fatia 6, use "Reiniciar demonstração" antes de começar: a semente do modo simulado mudou.
 
 Preparação: `cd frontend && npm run dev:demo`, abrir http://localhost:5173 e usar "Reiniciar demonstração" (barra lateral) para partir dos dados iniciais. Senha de todas as contas de demonstração: `demo2026` (botão "Usar" no login).
 
@@ -24,7 +26,10 @@ Tudo que é simulado traz o selo "Simulado" nas telas, e a tela de login traz a 
    - Aceitar o outro item (`LAC-1002`) digitando um lacre errado, por exemplo `LAC-9999`: custódia comprometida, registrada e não revertida (RN21). Se quiser mostrar o caminho feliz, reinicie e digite `LAC-1002`.
 5. **Sair e login como Órgão externo** (ou Perito). **T-11 Verificador**: abrir `RE-2026-0001`, mostrar a linha do tempo e o resultado **Íntegro** (hash registrado igual ao recalculado).
 6. Clicar em **Simular adulteração do banco** e confirmar. O dado do banco muda, o hash registrado não, e o resultado vira **Divergente**. Mensagem: no modelo híbrido, quem administra o banco não consegue alterar o registro sem ser detectado.
-7. Opcional: alternar tema claro/escuro, recolher a barra lateral e abrir a tela em largura de celular.
+7. **T-11, Conferir arquivo**: no mesmo vestígio, escolher qualquer arquivo e mostrar "não confere" (o SHA-256 é calculado no navegador; o arquivo não sai da máquina).
+8. **Perícia (T-09)** (login como Perito, Paulo): abrir `RE-2026-0004` (em perícia, com o lacre rompido), **Emitir laudo**; depois **Emitir nova versão do laudo** (a anterior é preservada e listada), **Resselar o vestígio** com um número de lacre novo (ex.: `LAC-3001`) e **Devolver à Central**. Mostrar que, antes de resselar, "Devolver" não aparece e a Central não recebe com o lacre antigo (RN21 usa o lacre vigente). Para ver o início: aceitar um vestígio como Perito e **Iniciar perícia**: pede a justificativa do rompimento do lacre.
+9. **Relatórios (T-08)** (Perito, Central, Administrador ou Órgão externo): gerar o relatório do processo "Caso Ipê" e abrir o **comprovante** de um vestígio (hash, carimbo UTC, transação e bloco de cada evento, resultado do verificador). "Imprimir ou salvar em PDF" usa a impressão do navegador. Mostrar que só aparece o pseudônimo do processo e que do laudo constam só a versão e o hash. No modo simulado, transação e bloco são simulados (`sim-...`).
+10. Opcional: alternar tema claro/escuro, recolher a barra lateral e abrir a tela em largura de celular.
 
 ## Parte real do backend (opcional, cerca de 2 min, no terminal)
 
@@ -37,6 +42,19 @@ Isto é o que já executa de verdade, fora das telas. Rode da raiz do repositór
 5. Identidade ponta a ponta contra a stack real (precisa da senha do admin, digite sem projetar a tela): `cd backend/api && read -rs -p 'Senha do admin: ' CCTCC_E2E_SENHA; echo; export CCTCC_E2E_SENHA; CCTCC_E2E=1 CCTCC_E2E_LOGIN=admin npm run e2e:identidade; unset CCTCC_E2E_SENHA`.
 
 Não afirmar nesta parte nenhum número de desempenho: ainda não há medição própria.
+
+## Modo api (contra a stack real) - NÃO validado ao vivo
+
+Pré-requisitos (feitos com o usuário presente, ver `docs/fatia-6-*.md`, seção de pendências): rede Fabric no ar, `./custody.sh deploy-cc`, `./custody.sh up` e `./custody.sh seed`; usuários coletor, duas centrais, perito e externo ativos (tela Usuários como administrador, com a senha provisória já trocada). Frontend: `cd frontend && VITE_DATA_MODE=api npm run dev -- --host`, em `http://localhost:5173`.
+
+1. **Coletor**: Cadastrar vestígio (processo, tipo, descrição, lacre, **local e data/hora da coleta**, anexo opcional) e transferir à Central. Cada passo espera o ledger (até ~15 s).
+2. **Central**: Recebimento com lacre errado (custódia comprometida) e com lacre certo; transferir ao Perito.
+3. **Perito**: Recebimento, **Perícia** (iniciar com justificativa, laudo, nova versão, reselar, devolver). **Central**: receber o lacre novo e Armazenar.
+4. **Administrador**: Verificador (Íntegro), linha do tempo com transação e bloco, **Relatórios** (comprovante e relatório do processo, imprimir em PDF). Adulteração: `./custody.sh simular-adulteracao <RE>`, Verificar (Divergente), `./custody.sh restaurar-adulteracao <RE>`.
+5. **Verificador externo** (terminal, fora da API): baixar o pacote do vestígio (`GET /api/vestigios/:id/pacote-verificacao`, como Administrador, Central, Perito ou Externo) e rodar `node backend/verificador-externo/verificar.js --pacote pacote.json --anexo <arquivo>`: sai 0 (íntegro) ou 1 (divergente), lendo só o peer da Org2.
+6. **Trilha de auditoria**: `./custody.sh verificar-trilha` (0 íntegra, 1 ruptura com id e tipo).
+
+O que **não** foi visto funcionando ao vivo: tudo desta seção. A suíte automatizada cobre o fluxo com o chaincode real em memória e a pilha real em processo (wallet, gateway e API), mas não o peer, o MySQL real da aplicação nem o navegador.
 
 ## Se algo sair do roteiro
 

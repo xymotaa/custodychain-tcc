@@ -3,11 +3,11 @@
 // `db` representa o banco administrável (mutável por quem o administra);
 // `ledger` representa o registro ancorado (só recebe hashes, nunca é reescrito).
 // Sem DOM, armazenamento ou sessão: quem chama fornece ator e instante.
-import { ESTADOS, transitar, estadoAposRecusa } from '../domain/estados.js';
+import { ESTADOS, transitar, estadoAposRecusa, estadoAposRecebimento } from '../domain/estados.js';
 import {
   dadosAncoraveis, gerarRotulos, exigirAprovadorDistinto, lacresConferem, TIPOS_DE_DESTINACAO, CATEGORIA_DO_TIPO,
 } from '../domain/vestigio.js';
-import { sha256DeObjeto } from '../crypto/hash.js';
+import { sha256DeObjeto, sha256Hex } from '../crypto/hash.js';
 import { pode } from '../policy.js';
 
 const HASH_INICIAL = '0'.repeat(64);
@@ -18,6 +18,7 @@ export const TIPOS_EVENTO = Object.freeze({
   RECEBER: 'receber',
   RECUSAR: 'recusar',
   INICIAR_PERICIA: 'iniciarPericia',
+  RESSELAR: 'resselar',
   EMITIR_LAUDO: 'emitirLaudo',
   ARMAZENAR: 'armazenar',
   SOLICITAR_DESTINACAO: 'solicitarDestinacao',
@@ -33,6 +34,13 @@ const hashDoEvento = (evento) =>
     autorId: evento.autorId, em: evento.em, detalhes: evento.detalhes, hashAnterior: evento.hashAnterior,
   });
 
+const lacreVigenteDe = (vestigio) => vestigio.lacreVigente ?? vestigio.lacre;
+
+/** R1: com o lacre rompido o vestígio não segue viagem nem é guardado; o Perito precisa resselá-lo. */
+function exigirLacreIntacto(vestigio) {
+  exigir(!vestigio.lacreRompido, 'O lacre está rompido: o Perito precisa resselar o vestígio antes de transferi-lo ou guardá-lo.');
+}
+
 function exigir(condicao, mensagem) {
   if (!condicao) throw new Error(mensagem);
 }
@@ -43,6 +51,12 @@ function exigirAcao(ator, acao) {
 
 function exigirTexto(valor, campo) {
   exigir(typeof valor === 'string' && valor.trim().length > 0, `Informe ${campo}.`);
+}
+
+/** O número do lacre é único (cadastro ou reselagem), sem diferenciar caixa nem espaços nas pontas. */
+function exigirLacreLivre(base, numero) {
+  const usado = base.db.vestigios.some((v) => [v.lacre, lacreVigenteDe(v)].some((existente) => lacresConferem(existente, numero)));
+  exigir(!usado, 'Já existe vestígio com este número de lacre.');
 }
 
 function obter(base, vestigioId) {
@@ -59,6 +73,9 @@ async function anexarEvento(base, vestigio, { tipo, de, para, ator, detalhes = {
     hashAnterior: eventos.at(-1)?.hash ?? HASH_INICIAL, simulado: true,
   };
   evento.hash = await hashDoEvento(evento);
+  // Recibo SIMULADO (não entra no hash do evento): o comprovante mostra txId e bloco como o modo api, rotulados como simulados.
+  evento.txId = `sim-${evento.hash.slice(0, 12)}`;
+  evento.bloco = eventos.length + 1;
   eventos.push(evento);
   base.ledger[vestigio.id].eventos.push(evento.hash);
   return evento;
@@ -66,17 +83,20 @@ async function anexarEvento(base, vestigio, { tipo, de, para, ator, detalhes = {
 
 export async function criarVestigio(base, entrada, ator, em) {
   exigirAcao(ator, 'cadastrar');
-  const { processoId, tipo, descricao, lacre, anexo = null, hashVestigio } = entrada;
+  const { processoId, tipo, descricao, lacre, localColeta, dataHoraColeta, anexo = null, hashVestigio } = entrada;
   exigir(base.db.processos.some((p) => p.id === processoId), 'Selecione um processo válido.');
   exigirTexto(tipo, 'o tipo do vestígio');
   exigirTexto(descricao, 'a descrição');
   exigirTexto(lacre, 'o número do lacre');
-  exigir(!base.db.vestigios.some((v) => v.lacre.toUpperCase() === lacre.trim().toUpperCase()), 'Já existe vestígio com este número de lacre.');
+  exigirTexto(localColeta, 'o local da coleta');
+  exigir(Number.isFinite(Date.parse(dataHoraColeta)) && Date.parse(dataHoraColeta) <= Date.parse(em), 'Informe a data e hora da coleta, sem data futura.');
+  exigirLacreLivre(base, lacre);
 
   const rotulos = gerarRotulos(base.db.vestigios, processoId, new Date(em).getFullYear());
   const vestigio = {
     id: `v-${String(base.db.vestigios.length + 1).padStart(3, '0')}`,
-    ...rotulos, processoId, tipo: tipo.trim(), descricao: descricao.trim(), lacre: lacre.trim(), anexo,
+    ...rotulos, processoId, tipo: tipo.trim(), descricao: descricao.trim(), lacre: lacre.trim(), lacreVigente: lacre.trim(), lacreRompido: false, anexo,
+    localColeta: localColeta.trim(), dataHoraColeta: new Date(dataHoraColeta).toISOString(),
     estado: ESTADOS.RECONHECIDO, responsavelId: ator.id, transferencia: null,
     criadoPor: ator.id, criadoEm: em, simulado: true,
   };
@@ -94,6 +114,7 @@ const comandos = {
   async [TIPOS_EVENTO.TRANSFERIR](base, vestigio, ator, { destinoId }, em) {
     exigirAcao(ator, 'movimentar');
     exigir(vestigio.responsavelId === ator.id, 'Só o responsável pela custódia pode transferir o vestígio.');
+    exigirLacreIntacto(vestigio);
     const destino = base.db.usuarios.find((u) => u.id === destinoId);
     exigir(destino, 'Selecione o destinatário.');
     exigir(destino.id !== ator.id, 'O destino deve ser diferente da origem.');
@@ -106,14 +127,12 @@ const comandos = {
   async [TIPOS_EVENTO.RECEBER](base, vestigio, ator, { lacreInformado }, em) {
     const { transferencia } = exigirTransferenciaParaMim(vestigio, ator);
     exigirTexto(lacreInformado, 'o número do lacre conferido');
-    if (lacresConferem(vestigio.lacre, lacreInformado)) {
-      return { novoEstado: transitar(vestigio.estado, ESTADOS.RECEBIDO), responsavelId: ator.id, transferencia: null, detalhes: { origemId: transferencia.origemId, lacreConferido: true } };
-    }
+    const lacreConfere = lacresConferem(lacreVigenteDe(vestigio), lacreInformado);
+    const novoEstado = transitar(vestigio.estado, estadoAposRecebimento(transferencia.estadoAnterior, lacreConfere));
+    const detalhes = { origemId: transferencia.origemId, lacreConferido: lacreConfere };
     // RN21: divergência fica registrada e não é revertida silenciosamente.
-    return {
-      novoEstado: transitar(vestigio.estado, ESTADOS.CUSTODIA_COMPROMETIDA), responsavelId: ator.id, transferencia: null,
-      detalhes: { origemId: transferencia.origemId, lacreConferido: false, lacreEsperado: vestigio.lacre, lacreInformado: lacreInformado.trim() },
-    };
+    if (!lacreConfere) Object.assign(detalhes, { lacreEsperado: lacreVigenteDe(vestigio), lacreInformado: lacreInformado.trim() });
+    return { novoEstado, responsavelId: ator.id, transferencia: null, detalhes };
   },
 
   async [TIPOS_EVENTO.RECUSAR](base, vestigio, ator, { justificativa }) {
@@ -122,22 +141,43 @@ const comandos = {
     return { novoEstado: estadoAposRecusa(transferencia.estadoAnterior), responsavelId: transferencia.origemId, transferencia: null, detalhes: { justificativa: justificativa.trim(), origemId: transferencia.origemId } };
   },
 
-  async [TIPOS_EVENTO.INICIAR_PERICIA](base, vestigio, ator) {
+  // R1: iniciar a perícia ROMPE o lacre; a justificativa (mín. 10 caracteres) fica na linha do tempo.
+  async [TIPOS_EVENTO.INICIAR_PERICIA](base, vestigio, ator, { justificativa }) {
     exigirAcao(ator, 'iniciarPericia');
     exigirResponsavel(vestigio, ator);
-    return { novoEstado: transitar(vestigio.estado, ESTADOS.EM_PERICIA), detalhes: {} };
+    const novoEstado = transitar(vestigio.estado, ESTADOS.EM_PERICIA);
+    exigir(typeof justificativa === 'string' && justificativa.trim().length >= JUSTIFICATIVA_MINIMA,
+      `Informe a justificativa do rompimento do lacre com pelo menos ${JUSTIFICATIVA_MINIMA} caracteres.`);
+    return { novoEstado, lacreRompido: true, detalhes: { lacreRompido: true, justificativa: justificativa.trim() } };
   },
 
-  async [TIPOS_EVENTO.EMITIR_LAUDO](base, vestigio, ator, { conclusao }) {
+  // R1: o Perito reseala o vestígio periciado com um número de lacre novo; o estado não muda.
+  async [TIPOS_EVENTO.RESSELAR](base, vestigio, ator, { novoLacre }) {
+    exigirAcao(ator, 'resselar');
+    exigirResponsavel(vestigio, ator);
+    exigir(vestigio.estado === ESTADOS.PERICIADO && vestigio.lacreRompido, 'A reselagem exige o vestígio Periciado com o lacre rompido.');
+    exigirTexto(novoLacre, 'o número do novo lacre');
+    exigirLacreLivre(base, novoLacre);
+    return { novoEstado: vestigio.estado, lacreVigente: novoLacre.trim(), lacreRompido: false, detalhes: { lacreRompido: false } };
+  },
+
+  // RN05: a primeira emissão leva EmPericia a Periciado; uma nova versão (vestígio já Periciado) acrescenta outra versão
+  // sem mudar o estado e sem sobrescrever a anterior (mesma regra do chaincode e da API).
+  async [TIPOS_EVENTO.EMITIR_LAUDO](base, vestigio, ator, { conclusao }, em) {
     exigirAcao(ator, 'emitirLaudo');
     exigirResponsavel(vestigio, ator);
     exigirTexto(conclusao, 'a conclusão do laudo');
-    return { novoEstado: transitar(vestigio.estado, ESTADOS.PERICIADO), detalhes: { lacreRompido: true, conclusao: conclusao.trim() } };
+    const novoEstado = vestigio.estado === ESTADOS.PERICIADO ? ESTADOS.PERICIADO : transitar(vestigio.estado, ESTADOS.PERICIADO);
+    const anteriores = base.db.laudos?.[vestigio.id] ?? [];
+    const conteudo = conclusao.trim();
+    const laudo = { versao: anteriores.length + 1, hashLaudo: await sha256Hex(conteudo), conteudo, emitidoEm: em };
+    return { novoEstado, laudo, detalhes: { laudoVersao: laudo.versao, conclusao: conteudo } };
   },
 
   async [TIPOS_EVENTO.ARMAZENAR](base, vestigio, ator) {
     exigirAcao(ator, 'armazenar');
     exigirResponsavel(vestigio, ator);
+    exigirLacreIntacto(vestigio);
     return { novoEstado: transitar(vestigio.estado, ESTADOS.ARMAZENADO), detalhes: {} };
   },
 
@@ -206,6 +246,13 @@ export async function aplicarEvento(base, { vestigioId, tipo, ...parametros }, a
   if ('responsavelId' in resultado) vestigio.responsavelId = resultado.responsavelId;
   if ('transferencia' in resultado) vestigio.transferencia = resultado.transferencia;
   if ('destinacao' in resultado) vestigio.destinacao = resultado.destinacao;
+  if ('lacreRompido' in resultado) vestigio.lacreRompido = resultado.lacreRompido;
+  if ('lacreVigente' in resultado) vestigio.lacreVigente = resultado.lacreVigente;
+  if (resultado.laudo) {
+    const laudos = (base.db.laudos ??= {});
+    laudos[vestigio.id] = [...(laudos[vestigio.id] ?? []), resultado.laudo];
+    vestigio.laudoVigente = { versao: resultado.laudo.versao, hashLaudo: resultado.laudo.hashLaudo, emitidoEm: resultado.laudo.emitidoEm };
+  }
   return anexarEvento(base, vestigio, { tipo, de, para: resultado.novoEstado, ator, detalhes: resultado.detalhes, em });
 }
 
@@ -261,6 +308,27 @@ export async function consultarArquivo(base, filtros, ator) {
   itens.reverse();
   const categorias = Object.entries(CATEGORIA_DO_TIPO).map(([rotulo, codigo]) => ({ codigo, rotulo })).sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR'));
   return { itens: itens.slice((pagina - 1) * limite, pagina * limite), total: itens.length, pagina, limite, categorias };
+}
+
+/** DP-7: versões do laudo (a mais nova é a vigente). O mock guarda o texto como a API (só quem verifica o lê). */
+export function listarLaudosDoVestigio(base, vestigioId, ator) {
+  exigirAcao(ator, 'verificar');
+  obter(base, vestigioId);
+  const laudos = base.db.laudos?.[vestigioId] ?? [];
+  return laudos.map((l, i) => ({ ...l, vigente: i === laudos.length - 1 }));
+}
+
+/** T-08: as partes cruas de um comprovante, lidas da base (a composição é de relatorios.js, igual à do modo api). */
+export async function reunirPartesDoComprovante(base, vestigioId, ator) {
+  exigirAcao(ator, 'gerarRelatorio');
+  const vestigio = obter(base, vestigioId);
+  return {
+    vestigio,
+    processo: base.db.processos.find((p) => p.id === vestigio.processoId),
+    eventos: base.db.eventos[vestigioId] ?? [],
+    integridade: await verificar(base, vestigioId),
+    laudos: listarLaudosDoVestigio(base, vestigioId, ator),
+  };
 }
 
 /** Simula um administrador de banco alterando o dado sem passar pelo ledger. */

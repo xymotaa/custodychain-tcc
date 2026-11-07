@@ -25,6 +25,10 @@ const { exigirVestigio, exigirCredencialVigente, exigirAnexoEnviado, exigirDescr
 
 const LIMITE_DESCRICAO = 5000;
 const LIMITE_LACRE = 40;
+const LIMITE_LOCAL_COLETA = 200;
+// Relógios de navegador e servidor não são idênticos: a coleta "agora" não pode virar "futura" por segundos de diferença.
+const TOLERANCIA_DO_RELOGIO_MS = 60 * 1000;
+const PADRAO_INSTANTE_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 const TENTATIVAS_PARA_GERAR_RE = 10;
 const PADRAO_SHA256 = /^[0-9a-f]{64}$/;
 const ERRNO_DUPLICADO = 'ER_DUP_ENTRY';
@@ -54,6 +58,9 @@ const paraVestigioDaApi = (vestigio) => ({
   tipo: vestigio.tipo,
   descricao: vestigio.descricao,
   lacre: vestigio.lacre,
+  lacreRompido: vestigio.lacreRompido,
+  localColeta: vestigio.localColeta,
+  dataHoraColeta: vestigio.dataHoraColeta?.toISOString() ?? null,
   anexo: vestigio.anexo,
   estado: vestigio.estado,
   categoria: vestigio.categoria,
@@ -67,16 +74,30 @@ const paraVestigioDaApi = (vestigio) => ({
   simulado: false,
 });
 
-function validarEntrada(entrada) {
-  const { processoId, tipo, descricao, lacre, anexo = null, hashVestigio } = entrada ?? {};
+/** L1: ISO 8601 em UTC (sufixo Z), data real e não futura. Devolve a forma canônica (toISOString). */
+function instanteDeColetaValido(valor, agora) {
+  if (typeof valor !== 'string' || !PADRAO_INSTANTE_UTC.test(valor)) return null;
+  const instante = new Date(valor);
+  if (Number.isNaN(instante.getTime()) || instante.toISOString().slice(0, 10) !== valor.slice(0, 10)) return null;
+  return instante.getTime() <= agora.getTime() + TOLERANCIA_DO_RELOGIO_MS ? instante : null;
+}
+
+function validarEntrada(entrada, agora) {
+  const { processoId, tipo, descricao, lacre, localColeta, dataHoraColeta, anexo = null, hashVestigio } = entrada ?? {};
   const texto = (valor, limite) => typeof valor === 'string' && valor.trim().length > 0 && valor.length <= limite;
   if (typeof processoId !== 'string' || !PADRAO_ID.test(processoId)) throw requisicaoInvalida('Selecione um processo válido.');
   if (!texto(tipo, 80)) throw requisicaoInvalida('Informe o tipo do vestígio.');
   if (!texto(descricao, LIMITE_DESCRICAO)) throw requisicaoInvalida(`Informe a descrição (até ${LIMITE_DESCRICAO} caracteres).`);
   if (!texto(lacre, LIMITE_LACRE)) throw requisicaoInvalida(`Informe o número do lacre (até ${LIMITE_LACRE} caracteres).`);
+  if (!texto(localColeta, LIMITE_LOCAL_COLETA)) throw requisicaoInvalida(`Informe o local da coleta (até ${LIMITE_LOCAL_COLETA} caracteres).`);
+  const instanteDaColeta = instanteDeColetaValido(dataHoraColeta, agora);
+  if (!instanteDaColeta) throw requisicaoInvalida('Informe a data e hora da coleta em UTC (ISO 8601), sem data futura.');
   if (typeof hashVestigio !== 'string' || !PADRAO_SHA256.test(hashVestigio)) throw requisicaoInvalida('Informe o hash do vestígio.');
   if (anexo !== null) exigirDescricaoDeAnexo(anexo);
-  return { processoId, tipo: tipo.trim(), descricao: descricao.trim(), lacre: lacre.trim(), anexo, hashVestigio };
+  return {
+    processoId, tipo: tipo.trim(), descricao: descricao.trim(), lacre: lacre.trim(), localColeta: localColeta.trim(),
+    dataHoraColeta: instanteDaColeta.toISOString(), anexo, hashVestigio,
+  };
 }
 
 function criarCasosDeUsoDeVestigios({
@@ -91,8 +112,25 @@ function criarCasosDeUsoDeVestigios({
     return (await unidade.vestigios.listar()).map(paraVestigioDaApi);
   }
 
+  /** DP-7: o laudo vigente (versão, hash e instante); o texto só sai em `listarLaudos`. */
   async function obterVestigio({ id }) {
-    return paraVestigioDaApi(await exigirVestigio(unidade, id));
+    const vestigio = await exigirVestigio(unidade, id);
+    const vigente = await unidade.custodia.buscarLaudoVigente(vestigio.id);
+    return {
+      ...paraVestigioDaApi(vestigio),
+      laudoVigente: vigente ? { versao: vigente.versao, hashLaudo: vigente.hashLaudo, emitidoEm: vigente.assinadoEm.toISOString() } : null,
+    };
+  }
+
+  /** DP-7: todas as versões confirmadas pelo ledger (RN05: nenhuma é sobrescrita), da mais antiga à mais nova. */
+  async function listarLaudos({ ator, id }) {
+    exigirPermissao(ator, 'verificar');
+    const vestigio = await exigirVestigio(unidade, id);
+    const confirmados = await unidade.custodia.listarLaudosConfirmados(vestigio.id);
+    return confirmados.map((laudo, indice) => ({
+      versao: laudo.versao, hashLaudo: laudo.hashLaudo, conteudo: laudo.conteudo,
+      emitidoEm: laudo.assinadoEm.toISOString(), vigente: indice === confirmados.length - 1,
+    }));
   }
 
   /** Linha do tempo a partir do MySQL; cada item diz se o ledger já confirmou (RF15/RF53). */
@@ -118,6 +156,9 @@ function criarCasosDeUsoDeVestigios({
         em: (operacao.ancoradoEm ?? operacao.criadoEm).toISOString(),
         hash: lerOperacaoGravada(operacao.envelopeJson)?.hash ?? operacao.hashCanonico,
         confirmado: operacao.estado === 'PUBLICADO',
+        // C3: recibo da transação que o gateway devolveu na confirmação (nulo enquanto não confirmada).
+        txId: operacao.txHash ?? null,
+        bloco: operacao.bloco === null || operacao.bloco === undefined ? null : Number(operacao.bloco),
         simulado: false,
       });
     }
@@ -144,6 +185,7 @@ function criarCasosDeUsoDeVestigios({
     const vestigioId = await tx.vestigios.inserir({
       processoId: processo.id, tipoId: tipo.id, rotuloRE, rotuloRC, descricao: dados.descricao,
       hashVestigio: dados.hashVestigio, assetRef, criadorId: ator.id, estado: ESTADOS_DO_VESTIGIO.RECONHECIDO,
+      localColeta: dados.localColeta, dataHoraColeta: new Date(dados.dataHoraColeta),
     });
     await tx.vestigios.inserirLacre({ vestigioId, numero: dados.lacre, aplicadoPorId: ator.id, aplicadoEm: agora() });
     if (dados.anexo) {
@@ -167,7 +209,7 @@ function criarCasosDeUsoDeVestigios({
 
   async function cadastrarVestigio({ ator, entrada, origem = {} }) {
     exigirPermissao(ator, 'cadastrar');
-    const dados = validarEntrada(entrada);
+    const dados = validarEntrada(entrada, agora());
     const hashRecalculado = calcularHashDoVestigio({ ...dados, anexoSha256: dados.anexo?.sha256 });
     if (hashRecalculado !== dados.hashVestigio) {
       throw new ErroAplicacao(422, 'HASH_DIVERGENTE', 'O hash informado não corresponde aos dados do vestígio.');
@@ -195,7 +237,7 @@ function criarCasosDeUsoDeVestigios({
     return { operationId: envelope.operationId, vestigio: paraVestigioDaApi(vestigio) };
   }
 
-  return { listarProcessos, listarVestigios, obterVestigio, linhaDoTempo, cadastrarVestigio };
+  return { listarProcessos, listarVestigios, obterVestigio, listarLaudos, linhaDoTempo, cadastrarVestigio };
 }
 
 module.exports = { criarCasosDeUsoDeVestigios };

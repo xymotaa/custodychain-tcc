@@ -234,7 +234,8 @@ test('cadastrarVestigio esconde o 202: envia o anexo cru, cadastra, espera o led
     resposta(200, { vestigio: VESTIGIO }),
   );
   const entrada = {
-    processoId: '1', tipo: 'Aparelho celular', descricao: 'Smartphone', lacre: 'LAC-1', hashVestigio: 'b'.repeat(64),
+    processoId: '1', tipo: 'Aparelho celular', descricao: 'Smartphone', lacre: 'LAC-1', localColeta: 'Sala 3',
+    dataHoraColeta: '2026-10-06T09:10:00.000Z', hashVestigio: 'b'.repeat(64),
     anexo: { nome: 'foto.jpg', tamanho: 3, sha256: SHA }, arquivoAnexo: arquivoFalso('abc'),
   };
   const vestigio = await http.cadastrarVestigio(entrada);
@@ -246,7 +247,8 @@ test('cadastrarVestigio esconde o 202: envia o anexo cru, cadastra, espera o led
   assert.ok(chamadas[0].body instanceof ArrayBuffer, 'o corpo do anexo vai cru, sem JSON');
   assert.equal(chamadas[1].url, '/api/vestigios');
   assert.deepEqual(JSON.parse(chamadas[1].body), {
-    processoId: '1', tipo: 'Aparelho celular', descricao: 'Smartphone', lacre: 'LAC-1', hashVestigio: 'b'.repeat(64),
+    processoId: '1', tipo: 'Aparelho celular', descricao: 'Smartphone', lacre: 'LAC-1', localColeta: 'Sala 3',
+    dataHoraColeta: '2026-10-06T09:10:00.000Z', hashVestigio: 'b'.repeat(64),
     anexo: { nome: 'foto.jpg', tamanho: 3, sha256: SHA },
   });
   assert.deepEqual(chamadas.slice(2).map((c) => c.url), [`/api/operacoes/${encodeURIComponent(OP1)}`, `/api/operacoes/${encodeURIComponent(OP1)}`, '/api/vestigios/5']);
@@ -369,4 +371,37 @@ test('administração de usuários: revogar permissão e resetar senha (202 + po
   assert.ok(!chamadas.some((c) => c.url.includes('provisoria')), 'a senha nunca vai na URL');
   falso(resposta(409, { codigo: 'ULTIMO_ADMIN', mensagem: 'Não é permitido revogar a credencial do último administrador ativo.' }));
   await assert.rejects(http.revogarPermissao('1'), (erro) => erro.codigo === 'ULTIMO_ADMIN');
+});
+
+test('listarLaudos (DP-7/C4) lê /vestigios/:id/laudos e acrescenta geradoEm e simulado=false', async () => {
+  const laudos = [{ versao: 1, hashLaudo: 'a'.repeat(64), conteudo: 'texto', emitidoEm: '2026-11-01T10:00:00.000Z', vigente: true }];
+  falso(resposta(200, { laudos }));
+  const resultado = await http.listarLaudos('5');
+  assert.equal(chamadas[0].url, '/api/vestigios/5/laudos');
+  assert.deepEqual(resultado.laudos, laudos);
+  assert.equal(resultado.simulado, false);
+  assert.match(resultado.geradoEm, /^\d{4}-\d{2}-\d{2}T/);
+});
+
+test('T-08 (api): comprovante e relatório compõem vestígio, linha do tempo, verificador e laudos; txId e bloco vêm do verificador', async () => {
+  const processos = { processos: [{ id: '1', pseudonimo: 'Caso Ipê' }] };
+  const vestigio = { ...VESTIGIO, id: '5', processoId: '1', rotuloRE: 'RE-2026-0005', tipo: 'Documento', estado: 'Coletado' };
+  const evento = { seq: 1, tipo: 'cadastro', em: '2026-10-01T10:00:00.000Z', autorNome: 'Clara', para: 'Coletado', hash: 'h', confirmado: true };
+  const integridade = { situacao: 'VERIFICADO', integro: true, hashRegistrado: 'a'.repeat(64), hashRecalculado: 'a'.repeat(64), ancoradoEm: evento.em, eventos: [{ seq: 1, ok: true, txId: 'tx9', bloco: 12 }] };
+  falso(
+    resposta(200, processos), resposta(200, { vestigio }), resposta(200, { eventos: [evento] }), resposta(200, integridade), resposta(200, { laudos: [] }),
+  );
+  const comprovante = await http.comprovanteDoVestigio('5');
+  assert.deepEqual([comprovante.simulado, comprovante.verificacao.resultado, comprovante.vestigio.processo], [false, 'INTEGRO', 'Caso Ipê']);
+  assert.deepEqual(comprovante.eventos.map((e) => [e.txId, e.bloco]), [['tx9', 12]]);
+  assert.deepEqual(chamadas.map((c) => c.url).sort(), [
+    '/api/processos', '/api/vestigios/5', '/api/vestigios/5/integridade', '/api/vestigios/5/laudos', '/api/vestigios/5/linha-do-tempo',
+  ]);
+
+  falso(
+    resposta(200, processos), resposta(200, { vestigios: [vestigio, { ...vestigio, id: '6', processoId: '2' }] }),
+    resposta(200, { vestigio }), resposta(200, { eventos: [evento] }), resposta(200, integridade), resposta(200, { laudos: [] }),
+  );
+  const relatorio = await http.relatorioDoProcesso('1');
+  assert.deepEqual([relatorio.resumo.total, relatorio.resumo.integros, relatorio.simulado], [1, 1, false]);
 });

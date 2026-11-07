@@ -7,6 +7,8 @@ const assert = require('node:assert/strict');
 const { comPilha, usuarioPronto, entradaDe, cadastrar, LACRE } = require('./cenarioDeVestigios');
 
 const CONCLUSAO = 'Sem indícios de adulteração do material examinado.';
+const JUSTIFICATIVA_DA_PERICIA = 'Rompimento necessário para o exame do material.';
+const LACRE_NOVO = 'LAC-NOVO-88';
 
 const PESSOAS = [
   ['coletor', 'coletor', 'Clara Coletora'],
@@ -57,12 +59,16 @@ async function periciar({ api, elenco }, vestigioId, conclusao = CONCLUSAO) {
   await receberNaCentral({ api, elenco }, vestigioId);
   await executar(api, cookies.central, vestigioId, { tipo: 'transferir', destinoId: id('perito') });
   await executar(api, cookies.perito, vestigioId, { tipo: 'receber', lacreInformado: LACRE });
-  await executar(api, cookies.perito, vestigioId, { tipo: 'iniciarPericia' });
+  await executar(api, cookies.perito, vestigioId, { tipo: 'iniciarPericia', justificativa: JUSTIFICATIVA_DA_PERICIA });
   await executar(api, cookies.perito, vestigioId, { tipo: 'emitirLaudo', conclusao });
 }
+
+/** R1: depois do laudo o lacre está rompido; o Perito reseala antes de devolver o vestígio à Central. */
+const resselar = ({ api, elenco }, vestigioId, novoLacre = LACRE_NOVO) =>
+  executar(api, elenco.cookies.perito, vestigioId, { tipo: 'resselar', novoLacre });
 
 const comElenco = (opcoes, corpo) => comPilha(opcoes, async (api) => corpo({ api, elenco: await montarElenco(api) }));
 
 module.exports = {
-  CONCLUSAO, PESSOAS, montarElenco, enviar, ler, integridade, linhaDoTempo, executar, cadastrarColetado, receberNaCentral, periciar, comElenco,
+  CONCLUSAO, JUSTIFICATIVA_DA_PERICIA, LACRE_NOVO, resselar, PESSOAS, montarElenco, enviar, ler, integridade, linhaDoTempo, executar, cadastrarColetado, receberNaCentral, periciar, comElenco,
 };

@@ -31,7 +31,10 @@ describe('E2E vestígios (wallet + gateway + chaincode + MySQL reais)', {
   const sufixo = crypto.randomBytes(4).toString('hex');
   const conteudoDoAnexo = Buffer.from(`anexo sintético ${sufixo}`);
   const sha256DoAnexo = crypto.createHash('sha256').update(conteudoDoAnexo).digest('hex');
-  const caso = { tipo: 'Documento', descricao: `Envelope sintético E2E ${sufixo}`, lacre: `E2E-${sufixo}` };
+  const caso = {
+    tipo: 'Documento', descricao: `Envelope sintético E2E ${sufixo}`, lacre: `E2E-${sufixo}`,
+    localColeta: 'Local sintético E2E', dataHoraColeta: new Date(Date.now() - 60_000).toISOString(),
+  };
   let vestigio; let operationId;
 
   before(async () => {

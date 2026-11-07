@@ -51,19 +51,28 @@ function criarProjetoresDeCustodia(agora) {
       await tx.custodia.inserirPericiaEmExecucao({
         vestigioId: comando.vestigioId, processoId: comando.processoId, peritoId: comando.autorId, em: agora(),
       });
+      // R1: iniciar a perícia rompe o lacre; a justificativa fica só aqui (o ledger recebeu o hash).
+      await tx.vestigios.romperLacre({
+        vestigioId: comando.vestigioId, rompidoPorId: comando.autorId, em: agora(), justificativa: comando.justificativa,
+      });
       await mudarEstado(tx, comando, comando.autorId);
       await auditar(tx, 'PERICIA_INICIADA', comando);
     },
 
-    // LACRE_ROMPER foi fundido ao laudo: emitir o laudo rompe o lacre.
     [EVENTOS.VESTIGIO_LAUDO_EMITIR]: async (tx, operacao) => {
       const comando = lerComando(operacao);
       await tx.custodia.confirmarLaudo({ id: comando.laudoId, assinadoPorId: comando.autorId, em: agora() });
       const pericia = await tx.custodia.buscarUltimaPericia(comando.vestigioId);
       if (pericia) await tx.custodia.concluirPericia({ id: pericia.id, em: agora() });
-      await tx.vestigios.romperLacre({ vestigioId: comando.vestigioId, rompidoPorId: comando.autorId, em: agora() });
       await mudarEstado(tx, comando, comando.autorId);
       await auditar(tx, 'LAUDO_EMITIDO', comando);
+    },
+
+    // R1: o lacre novo, reservado na TX1, passa a ser o vigente; o estado e o custodiante não mudam.
+    [EVENTOS.VESTIGIO_LACRE_RESSELAR]: async (tx, operacao) => {
+      const comando = lerComando(operacao);
+      await tx.vestigios.ativarLacreSubstituto({ id: comando.lacreNovoId });
+      await auditar(tx, 'LACRE_RESSELADO', comando);
     },
 
     // Destinação final (D3). A solicitação não muda o estado; a aprovação leva o vestígio FÍSICO a Descartado e a

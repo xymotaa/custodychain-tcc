@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Autoria: Lucas Barros Mota (2026)
-# Orquestração local do CustodyChain: up | stop | status | seed | deploy-cc | simular-adulteracao | restaurar-adulteracao.
+# Orquestração local do CustodyChain: up | stop | status | seed | deploy-cc | simular-adulteracao | restaurar-adulteracao |
+# verificar-trilha.
 #
 # Regras de segurança (não negociáveis):
 #   - só opera no projeto compose "cctcc" e nos três processos Node próprios (wallet, gateway, API),
@@ -455,9 +456,16 @@ cmd_restaurar_adulteracao() {
   executar_adulteracao restaurar "$re"
 }
 
+# Confere o encadeamento por hash da trilha de auditoria (RN14). SOMENTE LEITURA, com o papel da aplicação do .env
+# (lido pelo Node, nunca impresso). Saída: 0 íntegra; 1 ruptura (com id e tipo); 2 não foi possível verificar.
+cmd_verificar_trilha() {
+  [[ -r "$ARQUIVO_ENV" ]] || { echo "backend/.env não encontrado; rode ./custody.sh up antes." >&2; exit 2; }
+  (cd "$BACKEND/api" && node --env-file="$ARQUIVO_ENV" scripts/verificar-trilha.js)
+}
+
 nao_implementado() { echo "'$1' não implementado nesta fatia." >&2; exit 2; }
 
-uso() { echo "Uso: ./custody.sh {up|stop|status|seed|deploy-cc|simular-adulteracao <RE>|restaurar-adulteracao <RE>|backup}" >&2; exit 1; }
+uso() { echo "Uso: ./custody.sh {up|stop|status|seed|deploy-cc|simular-adulteracao <RE>|restaurar-adulteracao <RE>|verificar-trilha|backup}" >&2; exit 1; }
 
 case "${1:-}" in
   up) cmd_up ;;
@@ -467,6 +475,7 @@ case "${1:-}" in
   deploy-cc) cmd_deploy_cc ;;
   simular-adulteracao) cmd_simular_adulteracao "${2:-}" ;;
   restaurar-adulteracao) cmd_restaurar_adulteracao "${2:-}" ;;
+  verificar-trilha) cmd_verificar_trilha ;;
   backup) nao_implementado "$1" ;;
   *) uso ;;
 esac

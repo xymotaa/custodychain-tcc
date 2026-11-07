@@ -18,6 +18,8 @@
   import T05Movimentacoes from './routes/T05Movimentacoes.svelte';
   import T06Arquivo from './routes/T06Arquivo.svelte';
   import T07Destinacao from './routes/T07Destinacao.svelte';
+  import T08Relatorios from './routes/T08Relatorios.svelte';
+  import T09Pericia from './routes/T09Pericia.svelte';
   import T10Usuarios from './routes/T10Usuarios.svelte';
   import T11Verificador from './routes/T11Verificador.svelte';
   import TrocaSenhaObrigatoria from './routes/TrocaSenhaObrigatoria.svelte';
@@ -27,6 +29,10 @@
     '/vestigios/novo': T03CadastroVestigio,
     '/movimentacoes': T05Movimentacoes,
     '/recebimento': T04Recebimento,
+    '/relatorios': T08Relatorios,
+    '/relatorios/vestigio/:id': T08Relatorios,
+    '/pericia': T09Pericia,
+    '/pericia/:id': T09Pericia,
     '/arquivo': T06Arquivo,
     '/destinacao': T07Destinacao,
     '/verificador': T11Verificador,

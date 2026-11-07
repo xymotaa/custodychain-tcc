@@ -26,12 +26,14 @@ export const ACOES = Object.freeze({
   movimentar: [CENTRAL, COLETOR, PERITO], // o Perito devolve à Central depois da perícia (D2)
   receber: [CENTRAL, PERITO], // receber e recusar
   iniciarPericia: [PERITO],
-  emitirLaudo: [PERITO], // rompe o lacre
+  emitirLaudo: [PERITO],
+  resselar: [PERITO], // R1: o lacre rompido ao iniciar a perícia é substituído antes de o vestígio seguir
   armazenar: [CENTRAL],
   solicitarDestinacao: [CENTRAL], // D3, etapa 1: a Central solicita anexando a decisão judicial
   autorizarDestinacao: [ADMINISTRADOR, EXTERNO], // D3, etapa 2: aprovar ou recusar (distinto de quem solicitou, RN16)
   consultarArquivo: [ADMINISTRADOR, CENTRAL, PERITO, EXTERNO],
   verificar: [ADMINISTRADOR, CENTRAL, PERITO, EXTERNO],
+  gerarRelatorio: [ADMINISTRADOR, CENTRAL, PERITO, EXTERNO], // T-08: relatório do processo e comprovante do vestígio
   gerirUsuarios: [ADMINISTRADOR],
 });
 
@@ -43,10 +45,14 @@ export const ROTAS = Object.freeze([
   { caminho: '/vestigios/novo', acao: 'cadastrar', menu: { rotulo: 'Cadastrar vestígio', icone: 'package-plus' } },
   { caminho: '/movimentacoes', acao: 'movimentar', menu: { rotulo: 'Movimentações', icone: 'transfer' } },
   { caminho: '/recebimento', acao: 'receber', menu: { rotulo: 'Recebimento', icone: 'inbox' } },
+  { caminho: '/pericia', acao: ['iniciarPericia', 'emitirLaudo'], menu: { rotulo: 'Perícia', icone: 'flask' } },
+  { caminho: '/pericia/:id', acao: ['iniciarPericia', 'emitirLaudo'] },
   { caminho: '/arquivo', acao: 'consultarArquivo', menu: { rotulo: 'Arquivo', icone: 'archive' } },
   { caminho: '/destinacao', acao: ['solicitarDestinacao', 'autorizarDestinacao'], menu: { rotulo: 'Destinação', icone: 'ban' } },
   { caminho: '/verificador', acao: 'verificar', menu: { rotulo: 'Verificador', icone: 'shield-check' } },
   { caminho: '/verificador/:id', acao: 'verificar' },
+  { caminho: '/relatorios', acao: 'gerarRelatorio', menu: { rotulo: 'Relatórios', icone: 'file' } },
+  { caminho: '/relatorios/vestigio/:id', acao: 'gerarRelatorio' },
   { caminho: '/usuarios', acao: 'gerirUsuarios', menu: { rotulo: 'Usuários', icone: 'users' } },
 ]);
 
@@ -78,7 +84,8 @@ export function pendenciasDoPerfil(perfil, usuarioId, vestigios) {
     ],
     [PERITO]: [
       { rotulo: 'Em trânsito para você', vestigios: emTransitoPara(vestigios, usuarioId), caminho: '/recebimento' },
-      { rotulo: 'Aguardando perícia ou laudo', vestigios: [...minhasCustodias(ESTADOS.RECEBIDO), ...minhasCustodias(ESTADOS.EM_PERICIA)], caminho: '/verificador' },
+      { rotulo: 'Aguardando perícia ou laudo', vestigios: [...minhasCustodias(ESTADOS.RECEBIDO), ...minhasCustodias(ESTADOS.EM_PERICIA)], caminho: '/pericia' },
+      { rotulo: 'Periciados para devolver à Central', vestigios: minhasCustodias(ESTADOS.PERICIADO), caminho: '/pericia' },
     ],
     [ADMINISTRADOR]: [
       { rotulo: 'Custódia comprometida', vestigios: todosEm(ESTADOS.CUSTODIA_COMPROMETIDA), caminho: '/verificador' },
@@ -100,17 +107,34 @@ export const emTransitoPara = (vestigios, usuarioId) =>
   vestigios.filter((v) => v.estado === ESTADOS.EM_TRANSPORTE && v.transferencia?.destinoId === usuarioId);
 
 /**
- * Ações de custódia oferecidas no verificador para este vestígio, perfil e usuário (a destinação tem tela própria, T-07).
- * Mesma regra de estado/responsável que o mock aplica; a API real é quem decidirá.
+ * Ações de custódia oferecidas no verificador (T-11): só a guarda. A perícia, o laudo e a devolução têm tela própria
+ * (T-09); a destinação também (T-07). Mesma regra de estado/responsável que o mock aplica; a API é quem decide.
  */
 export function acoesDoVestigio(perfil, usuarioId, vestigio) {
   const souResponsavel = vestigio.responsavelId === usuarioId;
+  const estadosQueArmazenam = [ESTADOS.RECEBIDO, ESTADOS.PERICIADO, ESTADOS.CUSTODIA_COMPROMETIDA];
+  return pode(perfil, 'armazenar') && estadosQueArmazenam.includes(vestigio.estado) && souResponsavel && !vestigio.lacreRompido
+    ? ['armazenar']
+    : [];
+}
+
+/** Estados em que o Perito trabalha o vestígio na T-09 (Recebido, EmPericia e Periciado, onde também devolve). */
+export const ESTADOS_DA_PERICIA = Object.freeze([ESTADOS.RECEBIDO, ESTADOS.EM_PERICIA, ESTADOS.PERICIADO]);
+
+/**
+ * Ações da T-09: iniciar a perícia (rompe o lacre), emitir o laudo (ou nova versão), resselar e devolver à Central.
+ * R1: só se devolve com o lacre intacto; só se reseala com o lacre rompido.
+ */
+export function acoesDaPericia(perfil, usuarioId, vestigio) {
+  if (vestigio.responsavelId !== usuarioId) return [];
   const candidatas = [
-    { acao: 'iniciarPericia', estados: [ESTADOS.RECEBIDO], exigeResponsavel: true },
-    { acao: 'emitirLaudo', estados: [ESTADOS.EM_PERICIA], exigeResponsavel: true },
-    { acao: 'armazenar', estados: [ESTADOS.RECEBIDO, ESTADOS.PERICIADO, ESTADOS.CUSTODIA_COMPROMETIDA], exigeResponsavel: true },
+    { acao: 'iniciarPericia', estados: [ESTADOS.RECEBIDO] },
+    { acao: 'emitirLaudo', estados: [ESTADOS.EM_PERICIA, ESTADOS.PERICIADO] },
+    { acao: 'resselar', estados: [ESTADOS.PERICIADO], exigeLacreRompido: true },
+    { acao: 'devolver', permissao: 'movimentar', estados: [ESTADOS.PERICIADO], exigeLacreIntacto: true },
   ];
   return candidatas
-    .filter((c) => pode(perfil, c.acao) && c.estados.includes(vestigio.estado) && (!c.exigeResponsavel || souResponsavel))
+    .filter((c) => pode(perfil, c.permissao ?? c.acao) && c.estados.includes(vestigio.estado)
+      && (!c.exigeLacreRompido || vestigio.lacreRompido) && (!c.exigeLacreIntacto || !vestigio.lacreRompido))
     .map((c) => c.acao);
 }

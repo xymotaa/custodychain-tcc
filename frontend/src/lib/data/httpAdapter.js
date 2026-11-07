@@ -7,6 +7,7 @@
 // Fala apenas com /api na mesma origem (proxy do Vite em desenvolvimento). A sessão é um cookie httpOnly
 // que o navegador envia sozinho; o JavaScript nunca vê token, wallet ou gateway.
 import { definirSessao, limparSessao } from '../stores/session.js';
+import { montarComprovante, montarRelatorioDoProcesso } from './relatorios.js';
 
 const BASE_API = '/api';
 const MENSAGEM_CREDENCIAIS = 'Usuário ou senha inválidos.';
@@ -163,6 +164,38 @@ export async function linhaDoTempo(vestigioId) {
   return (await chamar('GET', `${doVestigio(vestigioId)}/linha-do-tempo`)).eventos;
 }
 
+/** C4: versões do laudo (texto e hash), da mais antiga à mais nova; a vigente vem marcada. */
+export async function listarLaudos(vestigioId) {
+  const { laudos } = await chamar('GET', `${doVestigio(vestigioId)}/laudos`);
+  return { laudos, geradoEm: new Date().toISOString(), simulado: false };
+}
+
+/** As partes de um comprovante, lidas da API (a composição é de relatorios.js, igual à do mock). */
+async function reunirPartesDoComprovante(vestigioId, processos) {
+  const [vestigio, eventos, integridade, { laudos }] = await Promise.all([
+    obterVestigio(vestigioId), linhaDoTempo(vestigioId), verificarIntegridade(vestigioId), listarLaudos(vestigioId),
+  ]);
+  const processo = processos.find((p) => p.id === vestigio.processoId) ?? { id: vestigio.processoId, pseudonimo: 'Processo desconhecido' };
+  return { vestigio, processo, eventos, integridade, laudos };
+}
+
+/** C4/T-08: comprovante do vestígio (txId e bloco vêm do ledger e do recibo do gateway). */
+export async function comprovanteDoVestigio(vestigioId) {
+  const partes = await reunirPartesDoComprovante(vestigioId, await listarProcessos());
+  return montarComprovante({ ...partes, geradoEm: new Date().toISOString(), simulado: false });
+}
+
+/** C4/T-08: relatório de um processo, com um resumo por vestígio (cada um verificado agora contra o ledger). */
+export async function relatorioDoProcesso(processoId) {
+  const [processos, vestigios] = await Promise.all([listarProcessos(), listarVestigios()]);
+  const processo = processos.find((p) => p.id === processoId);
+  if (!processo) throw new Error('Processo não encontrado.');
+  const geradoEm = new Date().toISOString();
+  const comprovantes = await Promise.all(vestigios.filter((v) => v.processoId === processoId)
+    .map(async (v) => montarComprovante({ ...(await reunirPartesDoComprovante(v.id, processos)), geradoEm, simulado: false })));
+  return montarRelatorioDoProcesso({ processo, comprovantes, geradoEm, simulado: false });
+}
+
 /** O servidor compara o MySQL com o LEDGER; erro (não "Íntegro") se o ledger estiver indisponível. */
 export const verificarIntegridade = (vestigioId) => chamar('GET', `${doVestigio(vestigioId)}/integridade`);
 
@@ -170,13 +203,15 @@ export const verificarIntegridade = (vestigioId) => chamar('GET', `${doVestigio(
  * Envia o anexo (o servidor recalcula o SHA-256 e recusa se divergir), cadastra o vestígio (o servidor
  * recalcula o hashVestigio) e espera o ledger confirmar. Resolve com o vestígio já Coletado/ANCORADO.
  */
-export async function cadastrarVestigio({ processoId, tipo, descricao, lacre, anexo, arquivoAnexo, hashVestigio }) {
+export async function cadastrarVestigio({
+  processoId, tipo, descricao, lacre, localColeta, dataHoraColeta, anexo, arquivoAnexo, hashVestigio,
+}) {
   if (anexo) {
     if (!arquivoAnexo) throw new Error('O arquivo do anexo não está disponível para envio. Selecione-o novamente.');
     await chamar('PUT', `/anexos/${encodeURIComponent(anexo.sha256)}`, await arquivoAnexo.arrayBuffer(), { binario: true });
   }
   const { operationId, vestigio } = await chamar('POST', '/vestigios', {
-    processoId, tipo, descricao, lacre, hashVestigio,
+    processoId, tipo, descricao, lacre, localColeta, dataHoraColeta, hashVestigio,
     anexo: anexo ? { nome: anexo.nome, tamanho: anexo.tamanho, sha256: anexo.sha256 } : null,
   });
   await aguardarOperacao(operationId);

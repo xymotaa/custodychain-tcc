@@ -1,5 +1,5 @@
 // Autoria: Lucas Barros Mota (2026)
-// O hash do vestígio calculado no navegador precisa ser idêntico ao que a API recalcula: os dois lados são
+// O hash do vestígio (v2, L1: com local e instante da coleta) calculado no navegador precisa ser idêntico ao que a API recalcula: os dois lados são
 // testados contra os mesmos vetores de backend/contracts/vestigio-hash-vectors.json.
 import test from 'node:test';
 import assert from 'node:assert/strict';

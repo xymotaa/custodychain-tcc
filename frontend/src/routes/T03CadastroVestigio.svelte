@@ -26,10 +26,25 @@
 
   const processos = criarCarga(listarProcessos);
 
+  /** "AAAA-MM-DDTHH:mm" no fuso do navegador, o formato do <input type="datetime-local">. */
+  function instanteLocalAgora() {
+    const agora = new Date();
+    return new Date(agora.getTime() - agora.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  }
+
+  /** L1: o instante da coleta vai e é ancorado em ISO 8601 UTC. Texto inválido ou vazio resulta em ''. */
+  function paraIsoUtc(valorLocal) {
+    const instante = new Date(valorLocal);
+    return Number.isNaN(instante.getTime()) ? '' : instante.toISOString();
+  }
+  const dataHoraColetaUtc = $derived(paraIsoUtc(dataHoraColeta));
+
   let processoId = $state('');
   let tipo = $state('');
   let descricao = $state('');
   let lacre = $state('');
+  let localColeta = $state('');
+  let dataHoraColeta = $state(instanteLocalAgora()); // valor de <input type="datetime-local">, no fuso do navegador
   let anexo = $state(null); // { nome, tamanho, sha256 }
   let arquivoAnexo = null; // o File: só o modo api o envia ao servidor, que recalcula o SHA-256
   let calculandoAnexo = $state(false);
@@ -39,12 +54,12 @@
   let registrado = $state(null); // { vestigio, eventos }
 
   const opcoesProcesso = $derived((processos.dados ?? []).map((p) => ({ valor: p.id, rotulo: p.pseudonimo })));
-  const camposPreenchidos = $derived(processoId && tipo && descricao.trim() && lacre.trim());
+  const camposPreenchidos = $derived(processoId && tipo && descricao.trim() && lacre.trim() && localColeta.trim() && dataHoraColetaUtc);
 
   // Recalcula o hash real do vestígio sempre que os dados mudam (descarta resultados atrasados).
   let versaoCalculo = 0;
   $effect(() => {
-    const dados = { processoId, tipo, descricao, lacre, anexo };
+    const dados = { processoId, tipo, descricao, lacre, localColeta, dataHoraColeta: dataHoraColetaUtc, anexo };
     const versao = ++versaoCalculo;
     if (!camposPreenchidos || calculandoAnexo) {
       hashVestigio = '';
@@ -79,6 +94,10 @@
     if (!tipo) novos.tipo = 'Selecione o tipo do vestígio.';
     if (!descricao.trim()) novos.descricao = 'Descreva o vestígio.';
     if (!lacre.trim()) novos.lacre = 'Informe o número do lacre.';
+    if (!localColeta.trim()) novos.localColeta = 'Informe o local da coleta.';
+    else if (localColeta.length > 200) novos.localColeta = 'Use até 200 caracteres.';
+    if (!dataHoraColetaUtc) novos.dataHoraColeta = 'Informe a data e a hora da coleta.';
+    else if (new Date(dataHoraColetaUtc).getTime() > Date.now()) novos.dataHoraColeta = 'A coleta não pode estar no futuro.';
     erros = novos;
     return Object.keys(novos).length === 0;
   }
@@ -88,7 +107,7 @@
     if (!validar() || !hashVestigio) return;
     enviando = true;
     try {
-      const vestigio = await cadastrarVestigio({ processoId, tipo, descricao, lacre, anexo, arquivoAnexo, hashVestigio });
+      const vestigio = await cadastrarVestigio({ processoId, tipo, descricao, lacre, localColeta, dataHoraColeta: dataHoraColetaUtc, anexo, arquivoAnexo, hashVestigio });
       registrado = { vestigio, eventos: await linhaDoTempo(vestigio.id), hashVestigio };
       avisar('sucesso', `Vestígio ${vestigio.rotuloRE} registrado.`);
     } catch (e) {
@@ -100,7 +119,8 @@
   }
 
   function cadastrarOutro() {
-    processoId = tipo = descricao = lacre = '';
+    processoId = tipo = descricao = lacre = localColeta = '';
+    dataHoraColeta = instanteLocalAgora();
     anexo = null;
     arquivoAnexo = null;
     erros = {};
@@ -140,6 +160,8 @@
         <Select rotulo="Tipo de vestígio" opcoes={TIPOS} bind:value={tipo} erro={erros.tipo} obrigatorio />
         <Textarea rotulo="Descrição" bind:value={descricao} erro={erros.descricao} ajuda="Descreva o estado e as características visíveis." obrigatorio />
         <Input rotulo="Número do lacre" bind:value={lacre} erro={erros.lacre} placeholder="Ex.: LAC-2001" autocomplete="off" obrigatorio />
+        <Input rotulo="Local da coleta" bind:value={localColeta} erro={erros.localColeta} maxlength="200" placeholder="Ex.: Sala 3, Delegacia Central" autocomplete="off" obrigatorio />
+        <Input rotulo="Data e hora da coleta" type="datetime-local" bind:value={dataHoraColeta} max={instanteLocalAgora()} erro={erros.dataHoraColeta} ajuda="Horário local deste navegador; é registrado em UTC." obrigatorio />
         <FileInput rotulo="Anexo (opcional)" ajuda={ehSimulado ? 'O arquivo não sai do navegador: apenas o hash dele é registrado.' : 'O arquivo é guardado no servidor; no ledger vai apenas o hash dele.'} onselecionar={selecionarAnexo} />
       </div>
     </Card>
@@ -149,7 +171,7 @@
         <div>
           <p class="mb-1.5 text-sm font-medium text-text">Hash do vestígio</p>
           {#if hashVestigio}<HashDisplay hash={hashVestigio} completo />
-          {:else}<p class="text-sm text-muted">Preencha processo, tipo, descrição e lacre para calcular.</p>{/if}
+          {:else}<p class="text-sm text-muted">Preencha processo, tipo, descrição, lacre, local e data da coleta para calcular.</p>{/if}
         </div>
         <div>
           <p class="mb-1.5 text-sm font-medium text-text">Hash do anexo</p>

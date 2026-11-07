@@ -6,6 +6,8 @@ const path = require('node:path');
 const TAMANHO_MINIMO_TOKEN = 32;
 const LIMITE_PADRAO_DE_ANEXO_MB = 25;
 const BYTES_POR_MB = 1024 * 1024;
+const CONCORRENCIA_PADRAO_DA_OUTBOX = 4;
+const CONCORRENCIA_MAXIMA_DA_OUTBOX = 8; // abaixo do connectionLimit do pool (10): cada laço usa uma conexão por vez
 const DIRETORIO_PADRAO_DE_ANEXOS = path.resolve(__dirname, '..', '..', 'data', 'anexos');
 
 function exigirToken(env, nome) {
@@ -31,6 +33,10 @@ function lerConfig(env = process.env) {
   if (!Number.isInteger(porta) || porta < 1 || porta > 65535) throw new Error('API_PORT inválida.');
   const limiteDeAnexoMb = Number(env.ANEXO_LIMITE_MB ?? LIMITE_PADRAO_DE_ANEXO_MB);
   if (!Number.isFinite(limiteDeAnexoMb) || limiteDeAnexoMb <= 0) throw new Error('ANEXO_LIMITE_MB inválido.');
+  const concorrenciaDaOutbox = Number(env.OUTBOX_CONCORRENCIA ?? CONCORRENCIA_PADRAO_DA_OUTBOX);
+  if (!Number.isInteger(concorrenciaDaOutbox) || concorrenciaDaOutbox < 1 || concorrenciaDaOutbox > CONCORRENCIA_MAXIMA_DA_OUTBOX) {
+    throw new Error(`OUTBOX_CONCORRENCIA inválida (inteiro de 1 a ${CONCORRENCIA_MAXIMA_DA_OUTBOX}).`);
+  }
   return {
     host: env.API_HOST ?? '127.0.0.1',
     porta,
@@ -38,6 +44,7 @@ function lerConfig(env = process.env) {
     cookieSeguro: env.API_COOKIE_SECURE === 'true',
     // Diretório gitignored (backend/**/anexos/), criado com permissão 0700 no primeiro envio.
     anexos: { diretorio: env.ANEXOS_DIR ?? DIRETORIO_PADRAO_DE_ANEXOS, limiteBytes: Math.floor(limiteDeAnexoMb * BYTES_POR_MB) },
+    outbox: { concorrencia: concorrenciaDaOutbox },
     wallet: { url: env.WALLET_URL ?? `http://127.0.0.1:${env.WALLET_PORT ?? 3010}`, token: exigirToken(env, 'WALLET_SERVICE_TOKEN') },
     gateway: lerConfigDoGateway(env),
   };

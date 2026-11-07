@@ -25,6 +25,18 @@ const LIMITE_MENSAGEM = 500;
 /** Outra instância assumiu a linha (lease vencido): esta conclusão não vale e a transação é desfeita. */
 class LeaseVencido extends Error {}
 
+const CONCORRENCIA_PADRAO = 4;
+
+/**
+ * C1: o gateway devolve { txId, bloco } nas operações assinadas. Os campos são opcionais (as demais rotas e gateways
+ * antigos não os trazem) e só são aceitos no formato esperado, para nunca gravar lixo em tx_hash/bloco.
+ */
+function reciboDoLedger(resposta) {
+  const txHash = typeof resposta?.txId === 'string' && /^[0-9A-Za-z]{8,128}$/.test(resposta.txId) ? resposta.txId : null;
+  const bloco = Number.isSafeInteger(resposta?.bloco) && resposta.bloco >= 0 ? resposta.bloco : null;
+  return { txHash, bloco };
+}
+
 /** Espera exponencial com teto e jitter de 50% a 100%, para várias instâncias não baterem juntas no gateway. */
 function calcularEsperaMs(tentativas, aleatorio = Math.random) {
   const exponencial = Math.min(BACKOFF_TETO_MS, BACKOFF_BASE_MS * 2 ** Math.max(0, tentativas - 1));
@@ -65,7 +77,9 @@ function criarProcessadorDaOutbox({
       if (!projetar) throw new Error(`Sem projeção para o evento ${operacao.evento}.`);
       await unidade.executar(async (tx) => {
         await projetar(tx, operacao, resposta);
-        const publicada = await tx.ledger.marcarPublicada({ id: operacao.id, leaseToken: operacao.leaseToken, agora: agora() });
+        const publicada = await tx.ledger.marcarPublicada({
+          id: operacao.id, leaseToken: operacao.leaseToken, agora: agora(), ...reciboDoLedger(resposta),
+        });
         if (!publicada) throw new LeaseVencido();
         await tx.auditoria.registrar({
           acao: 'OPERACAO_PUBLICADA', entidade: 'registro_ledger', registroId: operacao.id, intervenienteId: operacao.solicitanteId,
@@ -105,22 +119,31 @@ function criarProcessadorDaOutbox({
 /**
  * Worker no mesmo processo da API: acorda na hora (acordar()) e periodicamente. Várias instâncias podem
  * rodar ao mesmo tempo porque a reivindicação é atômica no MySQL.
+ * P1: cada ciclo roda `concorrencia` laços de drenagem em paralelo (OUTBOX_CONCORRENCIA). A ordem por agregado não
+ * depende do worker: a reivindicação nunca entrega uma operação com outra aberta antes dela no mesmo agregado.
  */
-function criarWorkerDaOutbox({ processador, intervaloMs = INTERVALO_DO_WORKER_MS, registrarErro = () => {} }) {
+function criarWorkerDaOutbox({
+  processador, intervaloMs = INTERVALO_DO_WORKER_MS, concorrencia = CONCORRENCIA_PADRAO, registrarErro = () => {},
+}) {
   let temporizador = null;
   let drenando = null;
   let repetir = false;
   let parado = false;
 
-  async function drenarAteAcabar() {
+  /** Um laço segue enquanto houver operação elegível; o erro de um laço não interrompe os outros. */
+  async function lacoDeDrenagem() {
     try {
-      do {
-        repetir = false;
-        while (await processador.processarProxima()) { /* segue enquanto houver operação elegível */ }
-      } while (repetir);
+      while (await processador.processarProxima()) { /* próxima operação elegível */ }
     } catch (erro) {
       registrarErro(`outbox: ciclo interrompido (${erro?.code ?? erro?.name})`);
     }
+  }
+
+  async function drenarAteAcabar() {
+    do {
+      repetir = false;
+      await Promise.all(Array.from({ length: concorrencia }, lacoDeDrenagem));
+    } while (repetir);
   }
 
   /** Roda um ciclo completo e resolve quando a fila ficou sem operações elegíveis (útil em testes). */
@@ -152,4 +175,6 @@ function criarWorkerDaOutbox({ processador, intervaloMs = INTERVALO_DO_WORKER_MS
   };
 }
 
-module.exports = { criarProcessadorDaOutbox, criarWorkerDaOutbox, calcularEsperaMs, LeaseVencido, DURACAO_DO_LEASE_MS };
+module.exports = {
+  criarProcessadorDaOutbox, criarWorkerDaOutbox, calcularEsperaMs, reciboDoLedger, LeaseVencido, DURACAO_DO_LEASE_MS, CONCORRENCIA_PADRAO,
+};

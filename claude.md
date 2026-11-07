@@ -1,6 +1,6 @@
 # CustodyChain: contexto do projeto
 
-Resumo para quem abre este repositório (pessoa ou sessão do Claude Code). Estado em **05/11/2026**.
+Resumo para quem abre este repositório (pessoa ou sessão do Claude Code). Estado em **07/11/2026**.
 Responda sempre em português do Brasil. Identificadores, comandos e nomes de arquivos ficam no idioma original.
 
 ## O que é
@@ -16,18 +16,16 @@ A especificação normativa é o **documento técnico v3.0 (23/09/2026)**, um PD
 - Remotes: `origin` = `github.com/xymotaa/custodychain-tcc` (**privado**); `upstream` = repositório do Loffi (só leitura, push desativado). O fork antigo `xymotaa/CustodyChain` continua público e intocado.
 
 ## Estado do código
-**Existe e funciona (frontend em modo simulado):** `frontend/` (Svelte 5.x + Vite 5 + Tailwind 3, sem SvelteKit).
-- Telas prontas: T-01 Login, T-02 Painel, T-03 Cadastro de vestígio, T-04 Recebimento, T-05 Movimentações, T-10 Usuários, T-11 Verificador (linha do tempo, recálculo de hash, "Íntegro/Divergente", botão "Simular adulteração do banco"). As ações de perícia, laudo, armazenar e destinação estão como **ações de custódia dentro de T-11**.
-- **Não construídas ainda:** T-06 Arquivo (busca por hash/processo/responsável), T-07 Destinação (dedicada), T-08 Relatórios (PDF), T-09 Perito (tela dedicada).
-- Os **dados são simulados** (`localStorage`). Cada dado simulado leva o selo "Simulado". O login é de mentira: 5 usuários de seed (`admin`, `central`, `coletor`, `perito`, `externo`), senha de demonstração `demo2026` (exibida na própria tela de login, sintética).
-- Camada de dados: `frontend/src/lib/data/` (`index.js` escolhe o adaptador por `VITE_DATA_MODE=mock|api`; `mockAdapter.js` + `mockCore.js` aplicam as regras; `httpAdapter.js` é só um **stub** que lança "não implementado"). As telas falam só com `lib/data`, para trocar o mock pela API real sem reescrever telas.
-- Domínio puro e testado: `lib/domain/estados.js` (9 estados) e `lib/domain/vestigio.js`; hash SHA-256 real via WebCrypto com JSON canônico em `lib/crypto/hash.js`. 48 testes (`node:test`).
-- Regras aplicadas no mock: RN16 (quem cria não aprova), RN19 (recusa reverte o estado), RN21 (divergência de lacre leva a CustodiaComprometida), nada é apagado ou editado (RN03/RNF11).
+O repositório tem **backend completo no código** (Fatias 1 a 6, ver `docs/fatia-1..6`) e o frontend nos dois modos. **A suíte automatizada passa, mas nada das Fatias 4, 5 e 6 foi validado ao vivo** (Fabric, wallet, gateway e MySQL reais): isso fica para uma sessão com o usuário presente (reset F0b, upgrade do chaincode, e2e).
 
-**Ainda é o código original do Loffi (backend, intocado):**
-- `backend/network/`: rede de teste do Fabric (2 orgs, `mychannel`, CAs). `backend/chaincode/`: chaincode `basic` em JS (5W2H, **sem DIDs/credenciais**). `backend/gateway/`: Express na porta 3000, 4 rotas, identidade fixa User1@org1, sem TLS e com CORS aberto.
-- **Não usar `TransferAsset` / `/transferAsset`:** o chaincode usa `new Date()`, que é não determinístico e pode falhar no endosso com 2 orgs.
-- Os testes em `backend/chaincode/test/` estão desatualizados (referem funções que não existem).
+**Frontend** (`frontend/`, Svelte 5.x + Vite 5 + Tailwind 3, sem SvelteKit; `VITE_DATA_MODE=mock|api`):
+- Telas: T-01 Login, T-02 Painel, T-03 Cadastro de vestígio (com local e data/hora da coleta), T-04 Recebimento, T-05 Movimentações, T-06 Arquivo, T-07 Destinação, **T-08 Relatórios** (relatório por processo e comprovante por vestígio; PDF pela impressão do navegador), **T-09 Perícia** (iniciar, laudo e nova versão, reselar, devolver), T-10 Usuários, T-11 Verificador (inclui "Conferir arquivo"; a T-11 só mantém "Armazenar" como ação de custódia).
+- Modo mock: dados simulados em `localStorage`, tudo com o selo "Simulado", 5 usuários de seed (`admin`, `central`, `coletor`, `perito`, `externo`), senha de demonstração `demo2026`. Use "Reiniciar demonstração" depois de mudanças de semente. Modo api: `httpAdapter.js` real (202 escondido pelo polling de `GET /api/operacoes/:id`).
+- Camada de dados: `frontend/src/lib/data/` (contrato em `index.js`, incl. `listarLaudos`, `relatorioDoProcesso`, `comprovanteDoVestigio`; a composição dos relatórios é `relatorios.js`, comum aos dois modos). As telas falam só com `lib/data`. Domínio puro: `lib/domain/estados.js` (9 estados, D2, S1) e `vestigio.js`; hash SHA-256 via WebCrypto com JSON canônico. Testes `node:test` (121 no frontend).
+- Regras no mock e na API: RN16, RN19, RN21 + S1, nada é apagado ou editado (RN03/RNF11), D3 em duas etapas, lacre rompido ao iniciar a perícia (R1).
+
+**Backend** (`backend/`): `wallet` (chaves Ed25519 cifradas pela senha; nunca exporta), `gateway` (Express em HTTPS, 14+ rotas do contrato, recibo `txId`/bloco), `chaincode-custodychain` (DID/VC, operação assinada genérica com política de domínio por operação, ASSET + índice AOP com `txId`), `api` (Express, MySQL 8.4, outbox com N laços, verificador contra o ledger, trilha de auditoria encadeada), `verificador-externo` (CLI que confia só no ledger, via peer da Org2), `shared` (c14n e Ed25519), `contracts` (códigos de erro, operações, vetores de hash). Migrations 001 a 008 (nenhuma editada; **005 a 008 ainda não aplicadas no banco real**). `backend/chaincode/` (`basic`, Loffi) e `backend/network/` seguem como herança; **não usar `TransferAsset` / `/transferAsset`** (`new Date()` não determinístico).
+- Testes: shared 15, wallet 28, gateway 27, chaincode 98, verificador-externo 15, api 244 (suíte padrão; `CCTCC_TEST_DB=1` e `e2e:*` escrevem no MySQL/ledger reais e **não** foram rodados nesta fatia).
 
 ## Decisões já tomadas pelo usuário (não reabrir)
 - Frontend em **Svelte 5, sem .NET** (o design do projeto anterior em ASP.NET foi considerado ruim). Não é SvelteKit.
@@ -51,22 +49,25 @@ Svelte 5 (SPA) → API de aplicação (Node/Express, MySQL 8.4 em contêiner)
 - Defaults adotados, salvo objeção: todo campo textual vai como hash; o número do lacre fica só no MySQL (D8: **sem `sealHash` no ledger**; a conferência vai como o booleano assinado `lacreConfere`, calculado pela API).
 
 ## Desvios do documento (precisam atualizar o PDF; política 14.2 exige aprovação)
-D-03 (ASP.NET MVC vira SPA Svelte + API Node), D-04 (MySQL mantido, SQL puro em vez de EF Core), D-08 (`HttpClient` vira `fetch`), RF01/T-01 (login por usuário e senha), RF02 e RNF04 (voltam: hash de senha e reset pelo admin), RF03/RF47 a RF50/T-10 (DID gerado internamente), RNF15 e RNF18 (não-repúdio "custodiado"; a chave nunca sai da wallet, mas a senha trafega da API para ela), Seção 4.5 (wallet custodial e invisível; a cifragem é AES-256-GCM, não "Ed25519"), Quadro 6 (`GenerateAndRegisterDID` vira `RegisterDID`), Quadros 5, 37 e 41, R-07. O custo para a defesa: o sistema deixa de ser SSI estrito e passa a ser identidade descentralizada **custodiada**.
+**Fatias 4 a 6:** D2 (transferência também de Recebido/Periciado/CustodiaComprometida), S1 (custódia comprometida persiste), R1 (perícia rompe o lacre; reselagem `LACRE_RESSELAR`; sem `LACRE_ROMPER`), V1 (verificador externo CLI + pacote de verificação), txId (recibo do gateway e índice do ledger no lugar de `ASSET.criadoEmTx`), L1 (local e instante da coleta no `hashVestigio`), P1 (outbox concorrente). D-03 (ASP.NET MVC vira SPA Svelte + API Node), D-04 (MySQL mantido, SQL puro em vez de EF Core), D-08 (`HttpClient` vira `fetch`), RF01/T-01 (login por usuário e senha), RF02 e RNF04 (voltam: hash de senha e reset pelo admin), RF03/RF47 a RF50/T-10 (DID gerado internamente), RNF15 e RNF18 (não-repúdio "custodiado"; a chave nunca sai da wallet, mas a senha trafega da API para ela), Seção 4.5 (wallet custodial e invisível; a cifragem é AES-256-GCM, não "Ed25519"), Quadro 6 (`GenerateAndRegisterDID` vira `RegisterDID`), Quadros 5, 37 e 41, R-07. O custo para a defesa: o sistema deixa de ser SSI estrito e passa a ser identidade descentralizada **custodiada**.
 
-## Fatia 5a (destinação, arquivo e endurecimento)
-Código pronto e testado, **sem validação ao vivo ainda**: destinação final em duas etapas (D3, T-07), Arquivo (T-06), revogação de VC e reset de senha pelo admin (T-10, modo api), gateway só em HTTPS com CA local (`backend/certs/`, gerada pelo `./custody.sh up`), rate limit do login e `App.svelte` validando a sessão. Ordem de subida e roteiro em `docs/fatia-5-destinacao-endurecimento.md` (primeiro `deploy-cc`, depois `stop` + `up`; migrations 005 a 008 pendentes no banco real). Fora: Fatia 5b (rede Fabric neste repositório, versões fixas), T-08, alerta de prazo.
+## Fatias 5a e 6 (código pronto, sem validação ao vivo)
+- **5a:** destinação final em duas etapas (D3, T-07), Arquivo (T-06), revogação de VC e reset de senha pelo admin (T-10), gateway só em HTTPS com CA local (`backend/certs/`), rate limit do login. Fora: 5b (rede Fabric neste repositório, versões fixas), alerta de prazo, backup (`./custody.sh backup` é stub).
+- **6** (`docs/fatia-6-pericia-reselagem-relatorios-verificador.md`): L1 (local e instante da coleta no hash), S1, recibo `txId`/bloco, P1 (`OUTBOX_CONCORRENCIA`), `./custody.sh verificar-trilha`, T-09, R1 (iniciar a perícia rompe o lacre; `LACRE_RESSELAR`; `CC_LACRE_ROMPIDO`), T-08, V1 (`backend/verificador-externo`, `GET .../pacote-verificacao`). Cortados/não feitos: DP-9 backup, DP-12 e a ferramenta de medição (F8); DP-10 só documentado (lacre novo após cadastro falho).
+- Ordem ao vivo: reset (F0b, com o usuário) -> `./custody.sh deploy-cc` -> `stop` + `up` (migrations 005 a 008) -> roteiro de `docs/roteiro-demo.md` (modo api) -> e2e.
 
 ## Pendências e riscos conhecidos
-- **Perícia (resolvido pela D2, Fatia 4):** a transferência parte também de Recebido, Periciado e CustodiaComprometida e a recusa volta ao `estadoAnterior`; o Perito devolve à Central, que arquiva (`policy.js`: `movimentar` inclui o Perito). Ver `docs/fatia-4-ciclo-custodia.md` (chaincode com política por operação, `LACRE_ROMPER` fundido ao laudo, operações sem política recusadas). Até a validação ao vivo da Fatia 4, **na demo ao vivo não emitir laudo**.
-- A tela de login ainda mostra a faixa "Ambiente de demonstração: dados simulados" (foi removida só do navbar). `docs/roteiro-demo.md` ainda cita essa faixa.
+- **Perícia (D2 + R1):** a transferência parte também de Recebido, Periciado e CustodiaComprometida e a recusa volta ao `estadoAnterior`; o Perito devolve à Central, que arquiva (`policy.js`: `movimentar` inclui o Perito). Iniciar a perícia rompe o lacre (justificativa); o Perito reseala antes de devolver. Ver `docs/fatia-4-ciclo-custodia.md` e `docs/fatia-6-*.md`. Até a validação ao vivo, **na demo ao vivo não percorrer a perícia/reselagem sem ensaio prévio**.
+- **Vestígios antigos:** os ancorados antes da L1/R1 (hash v1, sem local/instante, ledger sem `txId`) ficam Divergentes; o reset da F0b resolve.
+- A tela de login ainda mostra a faixa "Ambiente de demonstração: dados simulados" (foi removida só do navbar). `docs/roteiro-demo.md` ainda cita essa faixa. Não houve conferência visual no navegador de T-08/T-09 nem da impressão em PDF (só build).
 - **WebCrypto exige contexto seguro:** abrir sempre `http://localhost:5173`, não o IP da rede, senão o hash não funciona.
 - `backend/bin/` tem ~280 MB de binários do Fabric versionados (herança do Loffi; o `peer` tem 57 MB). Possível limpeza futura com script de download.
 - Registro no INPI (P-03) é caminho crítico. Licença do código próprio ainda indefinida.
 - `frontend/.env.demo` foi criado com `VITE_DATA_MODE=mock` e a URL do gateway (conteúdo não verificado nesta sessão, pois a leitura de `.env*` é bloqueada).
 
 ## Ambiente local (CachyOS)
-- Frontend: `cd frontend && npm run dev -- --host` → `http://localhost:5173`. `npm test` (48 testes), `npm run build`. **Se mexer em `tailwind.config.js` ou instalar dependência, reinicie o Vite** (ele não relê a configuração do Tailwind sozinho).
-- Rede Fabric: `cd backend/network && ./network.sh up createChannel -c mychannel -ca` e `./network.sh deployCC -ccn basic -ccp ../chaincode/ -ccl javascript`. Gateway do Loffi: `cd backend/gateway && node src/app.js` (porta 3000). Foram subidos em 05/11/2026; confira com `docker ps`.
+- Frontend: `cd frontend && npm run dev -- --host` → `http://localhost:5173`. `npm test` (121 testes), `npm run build`. **Se mexer em `tailwind.config.js` ou instalar dependência, reinicie o Vite** (ele não relê a configuração do Tailwind sozinho).
+- Rede Fabric: `cd backend/network && ./network.sh up createChannel -c mychannel -ca` (uma vez, gerenciada à parte). Chaincode e serviços: `./custody.sh deploy-cc`, `./custody.sh up`, `./custody.sh seed`, `./custody.sh status`, `./custody.sh verificar-trilha`, `./custody.sh stop`. O README foi ajustado: o fluxo não usa mais `network.sh down`.
 - **`./network.sh down` apaga imagens e contêineres `dev-peer*` do Docker inteiro** (filtro global). Isso já destruiu parte de um laboratório antigo do usuário. Evite; o plano prevê um `./custody.sh` seguro. Nesta máquina existem também contêineres de um lab anterior (`lab-*`, MySQL em 3307, IPFS em 5001/8899) e um Supabase: **não mexer neles**.
 - Design: tokens de cor em `frontend/src/app.css` (`:root` e `.dark`), mapeados em `tailwind.config.js`. Cores só via token (nada de hex/rgb nos `.svelte`). Destaque azul-petróleo em `--primary`; fontes IBM Plex Sans e Mono empacotadas via `@fontsource` (funciona offline).
 

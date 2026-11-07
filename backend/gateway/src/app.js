@@ -213,8 +213,9 @@ function criarApp({ ledger, serviceToken, mspId = 'Org1MSP', registrarErro = con
     v.exigir(metodo, 'A chave do signatário não existe no documento DID.');
     const { signature, ...semAssinatura } = operation;
     v.verificarProva(semAssinatura, signature, metodo.publicKeyMultibase);
-    const operationId = await ledger.submeter('RegistrarOperacaoAssinadaV1', JSON.stringify(operation));
-    res.status(201).json({ operationId });
+    // C1: o recibo (txId e bloco) acompanha o operationId; a API trata os campos novos como opcionais.
+    const { resultado: operationId, txId, bloco } = await ledger.submeterComRecibo('RegistrarOperacaoAssinadaV1', JSON.stringify(operation));
+    res.status(201).json({ operationId, txId, bloco });
   }));
 
   app.get('/v2/operacoes/:operationId', rota(async (req, res) => {

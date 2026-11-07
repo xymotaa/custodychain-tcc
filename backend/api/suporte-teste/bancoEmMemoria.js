@@ -45,7 +45,7 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
   const descartes = [];
   const processos = PROCESSOS_SINTETICOS.map((pseudonimo, i) => ({ id: String(i + 1), pseudonimo, numero: `SINTETICO-${String(i + 1).padStart(4, '0')}` }));
   const tipos = TIPOS_DE_VESTIGIO.map(([descricao, categoria], i) => ({ id: String(i + 1), descricao, categoria }));
-  const proximo = { usuario: 2, ledger: 1, vestigio: 1, movimentacao: 1, pericia: 1, laudo: 1, armazenamento: 1, anexo: 1, descarte: 1 };
+  const proximo = { usuario: 2, ledger: 1, vestigio: 1, movimentacao: 1, pericia: 1, laudo: 1, armazenamento: 1, anexo: 1, descarte: 1, lacre: 1 };
   const falhas = { auditoria: null, rotuloDuplicado: 0 };
 
   const intervenientes = {
@@ -202,7 +202,9 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
     async buscarRotuloDeConjunto(processoId) {
       return linhasDeVestigio.find((v) => v.processoId === String(processoId))?.rotuloRC ?? null;
     },
-    async inserir({ processoId, tipoId, rotuloRE, rotuloRC, descricao, hashVestigio, assetRef, criadorId, estado }) {
+    async inserir({
+      processoId, tipoId, rotuloRE, rotuloRC, descricao, hashVestigio, assetRef, criadorId, estado, localColeta = null, dataHoraColeta = null,
+    }) {
       if (falhas.rotuloDuplicado > 0) {
         falhas.rotuloDuplicado -= 1;
         throw duplicado("Duplicate entry for key 'vestigio.uq_vestigio_rotulo_evidencia'");
@@ -213,14 +215,24 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
       linhasDeVestigio.push({
         id, processoId: String(processoId), tipoId: String(tipoId), rotuloRE, rotuloRC, descricao, hashGravado: hashVestigio, assetRef,
         criadorId: String(criadorId), custodianteId: null, estado, etapa: 1, fase: 'EXTERNA', ancoragem: 'PENDENTE', criadoEm: agora(), lacres: [], anexos: [],
+        localColeta, dataHoraColeta,
       });
       return id;
     },
-    async inserirLacre({ vestigioId, numero, aplicadoPorId, aplicadoEm }) {
+    async inserirLacre({ vestigioId, numero, aplicadoPorId, aplicadoEm, lacreAnteriorId = null, situacao = 'INTACTO' }) {
       if (linhasDeVestigio.some((v) => v.lacres.some((l) => l.numero.toLowerCase() === numero.toLowerCase()))) {
         throw duplicado("Duplicate entry for key 'lacre.uq_lacre_numero'");
       }
-      linhasDeVestigio.find((v) => v.id === String(vestigioId)).lacres.push({ numero, aplicadoPorId, aplicadoEm, situacao: 'INTACTO' });
+      const id = String(proximo.lacre++);
+      linhasDeVestigio.find((v) => v.id === String(vestigioId)).lacres.push({
+        id, numero, aplicadoPorId, aplicadoEm, situacao, lacreAnteriorId: lacreAnteriorId === null ? null : String(lacreAnteriorId),
+        justificativaRompimento: null,
+      });
+      return id;
+    },
+    async ativarLacreSubstituto({ id }) {
+      const lacre = linhasDeVestigio.flatMap((v) => v.lacres).find((l) => l.id === String(id));
+      if (lacre?.situacao === 'SUBSTITUIDO') lacre.situacao = 'INTACTO';
     },
     async inserirAnexo({ vestigioId, tipo, nomeArquivo, caminhoRelativo, hashSha256, tamanhoBytes, enviadoPorId }) {
       const id = String(proximo.anexo++);
@@ -236,9 +248,9 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
     async projetarEstado({ id, estado, custodianteId }) {
       Object.assign(linhasDeVestigio.find((x) => x.id === String(id)), { estado, ...ETAPA_E_FASE_POR_ESTADO[estado], custodianteId: String(custodianteId) });
     },
-    async romperLacre({ vestigioId, rompidoPorId, em }) {
+    async romperLacre({ vestigioId, rompidoPorId, em, justificativa }) {
       const lacre = linhasDeVestigio.find((x) => x.id === String(vestigioId)).lacres.find((l) => l.situacao === 'INTACTO');
-      if (lacre) Object.assign(lacre, { situacao: 'ROMPIDO', rompidoPorId: String(rompidoPorId), rompidoEm: em });
+      if (lacre) Object.assign(lacre, { situacao: 'ROMPIDO', rompidoPorId: String(rompidoPorId), rompidoEm: em, justificativaRompimento: justificativa ?? null });
     },
     async travarPorId(id) { return linhasDeVestigio.some((x) => x.id === String(id)); },
     async marcarAncoragemFalha(id) {
@@ -266,6 +278,17 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
     },
   };
 
+  /** R1: o lacre vigente é o de maior id que não é reserva (SUBSTITUIDO); mesma regra do SQL de repositorioDeVestigios. */
+  function lacreVigenteDe(v) {
+    const vigente = v.lacres.filter((l) => l.situacao !== 'SUBSTITUIDO').at(-1);
+    const anterior = vigente.lacreAnteriorId ? v.lacres.find((l) => l.id === vigente.lacreAnteriorId) : null;
+    return {
+      lacreVigenteId: vigente.id, lacreVigente: vigente.numero, lacreVigenteJustificativa: vigente.justificativaRompimento ?? null,
+      lacreAnteriorNumero: anterior?.numero ?? null, lacreAnteriorJustificativa: anterior?.justificativaRompimento ?? null,
+      lacreRompido: vigente.situacao === 'ROMPIDO',
+    };
+  }
+
   /** A remessa PENDENTE mais recente do vestígio (o SQL usa MAX(id) com situacao = 'PENDENTE'). */
   function remessaPendenteDe(v) {
     const remessa = movimentacoes.filter((m) => m.vestigioId === v.id && m.situacao === 'PENDENTE').at(-1);
@@ -286,7 +309,7 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
       id: v.id, rotuloRE: v.rotuloRE, rotuloRC: v.rotuloRC, processoId: v.processoId,
       tipo: tipos.find((t) => t.id === v.tipoId).descricao, categoria: tipos.find((t) => t.id === v.tipoId).categoria,
       pseudonimo: processos.find((p) => p.id === v.processoId).pseudonimo, descricao: v.descricao, lacre: v.lacres[0].numero,
-      lacreSituacao: v.lacres[0].situacao, estado: v.estado, etapa: v.etapa, fase: v.fase, ancoragem: v.ancoragem, assetRef: v.assetRef, hashGravado: v.hashGravado, criadorId: v.criadorId,
+      lacreSituacao: v.lacres[0].situacao, ...lacreVigenteDe(v), localColeta: v.localColeta ?? null, dataHoraColeta: v.dataHoraColeta ?? null, estado: v.estado, etapa: v.etapa, fase: v.fase, ancoragem: v.ancoragem, assetRef: v.assetRef, hashGravado: v.hashGravado, criadorId: v.criadorId,
       custodianteId: v.custodianteId, criadoEm: v.criadoEm, responsavelId: responsavel?.id ?? null,
       responsavelNome: responsavel?.nome ?? null, responsavelDid: responsavel?.did ?? null,
       anexo: anexo ? { nome: anexo.nomeArquivo, tamanho: anexo.tamanhoBytes, sha256: anexo.hashSha256 } : null,

@@ -16,11 +16,12 @@ beforeEach(async () => {
   await api.reiniciarDemonstracao();
 });
 
+const COLETA = { localColeta: 'Sala 3', dataHoraColeta: '2026-10-01T10:00:00.000Z' };
 const entrar = (login) => api.login({ login, senha: SENHA_DEMO });
 
 async function cadastrarComoColetor(lacre = 'LAC-9001') {
   await entrar('coletor');
-  const dados = { processoId: 'proc-ipe', tipo: 'Celular', descricao: 'Aparelho de teste', lacre, anexo: null };
+  const dados = { processoId: 'proc-ipe', tipo: 'Celular', descricao: 'Aparelho de teste', lacre, ...COLETA, anexo: null };
   const hashVestigio = await sha256DeObjeto(dadosAncoraveis(dados));
   return api.cadastrarVestigio({ ...dados, hashVestigio });
 }
@@ -53,10 +54,23 @@ test('cadastro gera evento #1, rótulos únicos e hash válido', async () => {
 
 test('cadastro rejeita hash que não confere e lacre duplicado', async () => {
   await entrar('coletor');
-  const dados = { processoId: 'proc-ipe', tipo: 'Celular', descricao: 'x', lacre: 'LAC-9002' };
+  const dados = { processoId: 'proc-ipe', tipo: 'Celular', descricao: 'x', lacre: 'LAC-9002', ...COLETA };
   await assert.rejects(api.cadastrarVestigio({ ...dados, hashVestigio: 'f'.repeat(64) }), /hash informado/);
   await cadastrarComoColetor('LAC-9003');
   await assert.rejects(cadastrarComoColetor('LAC-9003'), /lacre/);
+});
+
+test('L1: o cadastro exige local e instante da coleta (não futuro) e os inclui no hash', async () => {
+  await entrar('coletor');
+  const base = { processoId: 'proc-ipe', tipo: 'Celular', descricao: 'x', lacre: 'LAC-9004', ...COLETA, anexo: null };
+  const hashVestigio = await sha256DeObjeto(dadosAncoraveis(base));
+  await assert.rejects(api.cadastrarVestigio({ ...base, localColeta: '  ', hashVestigio }), /local da coleta/);
+  const futura = { ...base, dataHoraColeta: '2999-01-01T00:00:00.000Z' };
+  await assert.rejects(api.cadastrarVestigio({ ...futura, hashVestigio: await sha256DeObjeto(dadosAncoraveis(futura)) }), /sem data futura/);
+  await assert.rejects(api.cadastrarVestigio({ ...base, localColeta: 'Outro local', hashVestigio }), /hash informado/);
+  const criado = await api.cadastrarVestigio({ ...base, hashVestigio });
+  assert.equal(criado.localColeta, 'Sala 3');
+  assert.equal(criado.dataHoraColeta, '2026-10-01T10:00:00.000Z');
 });
 
 test('perito não pode cadastrar (perfil sem permissão)', async () => {
@@ -84,6 +98,17 @@ test('RN21: lacre divergente leva a CustodiaComprometida e fica registrado', asy
   const ultimo = (await api.linhaDoTempo(v.id)).at(-1);
   assert.equal(ultimo.detalhes.lacreEsperado, 'LAC-9001');
   assert.equal(ultimo.detalhes.lacreInformado, 'LAC-0000');
+});
+
+test('S1: remessa seguinte com lacre conferido não restaura a custódia comprometida', async () => {
+  const v = await cadastrarComoColetor();
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'transferir', destinoId: 'u-central' });
+  await entrar('central');
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'receber', lacreInformado: 'LAC-0000' });
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'transferir', destinoId: 'u-perito' });
+  await entrar('perito');
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'receber', lacreInformado: 'LAC-9001' });
+  assert.equal((await api.obterVestigio(v.id)).estado, E.CUSTODIA_COMPROMETIDA);
 });
 
 test('RN19: recusa exige justificativa e devolve ao estado e responsável anteriores', async () => {
@@ -116,9 +141,10 @@ test('D2: o Perito devolve o vestígio Periciado à Central, que o armazena', as
   await entrar('perito');
   const emPericia = (await api.listarVestigios()).find((v) => v.estado === E.EM_PERICIA);
   await api.registrarEvento({ vestigioId: emPericia.id, tipo: 'emitirLaudo', conclusao: 'Sem indícios de violação.' });
+  await api.registrarEvento({ vestigioId: emPericia.id, tipo: 'resselar', novoLacre: 'LAC-1004-R' }); // R1: o laudo não reseala
   await api.registrarEvento({ vestigioId: emPericia.id, tipo: 'transferir', destinoId: 'u-central' });
   await entrar('central');
-  await api.registrarEvento({ vestigioId: emPericia.id, tipo: 'receber', lacreInformado: emPericia.lacre });
+  await api.registrarEvento({ vestigioId: emPericia.id, tipo: 'receber', lacreInformado: 'LAC-1004-R' });
   await api.registrarEvento({ vestigioId: emPericia.id, tipo: 'armazenar' });
   assert.equal((await api.obterVestigio(emPericia.id)).estado, E.ARMAZENADO);
 });
@@ -260,4 +286,72 @@ test('destinatários: quem pode receber, sem o usuário logado (T-05 não depend
   const doCentral = await api.listarDestinatarios();
   assert.deepEqual(doCentral.map((u) => u.login), ['perito']);
   assert.ok(doCentral.every((u) => !('senha' in u)));
+});
+
+test('RN05/DP-7: o laudo é versionado sem sobrescrever; nova versão com o vestígio Periciado; só quem verifica lê', async () => {
+  const v = await cadastrarComoColetor();
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'transferir', destinoId: 'u-perito' });
+  await entrar('perito');
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'receber', lacreInformado: 'LAC-9001' });
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'iniciarPericia', justificativa: 'Exame do aparelho recebido.' });
+  assert.deepEqual((await api.listarLaudos(v.id)).laudos, []);
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'emitirLaudo', conclusao: 'Primeira conclusão.' });
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'emitirLaudo', conclusao: 'Conclusão retificada.' });
+
+  const { laudos, simulado } = await api.listarLaudos(v.id);
+  assert.equal(simulado, true);
+  assert.deepEqual(laudos.map((l) => [l.versao, l.conteudo, l.vigente]), [[1, 'Primeira conclusão.', false], [2, 'Conclusão retificada.', true]]);
+  assert.match(laudos[0].hashLaudo, /^[0-9a-f]{64}$/);
+  const vigente = (await api.obterVestigio(v.id)).laudoVigente;
+  assert.deepEqual([vigente.versao, vigente.hashLaudo], [2, laudos[1].hashLaudo]);
+  assert.equal((await api.obterVestigio(v.id)).estado, E.PERICIADO);
+
+  await entrar('coletor');
+  await assert.rejects(api.listarLaudos(v.id), /permissão/);
+});
+
+test('R1: iniciar a perícia rompe o lacre (justificativa obrigatória); só resselado o vestígio segue; a Central confere o lacre vigente', async () => {
+  const v = await cadastrarComoColetor();
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'transferir', destinoId: 'u-perito' });
+  await entrar('perito');
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'receber', lacreInformado: 'LAC-9001' });
+  await assert.rejects(api.registrarEvento({ vestigioId: v.id, tipo: 'iniciarPericia', justificativa: 'curta' }), /justificativa/);
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'iniciarPericia', justificativa: 'Exame do conteúdo do aparelho.' });
+  assert.equal((await api.obterVestigio(v.id)).lacreRompido, true);
+  await assert.rejects(api.registrarEvento({ vestigioId: v.id, tipo: 'resselar', novoLacre: 'LAC-9500' }), /Periciado/);
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'emitirLaudo', conclusao: 'Conclusão.' });
+
+  await assert.rejects(api.registrarEvento({ vestigioId: v.id, tipo: 'transferir', destinoId: 'u-central' }), /lacre está rompido/);
+  await assert.rejects(api.registrarEvento({ vestigioId: v.id, tipo: 'resselar', novoLacre: ' lac-9001 ' }), /número de lacre/);
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'resselar', novoLacre: 'LAC-9500' });
+  const resselado = await api.obterVestigio(v.id);
+  assert.deepEqual([resselado.lacreRompido, resselado.estado, resselado.lacre, resselado.lacreVigente], [false, E.PERICIADO, 'LAC-9001', 'LAC-9500']);
+  await assert.rejects(api.registrarEvento({ vestigioId: v.id, tipo: 'resselar', novoLacre: 'LAC-9501' }), /lacre rompido/);
+
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'transferir', destinoId: 'u-central' });
+  await entrar('central');
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'receber', lacreInformado: 'LAC-9001' });
+  assert.equal((await api.obterVestigio(v.id)).estado, E.CUSTODIA_COMPROMETIDA, 'o lacre do cadastro já não é o vigente');
+  assert.equal((await api.verificarIntegridade(v.id)).integro, true, 'o hash do vestígio continua usando o lacre do cadastro');
+  const tipos = (await api.linhaDoTempo(v.id)).map((e) => e.tipo);
+  assert.deepEqual(tipos.slice(-3), ['resselar', 'transferir', 'receber']);
+});
+
+test('T-08 (mock): comprovante e relatório do processo, só com pseudônimo, com txId/bloco simulados e o selo de simulado', async () => {
+  await entrar('perito');
+  const [primeiro] = await api.listarVestigios();
+  const comprovante = await api.comprovanteDoVestigio(primeiro.id);
+  assert.equal(comprovante.simulado, true);
+  assert.equal(comprovante.verificacao.resultado, 'INTEGRO');
+  assert.equal(comprovante.vestigio.processo, 'Caso Ipê');
+  assert.ok(comprovante.eventos.every((e, i) => /^sim-[0-9a-f]{12}$/.test(e.txId) && e.bloco === i + 1 && e.integro === true));
+
+  const relatorio = await api.relatorioDoProcesso('proc-ipe');
+  assert.deepEqual([relatorio.processo.pseudonimo, relatorio.resumo.total, relatorio.resumo.integros, relatorio.simulado], ['Caso Ipê', 2, 2, true]);
+  await api.simularAdulteracao(primeiro.id);
+  assert.equal((await api.relatorioDoProcesso('proc-ipe')).resumo.divergentes, 1);
+
+  await assert.rejects(api.relatorioDoProcesso('inexistente'), /Processo não encontrado/);
+  await entrar('coletor');
+  await assert.rejects(api.comprovanteDoVestigio(primeiro.id), /permissão/);
 });

@@ -335,7 +335,7 @@ describe('banco MySQL (RN03, esquema, auditoria)', { skip: !habilitado && 'defin
       armazem: { tamanho: async () => 10 },
     });
     const entrada = (lacre) => {
-      const base = { processoId: '1', tipo: 'Aparelho celular', descricao: 'Smartphone preto.', lacre, anexo: null };
+      const base = { processoId: '1', tipo: 'Aparelho celular', descricao: 'Smartphone preto.', lacre, localColeta: 'Rua A, 1', dataHoraColeta: '2026-10-01T10:00:00.000Z', anexo: null };
       return { ...base, hashVestigio: calcularHashDoVestigio(base) };
     };
 

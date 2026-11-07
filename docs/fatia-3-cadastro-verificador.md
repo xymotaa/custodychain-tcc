@@ -2,6 +2,11 @@
 
 Autoria: Lucas Barros Mota (2026)
 
+> **Atualização (Fatia 6, ver `fatia-6-*.md`):**
+> - **L1:** o `hashVestigio` passou a cobrir também `localColeta` e `dataHoraColeta` (vetores v2). O recorte descrito abaixo (`{ anexoSha256, descricao, lacre, processoId, tipo }`) é o da v1; vestígios ancorados com ele ficam `HASH_DO_VESTIGIO` no verificador novo. `POST /api/vestigios` exige os dois campos.
+> - **txId e bloco:** o `txId` por evento vem do índice `AOP` do ledger e o bloco do recibo do gateway; o desvio "o `txId` mostrado vem de `ASSET.criadoEmTx`" e "o número do bloco não é exibido" ficam superados (`eventos[].txId` e `eventos[].bloco` em `/integridade` e na linha do tempo).
+> - Divergências novas do verificador desde a Fatia 4: `REMESSA_DIVERGENTE`, `LAUDO_DIVERGENTE`, `SEQUENCIA_DO_LEDGER`, `DESTINACAO_DIVERGENTE` e, na Fatia 6, `LACRE_DIVERGENTE`.
+
 ## O que entrega
 - **Chaincode** `custodychain`: máquina de estados por ativo, só o necessário ao cadastro (`COLETA_REGISTRAR`) e à verificação (`LerAtivo`, `HistoricoDoAtivo`).
 - **Gateway**: `GET /v2/ativos/:assetRef` e `GET /v2/ativos/:assetRef/historico`, com os novos códigos `CC_*` mapeados.

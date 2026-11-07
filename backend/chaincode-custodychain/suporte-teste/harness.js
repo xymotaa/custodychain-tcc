@@ -25,6 +25,8 @@ function contexto(mspId = 'Org1MSP', horarioInicial = HORARIO_INICIAL) {
   let mspAtual = mspId;
   let horario = new Date(horarioInicial);
   let transacoes = 0;
+  const novoTxId = () => `tx${String(transacoes += 1).padStart(62, '0')}`;
+  let ultimoTxId = null;
   return {
     estado,
     clientIdentity: { getMSPID: () => mspAtual },
@@ -49,7 +51,9 @@ function contexto(mspId = 'Org1MSP', horarioInicial = HORARIO_INICIAL) {
         };
       },
       // Cada chamada do contrato num teste é uma "transação" nova, como no peer (id opaco de 64 hex).
-      getTxID: () => `tx${String(transacoes += 1).padStart(62, '0')}`,
+      getTxID: () => { ultimoTxId = novoTxId(); return ultimoTxId; },
+      // Só para os falsos de teste (o recibo do gateway): o id gerado pela última chamada de getTxID.
+      ultimoTxID: () => ultimoTxId,
       getTxTimestamp: () => ({
         seconds: longDoProtobuf(Math.floor(horario.getTime() / 1000)),
         nanos: (horario.getTime() % 1000) * 1_000_000,

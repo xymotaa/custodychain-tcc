@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { criarBancoEmMemoria } = require('../suporte-teste/bancoEmMemoria');
 const { definirContratoDoLedger, ENVELOPE_BRUTO, LEASE_MS } = require('../suporte-teste/contratoDoLedger');
-const { criarProcessadorDaOutbox, criarWorkerDaOutbox, calcularEsperaMs } = require('../src/application/outbox');
+const { criarProcessadorDaOutbox, criarWorkerDaOutbox, calcularEsperaMs, reciboDoLedger, CONCORRENCIA_PADRAO } = require('../src/application/outbox');
 const { classificarFalhaDePublicacao, DEFINITIVA, TRANSITORIA } = require('../src/domain/classificarFalha');
 const { ErroDeServico } = require('../src/infra/clienteDeServico');
 
@@ -253,9 +253,69 @@ test('worker: acordar() processa na hora; drenar() é de ciclo único e parar() 
 test('worker: erro inesperado no ciclo é registrado e não derruba o processo', async () => {
   const registrados = [];
   const worker = criarWorkerDaOutbox({
+    concorrencia: 1,
     processador: { processarProxima: async () => { throw Object.assign(new Error('x'), { code: 'ECONNREFUSED' }); } },
     registrarErro: (linha) => registrados.push(linha),
   });
   await worker.drenar();
   assert.deepEqual(registrados, ['outbox: ciclo interrompido (ECONNREFUSED)']);
+});
+
+test('P1: agregados diferentes são publicados em paralelo (até a concorrência); o mesmo agregado segue em ordem', async () => {
+  const ativas = new Set();
+  let maximoSimultaneo = 0;
+  const ordemPorAgregado = new Map();
+  const { banco, processador, publicacoes } = montar({
+    publicar: async (operacao) => {
+      ativas.add(operacao.id);
+      maximoSimultaneo = Math.max(maximoSimultaneo, ativas.size);
+      const jaPublicadas = ordemPorAgregado.get(operacao.agregadoId) ?? [];
+      assert.ok(!jaPublicadas.some((outra) => Number(outra) > Number(operacao.id)), 'ordem por agregado violada');
+      ordemPorAgregado.set(operacao.agregadoId, [...jaPublicadas, operacao.id]);
+      await new Promise((resolver) => setTimeout(resolver, 15));
+      ativas.delete(operacao.id);
+      return { ok: true };
+    },
+  });
+  const agregados = ['a', 'b', 'c', 'd', 'e', 'f'].map((letra) => `did:legal:delegate:agregado-${letra}`);
+  const ids = [];
+  for (const [ordinal, agregado] of agregados.entries()) ids.push(await enfileirar(banco, { agregado, ordinal: ordinal + 1 }));
+  ids.push(await enfileirar(banco, { agregado: agregados[0], ordinal: 10 }), await enfileirar(banco, { agregado: agregados[0], ordinal: 11 }));
+
+  const worker = criarWorkerDaOutbox({ processador, intervaloMs: 3_600_000, concorrencia: 3 });
+  await worker.drenar();
+
+  assert.equal(maximoSimultaneo, 3, 'usa os 3 laços, nunca mais que a concorrência configurada');
+  assert.equal(publicacoes.length, 8, 'cada operação é publicada uma única vez (reivindicação atômica)');
+  assert.equal(new Set(publicacoes.map((p) => p.id)).size, 8);
+  for (const id of ids) assert.equal((await operacao(banco, id)).estado, 'PUBLICADO');
+  assert.deepEqual(ordemPorAgregado.get(agregados[0]), ['1', '7', '8'], 'o agregado a segue a ordem de id da linha');
+});
+
+test('P1: a concorrência padrão é 4 e um laço que falha não interrompe os demais', async () => {
+  assert.equal(CONCORRENCIA_PADRAO, 4);
+  const registrados = [];
+  let chamadas = 0;
+  const worker = criarWorkerDaOutbox({
+    concorrencia: 3,
+    processador: { processarProxima: async () => { chamadas += 1; if (chamadas === 1) throw new Error('x'); return false; } },
+    registrarErro: (linha) => registrados.push(linha),
+  });
+  await worker.drenar();
+  assert.equal(chamadas, 3, 'os três laços rodaram');
+  assert.equal(registrados.length, 1);
+});
+
+test('C1: o recibo do gateway (txId e bloco) é gravado em tx_hash e bloco; campos ausentes ou malformados viram nulo', async () => {
+  const txId = 'ab'.repeat(32);
+  const { banco, processador } = montar({ publicar: async () => ({ operationId: 'x', txId, bloco: 17 }) });
+  const id = await enfileirar(banco);
+  await processador.processarProxima();
+  const linha = await operacao(banco, id);
+  assert.deepEqual([linha.estado, linha.txHash, linha.bloco], ['PUBLICADO', txId, 17]);
+
+  assert.deepEqual(reciboDoLedger({ ok: true }), { txHash: null, bloco: null });
+  assert.deepEqual(reciboDoLedger(undefined), { txHash: null, bloco: null });
+  assert.deepEqual(reciboDoLedger({ txId: '<script>', bloco: '17' }), { txHash: null, bloco: null });
+  assert.deepEqual(reciboDoLedger({ txId, bloco: -1 }), { txHash: txId, bloco: null });
 });

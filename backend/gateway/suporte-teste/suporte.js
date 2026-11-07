@@ -16,7 +16,22 @@ function ledgerComChaincode(ctx = harness.contexto()) {
     const resultado = await contrato[funcao](ctx, ...argumentos);
     return typeof resultado === 'string' ? resultado : String(resultado);
   };
-  return { ctx, conectado: true, avaliar: executar, submeter: executar, fechar() {} };
+  // Recibo falso: o txId é o da transação do stub; o bloco é um contador (o stub não tem blocos). Passa por
+  // `ledger.submeter` para que os testes que o substituem (falhas injetadas) continuem valendo.
+  // As submissões são serializadas: o stub gera um txId por chamada e `ultimoTxID` só é confiável sem intercalação.
+  let bloco = 0;
+  let fila = Promise.resolve();
+  const ledger = { ctx, conectado: true, avaliar: executar, submeter: executar, fechar() {} };
+  ledger.submeterComRecibo = (funcao, ...argumentos) => {
+    const execucao = fila.then(async () => {
+      const resultado = await ledger.submeter(funcao, ...argumentos);
+      bloco += 1;
+      return { resultado, txId: ctx.stub.ultimoTxID(), bloco };
+    });
+    fila = execucao.catch(() => {});
+    return execucao;
+  };
+  return ledger;
 }
 
 async function iniciarServidor(ledger, opcoes = {}) {

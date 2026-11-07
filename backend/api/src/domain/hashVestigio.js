@@ -8,13 +8,18 @@
 
 const { hashCanonico } = require('../../../shared/c14n.cjs');
 
-/** Campos aparados, na mesma forma que o frontend usa (`dadosAncoraveis`). */
-function dadosAncoraveis({ processoId, tipo, descricao, lacre, anexoSha256 }) {
+/**
+ * Campos aparados, na mesma forma que o frontend usa (`dadosAncoraveis`). L1: o local e o instante da coleta fazem
+ * parte do hash; o instante é normalizado para ISO UTC com milissegundos (aceita Date ou texto ISO).
+ */
+function dadosAncoraveis({ processoId, tipo, descricao, lacre, anexoSha256, localColeta, dataHoraColeta }) {
   return {
     processoId: String(processoId),
     tipo: tipo.trim(),
     descricao: descricao.trim(),
     lacre: lacre.trim(),
+    localColeta: localColeta.trim(),
+    dataHoraColeta: new Date(dataHoraColeta).toISOString(),
     anexoSha256: anexoSha256 ?? null,
   };
 }

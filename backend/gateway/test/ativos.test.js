@@ -40,6 +40,10 @@ test('coleta pelo gateway cria o ativo; GET do ativo e do histórico leem o ledg
     const operacao = coleta(coletor);
     const registrada = await servidor.chamar('POST', '/v2/operacoes', { operation: operacao });
     assert.equal(registrada.status, 201);
+    // C1: o recibo da transação acompanha o operationId.
+    assert.equal(registrada.corpo.operationId, operacao.operationId);
+    assert.match(registrada.corpo.txId, /^tx\d+$/);
+    assert.ok(Number.isInteger(registrada.corpo.bloco) && registrada.corpo.bloco >= 1);
 
     const ativo = await servidor.chamar('GET', `/v2/ativos/${ASSET_REF}`);
     assert.equal(ativo.status, 200);
@@ -49,6 +53,7 @@ test('coleta pelo gateway cria o ativo; GET do ativo e do histórico leem o ledg
     const historico = await servidor.chamar('GET', `/v2/ativos/${ASSET_REF}/historico`);
     assert.equal(historico.status, 200);
     assert.deepEqual(historico.corpo.map((item) => [item.seq, item.operationId]), [[1, operacao.operationId]]);
+    assert.equal(historico.corpo[0].txId, registrada.corpo.txId, 'o txId do recibo é o gravado no índice do ledger');
 
     const sop = await servidor.chamar('GET', `/v2/operacoes/${operacao.operationId}`);
     assert.equal(sop.corpo.operationHashSha256, historico.corpo[0].operationHashSha256);

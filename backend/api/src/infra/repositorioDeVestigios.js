@@ -1,16 +1,20 @@
 // Autoria: Lucas Barros Mota (2026)
 // Acesso a vestigio, lacre, anexo e processo. SQL puro e parametrizado; `executor` é o pool ou a conexão de
 // uma transação. Papel "app" do banco: SELECT/INSERT/UPDATE apenas (RN03). O lacre e o anexo do CADASTRO são
-// os de menor id do vestígio (lacres e anexos posteriores terão id maior).
+// os de menor id do vestígio (lacres e anexos posteriores terão id maior). R1: o lacre VIGENTE é o de maior id que não
+// é uma reserva (situacao SUBSTITUIDO = lacre novo reservado na TX1 e ainda não confirmado pelo ledger, ou descartado).
 'use strict';
 
 const { prefixoDoRE } = require('../domain/rotulos');
 const { ETAPA_E_FASE_POR_ESTADO } = require('../domain/estadosDoVestigio');
-const { lerInstante } = require('./instantes');
+const { lerInstante, formatarInstante } = require('./instantes');
 
 const COLUNAS_DO_VESTIGIO = `
   SELECT v.id, v.rotulo_evidencia AS rotuloRE, v.rotulo_conjunto AS rotuloRC, v.processo_id AS processoId,
-         t.descricao AS tipo, t.categoria, pr.nome_operacao AS pseudonimo, v.descricao, l.numero AS lacre, l.situacao AS lacreSituacao, v.estado, v.etapa_atual AS etapa, v.fase_atual AS fase,
+         t.descricao AS tipo, t.categoria, pr.nome_operacao AS pseudonimo, v.descricao, l.numero AS lacre, l.situacao AS lacreSituacao,
+         lv.id AS lacreVigenteId, lv.numero AS lacreVigente, lv.situacao AS lacreVigenteSituacao,
+         la.numero AS lacreAnteriorNumero, la.justificativa_rompimento AS lacreAnteriorJustificativa,
+         lv.justificativa_rompimento AS lacreVigenteJustificativa, v.local_coleta AS localColeta, v.data_hora_coleta AS dataHoraColeta, v.estado, v.etapa_atual AS etapa, v.fase_atual AS fase,
          v.ancoragem, v.asset_ref AS assetRef,
          v.hash_sha256 AS hashGravado, v.criador_id AS criadorId, v.custodiante_atual_id AS custodianteId,
          v.criado_em AS criadoEm, resp.id AS responsavelId, resp.nome AS responsavelNome, resp.did AS responsavelDid,
@@ -30,6 +34,8 @@ const JUNCOES_DO_VESTIGIO = `
     JOIN tipo_vestigio t ON t.id = v.tipo_vestigio_id
     JOIN processo pr ON pr.id = v.processo_id
     JOIN lacre l ON l.id = (SELECT MIN(id) FROM lacre WHERE vestigio_id = v.id)
+    JOIN lacre lv ON lv.id = (SELECT MAX(id) FROM lacre WHERE vestigio_id = v.id AND situacao <> 'SUBSTITUIDO')
+    LEFT JOIN lacre la ON la.id = lv.lacre_anterior_id
     LEFT JOIN anexo a ON a.id = (SELECT MIN(id) FROM anexo WHERE vestigio_id = v.id AND tipo <> 'AUTORIZACAO')
     LEFT JOIN interveniente resp ON resp.id = COALESCE(v.custodiante_atual_id, v.criador_id)
     LEFT JOIN movimentacao m ON m.id = (SELECT MAX(id) FROM movimentacao WHERE vestigio_id = v.id AND situacao = 'PENDENTE')
@@ -54,6 +60,14 @@ const paraVestigio = (linha) => (linha ? {
   descricao: linha.descricao,
   lacre: linha.lacre,
   lacreSituacao: linha.lacreSituacao,
+  lacreVigenteId: String(linha.lacreVigenteId),
+  lacreVigente: linha.lacreVigente,
+  lacreVigenteJustificativa: linha.lacreVigenteJustificativa ?? null,
+  lacreAnteriorNumero: linha.lacreAnteriorNumero ?? null,
+  lacreAnteriorJustificativa: linha.lacreAnteriorJustificativa ?? null,
+  lacreRompido: linha.lacreVigenteSituacao === 'ROMPIDO',
+  localColeta: linha.localColeta ?? null,
+  dataHoraColeta: linha.dataHoraColeta ? lerInstante(linha.dataHoraColeta) : null,
   estado: linha.estado,
   etapa: Number(linha.etapa),
   fase: linha.fase,
@@ -138,22 +152,35 @@ function criarRepositorioDeVestigios(executor) {
      * Grava o vestígio "de intenção": estado Reconhecido, ancoragem PENDENTE e sem custodiante. Lança
      * ER_DUP_ENTRY (uq_vestigio_rotulo_evidencia / uq_vestigio_asset_ref) se a chave já existe.
      */
-    async inserir({ processoId, tipoId, rotuloRE, rotuloRC, descricao, hashVestigio, assetRef, criadorId, estado }) {
+    async inserir({
+      processoId, tipoId, rotuloRE, rotuloRC, descricao, hashVestigio, assetRef, criadorId, estado,
+      localColeta = null, dataHoraColeta = null,
+    }) {
       const [resultado] = await executor.query(
         `INSERT INTO vestigio (processo_id, tipo_vestigio_id, rotulo_evidencia, rotulo_conjunto, descricao,
-           hash_sha256, asset_ref, estado, ancoragem, criador_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDENTE', ?)`,
-        [processoId, tipoId, rotuloRE, rotuloRC, descricao, hashVestigio, assetRef, estado, criadorId],
+           hash_sha256, asset_ref, estado, ancoragem, criador_id, local_coleta, data_hora_coleta)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDENTE', ?, ?, ?)`,
+        [processoId, tipoId, rotuloRE, rotuloRC, descricao, hashVestigio, assetRef, estado, criadorId,
+          localColeta, dataHoraColeta ? formatarInstante(dataHoraColeta) : null],
       );
       return String(resultado.insertId);
     },
 
-    /** Lança ER_DUP_ENTRY (uq_lacre_numero) se o número do lacre já está em uso. */
-    async inserirLacre({ vestigioId, numero, aplicadoPorId, aplicadoEm }) {
-      await executor.query(
-        'INSERT INTO lacre (vestigio_id, numero, aplicado_por_id, aplicado_em) VALUES (?, ?, ?, ?)',
-        [vestigioId, numero, aplicadoPorId, aplicadoEm],
+    /**
+     * Lança ER_DUP_ENTRY (uq_lacre_numero) se o número do lacre já está em uso. Devolve o id. R1: o lacre de uma
+     * reselagem nasce RESERVADO (`SUBSTITUIDO`, com `lacreAnteriorId`) e só vira vigente na TX2 (ativarLacreSubstituto).
+     */
+    async inserirLacre({ vestigioId, numero, aplicadoPorId, aplicadoEm, lacreAnteriorId = null, situacao = 'INTACTO' }) {
+      const [resultado] = await executor.query(
+        'INSERT INTO lacre (vestigio_id, numero, situacao, lacre_anterior_id, aplicado_por_id, aplicado_em) VALUES (?, ?, ?, ?, ?, ?)',
+        [vestigioId, numero, situacao, lacreAnteriorId, aplicadoPorId, formatarInstante(aplicadoEm)],
       );
+      return String(resultado.insertId);
+    },
+
+    /** TX2 da reselagem: o lacre reservado passa a ser o vigente. Condicional à reserva, então reaplicar é inofensivo. */
+    async ativarLacreSubstituto({ id }) {
+      await executor.query("UPDATE lacre SET situacao = 'INTACTO' WHERE id = ? AND situacao = 'SUBSTITUIDO'", [id]);
     },
 
     /** Devolve o id do anexo (a decisão judicial da destinação precisa referenciá-lo). */
@@ -189,11 +216,15 @@ function criarRepositorioDeVestigios(executor) {
       );
     },
 
-    /** Laudo emitido: o lacre do cadastro é rompido (LACRE_ROMPER foi fundido ao laudo). Só o lacre ainda intacto. */
-    async romperLacre({ vestigioId, rompidoPorId, em }) {
+    /**
+     * R1: iniciar a perícia rompe o lacre vigente (só o ainda intacto) e guarda a justificativa, que fica SÓ no MySQL
+     * (ao ledger vai o hash). O laudo não rompe mais o lacre.
+     */
+    async romperLacre({ vestigioId, rompidoPorId, em, justificativa }) {
       await executor.query(
-        "UPDATE lacre SET situacao = 'ROMPIDO', rompido_por_id = ?, rompido_em = ? WHERE vestigio_id = ? AND situacao = 'INTACTO'",
-        [rompidoPorId, em, vestigioId],
+        `UPDATE lacre SET situacao = 'ROMPIDO', rompido_por_id = ?, rompido_em = ?, justificativa_rompimento = ?
+          WHERE vestigio_id = ? AND situacao = 'INTACTO'`,
+        [rompidoPorId, formatarInstante(em), justificativa, vestigioId],
       );
     },
 

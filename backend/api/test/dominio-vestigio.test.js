@@ -25,10 +25,10 @@ for (const vetor of vectors) {
   });
 }
 
-test('o hash muda com qualquer campo coberto: processo, tipo, descrição, lacre e anexo', () => {
+test('o hash muda com qualquer campo coberto: processo, tipo, descrição, lacre, local, instante da coleta e anexo', () => {
   const base = vectors[0].entrada;
   const hash = calcularHashDoVestigio(base);
-  for (const alterado of [{ processoId: '2' }, { tipo: 'Outro' }, { descricao: `${base.descricao}.` }, { lacre: 'LAC-0' }, { anexoSha256: null }]) {
+  for (const alterado of [{ processoId: '2' }, { tipo: 'Outro' }, { descricao: `${base.descricao}.` }, { lacre: 'LAC-0' }, { localColeta: 'Outro local' }, { dataHoraColeta: '2026-10-06T09:10:00.001Z' }, { anexoSha256: null }]) {
     assert.notEqual(calcularHashDoVestigio({ ...base, ...alterado }), hash, JSON.stringify(alterado));
   }
 });
@@ -72,4 +72,11 @@ test('nome de arquivo: ASCII sem espaços nem separadores de caminho, nunca vazi
   assert.equal(nomeSeguroDeArquivo(undefined), 'anexo');
   assert.ok(nomeSeguroDeArquivo(`${'a'.repeat(300)}.pdf`).length <= 100);
   assert.match(nomeSeguroDeArquivo('relatório final.pdf'), /^[A-Za-z0-9._-]+$/);
+});
+
+test('L1: o instante da coleta é normalizado (Date ou ISO sem milissegundos geram o mesmo hash)', () => {
+  const base = vectors[0].entrada;
+  const hash = calcularHashDoVestigio(base);
+  assert.equal(calcularHashDoVestigio({ ...base, dataHoraColeta: new Date(base.dataHoraColeta) }), hash);
+  assert.equal(calcularHashDoVestigio({ ...base, dataHoraColeta: base.dataHoraColeta.replace('.000Z', 'Z') }), hash);
 });
