@@ -66,6 +66,22 @@
     if (params.id) carregarDetalhe(params.id);
   });
 
+  const ETAPAS = [
+    { titulo: 'Iniciar perícia', texto: 'Rompe o lacre do vestígio e registra o motivo.' },
+    { titulo: 'Emitir laudo', texto: 'Registra o resultado do exame. Dá para emitir novas versões depois.' },
+    { titulo: 'Resselar o vestígio', texto: 'Aplica um novo lacre, com novo número.' },
+    { titulo: 'Devolver à Central', texto: 'A Central confere o novo lacre ao receber.' },
+  ];
+  // Etapa liberada agora (índice em ETAPAS); -1 quando o vestígio não está em nenhuma delas.
+  const etapaAtual = $derived.by(() => {
+    const v = detalhe?.vestigio;
+    if (!v) return -1;
+    if (v.estado === 'Recebido') return 0;
+    if (v.estado === 'EmPericia') return 1;
+    if (v.estado === 'Periciado') return v.lacreRompido ? 2 : 3;
+    return -1;
+  });
+
   const acoes = $derived(detalhe ? acoesDaPericia($sessao.perfil, $sessao.id, detalhe.vestigio) : []);
 
   // Diálogo único: a ação aberta decide os campos.
@@ -175,11 +191,23 @@
   </PageHeader>
 
   <div class="space-y-4">
-    <Card titulo="Andamento da perícia" descricao="As ações dependem do estado do vestígio e de ele estar sob a sua custódia.">
-      <ol class="grid gap-px border border-border bg-border text-sm sm:grid-cols-3" aria-label="Etapas">
-        {#each [['Recebido', 'Iniciar perícia'], ['EmPericia', 'Emitir laudo'], ['Periciado', 'Nova versão ou devolução']] as [estado, rotulo] (estado)}
-          <li class={['bg-surface p-2', vestigio.estado === estado ? 'border-l-4 border-l-primary font-semibold text-text' : 'text-muted']}>
-            <StatusBadge {estado} /><span class="mt-1 block text-xs">{rotulo}</span>
+    <Card titulo="Andamento da perícia" descricao="Siga as etapas na ordem. A etapa marcada como «Próxima ação» é a que está liberada para você agora.">
+      <ol class="divide-y divide-border border border-border text-sm" aria-label="Etapas da perícia">
+        {#each ETAPAS as etapa, i (etapa.titulo)}
+          {@const situacao = i < etapaAtual ? 'feita' : i === etapaAtual ? 'atual' : 'pendente'}
+          <li class={['flex items-start gap-3 p-3', situacao === 'atual' ? 'border-l-4 border-l-primary bg-surface-2' : 'border-l-4 border-l-transparent']}
+              aria-current={situacao === 'atual' ? 'step' : undefined}>
+            <span class={['grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold',
+              situacao === 'feita' ? 'bg-success text-white' : situacao === 'atual' ? 'bg-primary text-primary-fg' : 'border border-border text-muted']}>
+              {#if situacao === 'feita'}<Icon nome="check" tamanho={14} />{:else}{i + 1}{/if}
+            </span>
+            <span class="min-w-0 flex-1">
+              <span class={['block font-medium', situacao === 'pendente' ? 'text-muted' : 'text-text']}>{etapa.titulo}</span>
+              <span class="block text-xs text-muted">{etapa.texto}</span>
+            </span>
+            <span class={['shrink-0 text-xs font-semibold', situacao === 'feita' ? 'text-success' : situacao === 'atual' ? 'text-primary' : 'text-muted']}>
+              {situacao === 'feita' ? 'Concluída' : situacao === 'atual' ? 'Próxima ação' : 'Aguardando'}
+            </span>
           </li>
         {/each}
       </ol>
