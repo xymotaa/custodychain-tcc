@@ -16,6 +16,7 @@
   import Icon from '../lib/ui/Icon.svelte';
   import { criarCarga } from '../lib/ui/carga.svelte.js';
   import { avisar } from '../lib/ui/toast.js';
+  import { navegar } from '../lib/router.js';
   import { relatorioDoProcesso, comprovanteDoVestigio } from '../lib/data/index.js';
   import { carregarVestigiosComContexto } from '../lib/data/consultas.js';
   import { rotuloEvento, formatarUtc, RESULTADO_DA_VERIFICACAO } from '../lib/format.js';
@@ -161,11 +162,11 @@
     {@const { vestigios, processos, pseudonimoDe } = contexto.dados}
     <div class="space-y-4">
       <Card titulo="Relatório por processo" classe="nao-imprimir">
-        <form onsubmit={gerarRelatorio} class="flex flex-wrap items-end gap-3" novalidate>
+        <form onsubmit={gerarRelatorio} class="flex flex-wrap items-start gap-3" novalidate>
           <div class="min-w-64 flex-1">
             <Select rotulo="Processo" opcoes={processos.map((p) => ({ valor: p.id, rotulo: p.pseudonimo }))} bind:value={processoId} erro={erroProcesso} obrigatorio ajuda="Identificado por pseudônimo, nunca pelo número real." />
           </div>
-          <Button tipo="submit" carregando={gerando} icone="clipboard-check">Gerar relatório</Button>
+          <div class="mt-6"><Button tipo="submit" carregando={gerando} icone="clipboard-check">Gerar relatório</Button></div>
         </form>
       </Card>
 
@@ -232,7 +233,7 @@
             {#each vestigios as v (v.id)}
               <li class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
                 <span><span class="font-mono text-xs">{v.rotuloRE}</span> <span class="text-muted">· {v.tipo} · {pseudonimoDe(v.processoId)}</span></span>
-                <span class="flex items-center gap-3"><StatusBadge estado={v.estado} /><a href={`#/relatorios/vestigio/${v.id}`}>Comprovante</a></span>
+                <span class="flex items-center gap-4"><StatusBadge estado={v.estado} /><Button variante="secundaria" tamanho="sm" icone="file" onclick={() => navegar(`/relatorios/vestigio/${v.id}`)}>Ver comprovante</Button></span>
               </li>
             {/each}
           </ul>
