@@ -64,7 +64,9 @@
     <TrocaSenhaObrigatoria onsair={sair} />
   {:else if decisao.tipo === 'ok'}
     {#key $caminhoAtual}
-      <decisao.rota.componente params={decisao.params} />
+      <div class="entrada-tela">
+        <decisao.rota.componente params={decisao.params} />
+      </div>
     {/key}
   {:else if decisao.tipo === 'negado'}
     <Card><EmptyState icone="lock" titulo="Acesso não permitido" descricao="O seu perfil não tem acesso a esta tela." /></Card>

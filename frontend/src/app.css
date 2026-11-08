@@ -88,6 +88,16 @@
   }
 }
 
+/* Entrada suave do conteúdo ao trocar de tela (só o conteúdo; barra superior e lateral não se movem). Sem transform no fim da
+   animação, para não afetar diálogos e elementos fixos. */
+@keyframes entrada-tela {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.entrada-tela {
+  animation: entrada-tela 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
 /* T-08: o PDF é a impressão do navegador. Fora do documento (menu, barra superior, botões, avisos) nada é impresso, e o
    papel sai sempre no tema claro, qualquer que seja o tema escolhido na tela. */
 @media print {
