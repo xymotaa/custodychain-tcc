@@ -44,7 +44,7 @@
   <div class="mx-auto grid w-full max-w-4xl flex-1 content-start gap-4 px-4 pb-10 md:grid-cols-5 md:content-center">
     <div class="md:col-span-5">
       <div>
-        <h1 class="text-xl text-text">CustodyChain</h1>
+        <h1 class="text-xl text-text">Cadeia de Custódia</h1>
         <p class="text-sm text-muted">Cadeia de custódia de vestígios com registro verificável.</p>
       </div>
     </div>

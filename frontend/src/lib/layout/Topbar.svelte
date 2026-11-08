@@ -29,10 +29,7 @@
     <Icon nome="menu" tamanho={18} />
   </button>
 
-  <a href="#/painel" class="flex items-center gap-2 text-base font-semibold text-chrome-fg no-underline hover:no-underline">
-    <span class="grid h-7 w-7 place-items-center rounded bg-primary text-primary-fg" aria-hidden="true"><Icon nome="shield-check" tamanho={16} /></span>
-    CustodyChain
-  </a>
+  <a href="#/painel" class="text-base font-semibold text-chrome-fg no-underline hover:no-underline">Cadeia de Custódia</a>
 
   <div class="ml-auto flex items-center gap-2 sm:gap-3">
     {#if $sessao}
