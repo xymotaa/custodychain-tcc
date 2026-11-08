@@ -45,5 +45,13 @@ Não remove: imagens (inclusive as `dev-peer*`), a rede Docker `fabric_test`, `w
 
 - **Pastas marcadoras (corrigido):** o `network.sh up` só gera o material criptográfico se `organizations/peerOrganizations` não existir. A primeira versão do `fabric-reset` removia o conteúdo mas deixava a pasta vazia, então o `fabric-up` pulava a geração, o Docker criava pastas vazias como root e peers e orderer caíam sem `msp`. Agora o `fabric-reset` remove essas duas pastas quando ficam vazias (`rmdir`, que nunca apaga conteúdo) e o `fabric-up` recusa se `peerOrganizations` ainda existir.
 
-## Não validado ao vivo
-`fabric-up` completo (CAs, enroll, orderer 3.1.5, join do canal, anchor peers), `fabric-reset` com contêineres e volumes reais, remoção dos arquivos root das CAs, compatibilidade do `core.yaml` de `compose/docker/peercfg` com o peer 3.1.5, `deploy-cc` no peer 3.1.5 (build com `nodeenv:3.1`), `up` contra a rede nova e o fluxo e2e. Os testes automatizados usam `docker` falso e, no caso do `fabric-reset`, um terminal simulado por `script`; eles são ignorados se houver artefatos reais em `backend/network`.
+## Validação ao vivo (08/11/2026)
+Executado de verdade nesta máquina (Docker 29.9.3), com o usuário confirmando o reset:
+- `./custody.sh fabric-reset` (duas vezes: a rede antiga e a tentativa com 2.5.9; a primeira versão do reset deixava `peerOrganizations` vazia, bug corrigido acima) e `./custody.sh fabric-up` com peer/orderer 3.1.5 e fabric-ca 1.5.12: canal `mychannel` com as duas organizações e as anchor peers.
+- `./custody.sh deploy-cc`: `custodychain` 1.0-5c03e8adf192, sequência 1, aprovado por Org1MSP e Org2MSP (build do chaincode com `fabric-nodeenv:3.1`).
+- `./custody.sh up` (MySQL recriado, migrations 001 a 008, wallet, gateway HTTPS, API) e `./custody.sh seed`; `status` com Outbox PENDENTE=0 FALHA=0.
+- TLS do gateway: com a CA local responde `conectado`; HTTP puro falha (curl 52); HTTPS sem a CA falha (curl 60).
+- `CCTCC_TEST_DB=1 node --test` na API: 299 testes, 297 passam, 0 falham, 2 ignorados.
+- `npm run e2e:ciclo`: 6 de 6 (ver `docs/fatia-6-*.md`).
+
+**Ainda não validado ao vivo:** a tentativa com peer 2.5.9 falhou no build do chaincode (`broken pipe` no socket do Docker 29) e a causa exata não foi confirmada; o `fabric-nodeenv:3.1` é tag móvel; o laço de espera da CA em `network.sh up -ca` não tem limite.

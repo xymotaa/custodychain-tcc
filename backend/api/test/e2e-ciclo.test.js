@@ -112,10 +112,12 @@ describe('E2E ciclo de custódia (wallet + gateway + chaincode + MySQL reais)', 
     for (const { operationId } of criado.corpo.operacoes) await aguardarOperacao(operationId, sessoes.admin);
     textosDeCaso.push(novoLogin);
     const primeiro = await entrar(novoLogin, provisoria);
-    const troca = await chamar('POST', '/api/sessao/senha', { corpo: { senhaAtual: provisoria, novaSenha: senhaGerada() }, cookie: primeiro.cookie });
+    const definitiva = senhaGerada();
+    const troca = await chamar('POST', '/api/sessao/senha', { corpo: { senhaAtual: provisoria, novaSenha: definitiva }, cookie: primeiro.cookie });
     assert.equal(troca.status, 202, JSON.stringify(troca.corpo));
     await aguardarOperacao(troca.corpo.operationId, primeiro.cookie);
-    return primeiro;
+    // O primeiro login ainda diz deveTrocarSenha=true e a sessão é anterior à rotação da chave: entra de novo com a senha nova.
+    return entrar(novoLogin, definitiva);
   }
 
   const ler = async (papel, id) => (await chamar('GET', `/api/vestigios/${id}`, { cookie: sessoes[papel] })).corpo.vestigio;

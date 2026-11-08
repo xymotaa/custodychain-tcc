@@ -100,8 +100,20 @@ bash -n custody.sh
 ```
 **Não executados** (escrevem no MySQL ou no ledger reais): `CCTCC_TEST_DB=1 ...`, `npm run e2e:*`. O `test/e2e-ciclo.test.js` foi atualizado para o fluxo novo (justificativa, reselagem, lacre vigente) mas **não foi rodado**; a nova query de vestígios (junções do lacre vigente) e `inserirLacre`/`ativarLacreSubstituto` só foram exercitadas no banco em memória (o mesmo contrato roda no MySQL com `CCTCC_TEST_DB=1`).
 
-## Pendências para a validação ao vivo (F0b, F0c, F7)
-1. **F0b (reset)**, com o usuário presente: decidir e executar o reset do Fabric/volume (não feito aqui).
-2. `./custody.sh deploy-cc` (o chaincode mudou: S1, `txId` no índice, `PERICIA_INICIAR` com `justificativaHash`, `LACRE_RESSELAR`, `CC_LACRE_ROMPIDO`), depois `./custody.sh stop` e `up` (gateway com recibo; API com P1, L1, R1, T-08, V1). Migrations 005 a 008 ainda por aplicar no banco real.
+## Validação ao vivo (08/11/2026)
+Com o ambiente recriado (ver `docs/fatia-7-ambiente-fabric.md`: Fabric 3.1.5, migrations 001 a 008, chaincode `custodychain` sequência 1):
+- `CCTCC_TEST_DB=1` na API: 299 testes, 297 passam, 0 falham, 2 ignorados. Inclui o SQL novo do lacre vigente e da reselagem no MySQL real.
+- `npm run e2e:ciclo` (wallet, gateway, chaincode e MySQL reais): **6 de 6**.
+  - A) lacre errado no recebimento: `CustodiaComprometida` (RN21), seq 3; o número digitado não é guardado.
+  - B) lacre certo, perícia (rompe o lacre), laudo, reselagem, devolução à Central e `Armazenado`, seq 11, verificador Íntegro a cada passo.
+  - C) recusa: volta a `Coletado` (RN19), seq 3.
+  - RN15: nenhum texto de caso, lacre digitado, justificativa, laudo ou login no ledger.
+- Correção feita no próprio e2e: depois de trocar a senha provisória o teste reaproveitava o login anterior (`deveTrocarSenha=true`); agora entra de novo com a senha nova.
+
+**Ainda não validado ao vivo:** roteiro pelas telas no modo api (incluindo T-08, T-09 e a impressão em PDF); `e2e:vestigios`; `./custody.sh verificar-trilha` contra o MySQL real; o verificador externo (`verificar.js`) contra o peer da Org2 (usuário `User1@org2`, porta 9051 e TLS foram assumidos); carga da outbox concorrente (P1); resiliência (gateway derrubado).
+
+## Pendências para a validação ao vivo (o que restou)
+1. ~~F0b (reset)~~ feito em 08/11/2026.
+2. ~~`./custody.sh deploy-cc`~~ feito em 08/11/2026 (o chaincode mudou: S1, `txId` no índice, `PERICIA_INICIAR` com `justificativaHash`, `LACRE_RESSELAR`, `CC_LACRE_ROMPIDO`), depois `./custody.sh stop` e `up` (gateway com recibo; API com P1, L1, R1, T-08, V1). Migrations 005 a 008 ainda por aplicar no banco real.
 3. Conferir ao vivo: cadastro com local/data; recibo `txId`/bloco na linha do tempo e no comprovante; ciclo com reselagem e `LACRE_EM_USO`; `./custody.sh verificar-trilha` (saídas 0 e 1; um adulterar controlado no banco de teste); `verificar.js` com o peer da Org2 (TLS, endpoint e identidade `User1@org2`: nomes assumidos do layout de `backend/network`, **não testados**); impressão em PDF do relatório; ensaio do `P1` com carga.
 4. Ajustar o `e2e:ciclo` se o ao vivo mostrar diferenças.
