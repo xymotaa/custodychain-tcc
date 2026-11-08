@@ -155,7 +155,7 @@
   </PageHeader>
 
   <div class="space-y-4">
-    <Card titulo="Verificação de integridade" descricao="O hash é recalculado agora a partir do dado no banco e comparado ao valor registrado.">
+    <Card titulo="Verificação de integridade">
       {#snippet acoes()}
         <Button variante="secundaria" icone="refresh" onclick={() => carregarDetalhe(params.id)}>Verificar novamente</Button>
       {/snippet}
@@ -216,7 +216,7 @@
       {/if}
     </Card>
 
-    <Card titulo="Conferir arquivo" descricao="Confira se um arquivo que você tem em mãos é o anexo registrado deste vestígio. O arquivo não sai do seu navegador: só o hash dele é comparado.">
+    <Card titulo="Conferir arquivo">
       <FileInput rotulo="Arquivo a conferir" onselecionar={conferirArquivoEscolhido} />
       {#if conferindo}<div class="mt-3"><Skeleton linhas={1} /></div>{/if}
       {#if conferencia}
@@ -242,7 +242,7 @@
       {/if}
     </Card>
 
-    <Card titulo="Ações de custódia" descricao="Disponíveis conforme o seu perfil e o estado do vestígio.">
+    <Card titulo="Ações de custódia">
       {#if acoesDisponiveis.length === 0}
         <p class="text-sm text-muted">Nenhuma ação disponível para o seu perfil neste estado.</p>
       {:else}
@@ -254,7 +254,7 @@
       {/if}
     </Card>
 
-    <Card titulo="Linha do tempo" descricao={`${eventos.length} evento(s) encadeados por hash.`}>
+    <Card titulo="Linha do tempo">
       {#if eventos.length === 0}
         <EmptyState icone="clock" titulo="Sem eventos" descricao="Este vestígio ainda não tem eventos registrados." />
       {:else}

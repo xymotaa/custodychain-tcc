@@ -99,7 +99,7 @@
     </div>
   {/if}
 
-  <Card titulo="Itens em trânsito para você" descricao="RN16: quem registrou a transferência não pode aprová-la." semPadding>
+  <Card titulo="Itens em trânsito para você" semPadding>
     {#if carga.status === 'carregando'}
       <div class="p-3"><Skeleton linhas={4} /></div>
     {:else if carga.status === 'erro'}

@@ -191,7 +191,7 @@
   </PageHeader>
 
   <div class="space-y-4">
-    <Card titulo="Andamento da perícia" descricao="Siga as etapas na ordem. A etapa marcada como «Próxima ação» é a que está liberada para você agora.">
+    <Card titulo="Andamento da perícia">
       <ol class="divide-y divide-border border border-border text-sm" aria-label="Etapas da perícia">
         {#each ETAPAS as etapa, i (etapa.titulo)}
           {@const situacao = i < etapaAtual ? 'feita' : i === etapaAtual ? 'atual' : 'pendente'}
@@ -227,7 +227,7 @@
       {/if}
     </Card>
 
-    <Card titulo="Laudos" descricao="Cada versão é registrada sem sobrescrever a anterior (RN05); o texto fica no servidor e só o hash vai ao ledger.">
+    <Card titulo="Laudos">
       {#if laudos.laudos.length === 0}
         <EmptyState icone="clipboard-check" titulo="Nenhum laudo emitido" descricao="O laudo aparece aqui depois que o ledger confirmar a emissão." />
       {:else}
@@ -251,7 +251,7 @@
       {/if}
     </Card>
 
-    <Card titulo="Linha do tempo" descricao={`${eventos.length} evento(s) encadeados por hash.`}>
+    <Card titulo="Linha do tempo">
       <Timeline {eventos} />
     </Card>
   </div>

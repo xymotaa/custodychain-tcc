@@ -116,7 +116,7 @@
         </dl>
       </Card>
 
-      <Card titulo="Laudo vigente" descricao="Só a versão e o hash; o texto do laudo não consta deste documento.">
+      <Card titulo="Laudo vigente">
         {#if laudoVigente}
           <p class="text-sm">Versão {laudoVigente.versao} · emitido em {formatarUtc(laudoVigente.emitidoEm)}</p>
           <div class="mt-1"><HashDisplay hash={laudoVigente.hashLaudo} completo /></div>
@@ -125,7 +125,7 @@
         {/if}
       </Card>
 
-      <Card titulo="Eventos da cadeia de custódia" descricao={`${eventos.length} evento(s), em ordem.`} semPadding>
+      <Card titulo="Eventos da cadeia de custódia" semPadding>
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs">
             <caption class="sr-only">Eventos com carimbo de tempo, hash, transação e bloco</caption>
@@ -225,7 +225,7 @@
         </article>
       {/if}
 
-      <Card titulo="Comprovante por vestígio" descricao="Abre o comprovante com o hash, o carimbo de tempo, a transação e o bloco de cada evento." semPadding classe="nao-imprimir">
+      <Card titulo="Comprovante por vestígio" semPadding classe="nao-imprimir">
         {#if vestigios.length === 0}
           <div class="p-3"><EmptyState icone="package" titulo="Nenhum vestígio registrado" descricao="Os comprovantes aparecem depois do cadastro de um vestígio." /></div>
         {:else}

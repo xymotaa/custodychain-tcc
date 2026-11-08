@@ -64,7 +64,7 @@
 <PageHeader titulo="Arquivo" />
 
 <div class="space-y-4">
-  <Card titulo="Buscar no arquivo" descricao="Hash SHA-256 do vestígio ou do anexo, processo (pseudônimo), responsável e categoria.">
+  <Card titulo="Buscar no arquivo">
     <form onsubmit={buscar} class="grid grid-cols-1 gap-4 md:grid-cols-2" novalidate>
       <Input rotulo="Hash (SHA-256)" bind:value={hash} placeholder="64 caracteres hexadecimais" autocomplete="off" />
       <Input rotulo="Processo" bind:value={processo} autocomplete="off" />
@@ -77,7 +77,7 @@
     </form>
   </Card>
 
-  <Card titulo="Inventário armazenado" descricao={carga.status === 'pronto' ? `${total} vestígio(s) encontrado(s).` : ''} semPadding>
+  <Card titulo="Inventário armazenado" semPadding>
     {#if carga.status === 'carregando'}
       <div class="p-3"><Skeleton linhas={5} /></div>
     {:else if carga.status === 'erro'}

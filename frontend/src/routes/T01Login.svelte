@@ -61,7 +61,7 @@
     </Card>
 
     {#if ehSimulado}
-      <Card titulo="Contas de demonstração" descricao="Dica de demonstração: senha fixa, sem valor real." classe="md:col-span-2">
+      <Card titulo="Contas de demonstração" classe="md:col-span-2">
         <p class="mb-3 text-sm text-text">Senha de todas as contas: <code class="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-xs">{SENHA_DEMO}</code></p>
         <ul class="space-y-2">
           {#each USUARIOS_SEED as conta (conta.id)}

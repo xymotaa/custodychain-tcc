@@ -133,7 +133,7 @@
 {#if registrado}
   {@const { vestigio, eventos } = registrado}
   <div class="space-y-4">
-    <Card titulo="Vestígio registrado" descricao={ehSimulado ? 'Gravação simulada: nada foi enviado a um ledger real.' : ''}>
+    <Card titulo="Vestígio registrado">
       {#snippet acoes()}{#if vestigio.simulado}<SimuladoBadge />{/if}<StatusBadge estado={vestigio.estado} />{/snippet}
       <dl class="grid gap-4 sm:grid-cols-3">
         <div><dt class="text-xs text-muted">Rótulo de evidência (RE)</dt><dd class="mt-1 font-mono text-sm text-text">{vestigio.rotuloRE}</dd></div>
@@ -166,7 +166,7 @@
       </div>
     </Card>
 
-    <Card titulo="Impressão digital" descricao="SHA-256 real, calculado agora neste navegador." classe="h-fit lg:col-span-2">
+    <Card titulo="Impressão digital" classe="h-fit lg:col-span-2">
       <div class="space-y-4">
         <div>
           <p class="mb-1.5 text-sm font-medium text-text">Hash do vestígio</p>

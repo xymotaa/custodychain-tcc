@@ -131,7 +131,7 @@
   {@const { nomeDe, pseudonimoDe } = carga.dados}
   <div class="space-y-4">
     {#if podeSolicitar}
-      <Card titulo="Armazenados sob a sua custódia" descricao="Etapa 1: solicite o descarte ou a restituição anexando a decisão judicial." semPadding>
+      <Card titulo="Armazenados sob a sua custódia" semPadding>
         {#if paraSolicitar.length === 0}
           <div class="p-3"><EmptyState icone="archive" titulo="Nenhum vestígio armazenado para destinar" descricao="Os vestígios armazenados sob a sua custódia, sem solicitação em aberto, aparecem aqui." /></div>
         {:else}
@@ -150,7 +150,7 @@
       </Card>
     {/if}
 
-    <Card titulo="Solicitações aguardando resposta" descricao="Etapa 2: quem solicitou não pode aprovar nem recusar (RN16)." semPadding>
+    <Card titulo="Solicitações aguardando resposta" semPadding>
       {#if aguardando.length === 0}
         <div class="p-3"><EmptyState icone="clipboard-check" titulo="Nenhuma solicitação aguardando resposta" descricao="Quando a Central solicitar uma destinação, ela aparecerá aqui." /></div>
       {:else}
@@ -177,7 +177,7 @@
       {/if}
     </Card>
 
-    <Card titulo="Destinações concluídas" descricao="O vestígio físico foi baixado; o registro digital e os anexos permanecem (RN11)." semPadding>
+    <Card titulo="Destinações concluídas" semPadding>
       {#if concluidas.length === 0}
         <div class="p-3"><EmptyState icone="ban" titulo="Nenhuma destinação concluída" /></div>
       {:else}
