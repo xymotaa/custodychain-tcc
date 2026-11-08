@@ -16,7 +16,7 @@ services:
 
   orderer.example.com:
     container_name: orderer.example.com
-    image: hyperledger/fabric-orderer:latest
+    image: hyperledger/fabric-orderer:${FABRIC_VERSION:?carregue versoes.env}
     labels:
       service: hyperledger-fabric
     environment:
@@ -58,7 +58,7 @@ services:
 
   orderer2.example.com:
     container_name: orderer2.example.com
-    image: hyperledger/fabric-orderer:latest
+    image: hyperledger/fabric-orderer:${FABRIC_VERSION:?carregue versoes.env}
     labels:
       service: hyperledger-fabric
     environment:
@@ -100,7 +100,7 @@ services:
 
   orderer3.example.com:
     container_name: orderer3.example.com
-    image: hyperledger/fabric-orderer:latest
+    image: hyperledger/fabric-orderer:${FABRIC_VERSION:?carregue versoes.env}
     labels:
       service: hyperledger-fabric
     environment:
@@ -142,7 +142,7 @@ services:
 
   orderer4.example.com:
     container_name: orderer4.example.com
-    image: hyperledger/fabric-orderer:latest
+    image: hyperledger/fabric-orderer:${FABRIC_VERSION:?carregue versoes.env}
     labels:
       service: hyperledger-fabric
     environment:
@@ -187,7 +187,7 @@ services:
 
   peer0.org1.example.com:
     container_name: peer0.org1.example.com
-    image: hyperledger/fabric-peer:latest
+    image: hyperledger/fabric-peer:${FABRIC_VERSION:?carregue versoes.env}
     labels:
       service: hyperledger-fabric
     environment:
@@ -226,7 +226,7 @@ services:
 
   peer0.org2.example.com:
     container_name: peer0.org2.example.com
-    image: hyperledger/fabric-peer:latest
+    image: hyperledger/fabric-peer:${FABRIC_VERSION:?carregue versoes.env}
     labels:
       service: hyperledger-fabric
     environment:

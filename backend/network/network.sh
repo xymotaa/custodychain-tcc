@@ -28,6 +28,11 @@ trap "popd > /dev/null" EXIT
 
 . scripts/utils.sh
 
+# Versões fixadas das imagens Fabric (RNF19): única fonte em versoes.env; os compose exigem FABRIC_VERSION e FABRIC_CA_VERSION.
+set -a
+. ./versoes.env
+set +a
+
 : ${CONTAINER_CLI:="docker"}
 if command -v ${CONTAINER_CLI}-compose > /dev/null 2>&1; then
     : ${CONTAINER_CLI_COMPOSE:="${CONTAINER_CLI}-compose"}
@@ -73,7 +78,7 @@ function checkPrereqs() {
   # use the fabric peer container to see if the samples and binaries match your
   # docker images
   LOCAL_VERSION=$(peer version | sed -ne 's/^ Version: //p')
-  DOCKER_IMAGE_VERSION=$(${CONTAINER_CLI} run --rm hyperledger/fabric-peer:latest peer version | sed -ne 's/^ Version: //p')
+  DOCKER_IMAGE_VERSION=$(${CONTAINER_CLI} run --rm hyperledger/fabric-peer:${FABRIC_VERSION} peer version | sed -ne 's/^ Version: //p')
 
   infoln "LOCAL_VERSION=$LOCAL_VERSION"
   infoln "DOCKER_IMAGE_VERSION=$DOCKER_IMAGE_VERSION"
@@ -119,7 +124,7 @@ function checkPrereqs() {
       exit 1
     fi
     CA_LOCAL_VERSION=$(fabric-ca-client version | sed -ne 's/ Version: //p')
-    CA_DOCKER_IMAGE_VERSION=$(${CONTAINER_CLI} run --rm hyperledger/fabric-ca:latest fabric-ca-client version | sed -ne 's/ Version: //p' | head -1)
+    CA_DOCKER_IMAGE_VERSION=$(${CONTAINER_CLI} run --rm hyperledger/fabric-ca:${FABRIC_CA_VERSION} fabric-ca-client version | sed -ne 's/ Version: //p' | head -1)
     infoln "CA_LOCAL_VERSION=$CA_LOCAL_VERSION"
     infoln "CA_DOCKER_IMAGE_VERSION=$CA_DOCKER_IMAGE_VERSION"
 
@@ -320,8 +325,8 @@ function createChannel() {
   len=$(echo ${#CONTAINERS[@]})
 
   if [[ $len -ge 4 ]] && [[ ! -d "organizations/peerOrganizations" ]]; then
-    echo "Bringing network down to sync certs with containers"
-    networkDown
+    # CustodyChain: networkDown usa filtros globais (apaga dev-peer* e imagens de qualquer projeto da máquina).
+    fatalln "Há contêineres hyperledger/ em execução e falta organizations/peerOrganizations. Não derrubo a rede automaticamente: use ./custody.sh fabric-reset (remoção por nome exato) e depois ./custody.sh fabric-up."
   fi
 
   [[ $len -lt 4 ]] || [[ ! -d "organizations/peerOrganizations" ]] && bringUpNetwork="true" || echo "Network Running Already"
@@ -648,12 +653,10 @@ elif [ "$MODE" == "createChannel" ]; then
   infoln "If network is not up, starting nodes with CLI timeout of '${MAX_RETRY}' tries and CLI delay of '${CLI_DELAY}' seconds and using database '${DATABASE} ${CRYPTO_MODE}"
   createChannel $BFT
 elif [ "$MODE" == "down" ]; then
-  infoln "Stopping network"
-  networkDown
+  # CustodyChain: networkDown usa filtros globais do Docker (já destruiu um laboratório inteiro); recusado de propósito.
+  fatalln "'network.sh down' está desativado neste repositório: use ./custody.sh fabric-reset (por nome exato, com confirmação)."
 elif [ "$MODE" == "restart" ]; then
-  infoln "Restarting network"
-  networkDown
-  networkUp
+  fatalln "'network.sh restart' está desativado neste repositório (chama networkDown): use ./custody.sh fabric-reset e depois ./custody.sh fabric-up."
 elif [ "$MODE" == "deployCC" ]; then
   infoln "deploying chaincode on channel '${CHANNEL_NAME}'"
   deployCC

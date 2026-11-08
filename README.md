@@ -32,22 +32,23 @@ Roteiro de apresentação (modo simulado e modo api) em [docs/roteiro-demo.md](d
 	sudo docker-compose --version
 	systemctl enable docker
 
-# 3. Rede Fabric e serviços (fluxo seguro via custody.sh)
-	# A rede de teste do Fabric é gerenciada à parte (uma vez):
-	cd backend/network/
-	./network.sh up createChannel -c mychannel -ca
-	cd ../..
+# 3. Rede Fabric e serviços (fluxo seguro via custody.sh; detalhes em docs/fatia-7-ambiente-fabric.md)
+	# Imagens Fabric com versões FIXADAS em backend/network/versoes.env (Fabric 3.1.5, fabric-ca 1.5.12; nada de :latest).
+	# Sequência completa: fabric-reset (confirmado) -> fabric-up -> deploy-cc -> up -> seed
+	./custody.sh fabric-reset   # só se já existir rede antiga: lista o que remove (nomes exatos) e exige digitar CONFIRMO
+	./custody.sh fabric-up      # recria a rede (2 orgs, orderer, CAs, canal mychannel); recusa se houver resíduo
 	# Implanta ou ATUALIZA o chaincode `custodychain` (não derruba a rede):
 	./custody.sh deploy-cc
-	# Sobe MySQL, wallet, gateway (HTTPS) e API, aplicando as migrations:
+	# Sobe MySQL, wallet, gateway (HTTPS) e API, aplicando as migrations (exige a rede Fabric de pé):
 	./custody.sh up
 	./custody.sh seed        # cria o primeiro administrador (interativo)
-	./custody.sh status      # serviços, migrations e fila da outbox
+	./custody.sh status      # serviços, versões das imagens Fabric, migrations e fila da outbox
 	./custody.sh verificar-trilha   # confere a trilha de auditoria (RN14); 0 íntegra, 1 ruptura
 	./custody.sh stop        # para os serviços (não toca na rede Fabric)
 
 	# ATENÇÃO: nunca use `./network.sh down`. Ele remove imagens e contêineres `dev-peer*` do Docker inteiro
-	# (filtro global) e já destruiu um laboratório de outro projeto. O custody.sh não o chama.
+	# (filtro global) e já destruiu um laboratório de outro projeto. Neste repositório `down` e `restart` do
+	# network.sh estão desativados; o custody.sh não os chama.
 
 # 4. Verificador externo (lê só o ledger, pelo peer da Org2)
 	# O pacote vem de GET /api/vestigios/:id/pacote-verificacao (perfis que verificam)

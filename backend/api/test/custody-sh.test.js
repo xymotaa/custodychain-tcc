@@ -19,7 +19,10 @@ test('custody.sh não chama network.sh down nem prune', () => {
 
 test('custody.sh não usa filtros globais do Docker nem toca contêineres alheios', () => {
   assert.doesNotMatch(codigo, /docker\s+(rm|stop|kill|rmi)\s+.*\$\(/);
-  assert.doesNotMatch(codigo, /docker\s+ps\b/);
+  // Única listagem permitida: somente leitura, sem filtro; a seleção é feita em bash por nome exato.
+  const listagens = codigo.split('\n').filter((linha) => /docker\s+ps\b/.test(linha));
+  assert.ok(listagens.length > 0 && listagens.every((linha) => linha.includes("docker ps -a --format '{{.Names}}'")));
+  assert.doesNotMatch(codigo, /--filter|\bps\s+-\w*q|docker\s+(system|container|image|volume|network)\s+prune|docker\s+(image|rmi)\b/);
   assert.doesNotMatch(codigo, /lab-|supabase_|custodychain-ipfs|custodychain-lab-mysql/);
 });
 
@@ -36,14 +39,17 @@ test('custody.sh só sinaliza processos pelo PID file validado e nunca por nome 
   assert.match(codigo, /\/proc\/\$pid\/cmdline/, 'o PID precisa ser conferido também pela linha de comando');
 });
 
-test('custody.sh não remove nem derruba nada além dos próprios PID files e do tarball do chaincode', () => {
-  assert.doesNotMatch(codigo, /rm\s+-\w*[rR]/);
+test('custody.sh só remove: PID files, o tarball do chaincode e, em fabric-reset, itens da lista fechada', () => {
   assert.doesNotMatch(codigo, /docker\s+compose\b.*\bdown\b/);
   const remocoes = codigo.split('\n').filter((linha) => /\brm\s/.test(linha)).map((linha) => linha.trim());
   assert.deepEqual(remocoes, [
     'rm -f "$(arquivo_pid "$nome")"',
     'rm -f "$(arquivo_pid "$nome")"',
     'rm -f "$FABRIC_NETWORK_DIR/$NOME_CHAINCODE.tar.gz"',
+    'rm -rf -- "$caminho" 2>/dev/null || true',
+    'docker run --rm -v "$REDE_FABRIC:/dados" "$IMAGEM_DE_LIMPEZA" rm -rf -- "/dados/${caminho#"$REDE_FABRIC"/}"',
+    'for item in "${conteineres[@]}"; do if docker rm -f -- "$item" >/dev/null; then echo "contêiner removido: $item"; else echo "FALHA ao remover contêiner: $item" >&2; falhadas+=("$item"); fi; done',
+    'for item in "${volumes[@]}"; do if docker volume rm -- "$item" >/dev/null; then echo "volume removido: $item"; else echo "FALHA ao remover volume: $item" >&2; falhadas+=("$item"); fi; done',
   ]);
 });
 
@@ -99,7 +105,7 @@ test('adulteracao.js só mexe em vestigio e no trigger trg_vestigio_bu do banco 
 });
 
 test('deploy-cc faz upgrade pela sequência commitada, sem derrubar a rede nem usar filtros globais', () => {
-  const funcao = codigo.slice(codigo.indexOf('cmd_deploy_cc() {'), codigo.indexOf('# ------', codigo.indexOf('cmd_deploy_cc() {')));
+  const funcao = codigo.slice(codigo.indexOf('cmd_deploy_cc() {'), codigo.indexOf('SCRIPT_ADULTERACAO='));
   assert.match(funcao, /querycommitted/);
   assert.match(funcao, /alvo_sequencia=\$\(\(\$\{sequencia_commitada:-0\} \+ 1\)\)/);
   assert.match(funcao, /-ccv "\$alvo_versao" -ccs "\$alvo_sequencia"/);
@@ -252,4 +258,154 @@ test('verificar-trilha existe, só lê (papel da aplicação, sem escrita) e sai
   if (!fs.existsSync(path.join(RAIZ, 'backend', '.env'))) {
     assert.equal(rodar('verificar-trilha').status, 2);
   }
+});
+
+// ------------------------------------------------------------------------------ F0b: rede Fabric deste repositório
+
+const REDE = path.join(RAIZ, 'backend', 'network');
+const NOMES_FABRIC = ['orderer.example.com', 'peer0.org1.example.com', 'peer0.org2.example.com', 'ca_org1', 'ca_org2', 'ca_orderer'];
+const VOLUMES_FABRIC = ['compose_orderer.example.com', 'compose_peer0.org1.example.com', 'compose_peer0.org2.example.com'];
+const DEV_PEER_NOSSO = 'dev-peer0.org1.example.com-custodychain_1.0-aa11bb22cc33-5395d27082f60c7e';
+const ALHEIOS = ['supabase_db_Kyrbo', 'custodychain-lab-mysql', 'baf-coc-custodychain_x', 'cctcc-mysql', 'dev-peer0.org1.example.com-outrocc_1.0-ab12'];
+const VOLUMES_ALHEIOS = ['custodychain_lab_orderer', 'supabase_db_Kyrbo', 'compose_outro'];
+
+// docker falso: registra cada chamada e responde às duas listagens somente-leitura; nunca toca no Docker real.
+function prepararDockerFalso(conteineres, volumes) {
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'docker-falso-'));
+  const registro = path.join(pasta, 'chamadas.log');
+  fs.writeFileSync(path.join(pasta, 'docker'), [
+    '#!/usr/bin/env bash',
+    'printf "%s\\n" "$*" >>"$REGISTRO_DOCKER"',
+    'case "$1 $2" in',
+    '  "ps -a") printf "%s\\n" $CONTEINERES_FALSOS ;;',
+    '  "volume ls") printf "%s\\n" $VOLUMES_FALSOS ;;',
+    'esac',
+    'exit 0',
+  ].join('\n'), { mode: 0o755 });
+  const ambiente = { ...process.env, PATH: `${pasta}:${process.env.PATH}`, REGISTRO_DOCKER: registro,
+    CONTEINERES_FALSOS: conteineres.join(' '), VOLUMES_FALSOS: volumes.join(' ') };
+  const chamadas = () => (fs.existsSync(registro) ? fs.readFileSync(registro, 'utf8').split('\n').filter(Boolean) : []);
+  return { ambiente, chamadas, limpar: () => fs.rmSync(pasta, { recursive: true, force: true }) };
+}
+
+const semArtefatosGerados = () => !['organizations/ordererOrganizations', 'organizations/peerOrganizations', 'channel-artifacts', 'log.txt']
+  .some((rel) => fs.existsSync(path.join(REDE, rel)) && (fs.statSync(path.join(REDE, rel)).isFile() || fs.readdirSync(path.join(REDE, rel)).length > 0));
+
+test('versoes.env fixa as versões e nenhum compose ou script de custody usa :latest', () => {
+  const versoes = fs.readFileSync(path.join(REDE, 'versoes.env'), 'utf8');
+  assert.match(versoes, /^FABRIC_VERSION=\d+\.\d+\.\d+$/m);
+  assert.match(versoes, /^FABRIC_CA_VERSION=1\.5\.\d+$/m);
+  for (const arquivo of ['compose/compose-test-net.yaml', 'compose/compose-ca.yaml', 'compose/docker/docker-compose-test-net.yaml']) {
+    const compose = fs.readFileSync(path.join(REDE, arquivo), 'utf8');
+    assert.doesNotMatch(compose, /fabric-(peer|orderer|ca):latest/, arquivo);
+    assert.match(compose, /image: hyperledger\/fabric-(peer|orderer):\$\{FABRIC_VERSION:\?|image: hyperledger\/fabric-ca:\$\{FABRIC_CA_VERSION:\?/, arquivo);
+  }
+  assert.doesNotMatch(fs.readFileSync(path.join(REDE, 'network.sh'), 'utf8'), /fabric-(peer|ca):latest/);
+});
+
+test('network.sh recusa down e restart e não deriva mais para networkDown no createChannel', () => {
+  const rede = fs.readFileSync(path.join(REDE, 'network.sh'), 'utf8').split('\n').filter((linha) => !linha.trim().startsWith('#')).join('\n');
+  assert.deepEqual([...rede.matchAll(/^\s*networkDown\s*$/gm)].length, 0);
+  for (const modo of ['down', 'restart']) {
+    const inicio = rede.indexOf(`"$MODE" == "${modo}"`);
+    assert.ok(inicio > 0, modo);
+    assert.match(rede.slice(inicio, rede.indexOf('elif', inicio)), /fatalln/, modo);
+  }
+});
+
+test('fabric-up recusa com QUALQUER contêiner de Fabric presente e não chama pull, network.sh nem remoção', () => {
+  for (const presente of [...NOMES_FABRIC, DEV_PEER_NOSSO, 'dev-peer0.org2.example.com-qualquer_9.9-ff']) {
+    const falso = prepararDockerFalso([...ALHEIOS, presente], VOLUMES_ALHEIOS);
+    try {
+      const resultado = spawnSync('bash', [path.join(RAIZ, 'custody.sh'), 'fabric-up'], { input: '', encoding: 'utf8', timeout: 20_000, env: falso.ambiente });
+      assert.equal(resultado.status, 1, presente);
+      assert.match(resultado.stderr, /fabric-up recusado/);
+      assert.match(resultado.stderr, /fabric-reset/);
+      assert.ok(resultado.stderr.includes(presente), presente);
+      assert.deepEqual(falso.chamadas().filter((c) => !/^(ps -a|volume ls)\b/.test(c)), [], 'só listagens somente-leitura');
+    } finally { falso.limpar(); }
+  }
+});
+
+test('fabric-up recusa com volume de Fabric residual', () => {
+  const falso = prepararDockerFalso(ALHEIOS, [...VOLUMES_ALHEIOS, VOLUMES_FABRIC[0]]);
+  try {
+    const resultado = spawnSync('bash', [path.join(RAIZ, 'custody.sh'), 'fabric-up'], { input: '', encoding: 'utf8', timeout: 20_000, env: falso.ambiente });
+    assert.equal(resultado.status, 1);
+    assert.ok(resultado.stderr.includes(VOLUMES_FABRIC[0]));
+    assert.equal(falso.chamadas().filter((c) => !/^(ps -a|volume ls)\b/.test(c)).length, 0);
+  } finally { falso.limpar(); }
+});
+
+test('fabric-up só chama network.sh up e createChannel, nunca down, com tags de versoes.env', () => {
+  const funcao = codigo.slice(codigo.indexOf('cmd_fabric_up() {'), codigo.indexOf('cmd_fabric_reset() {'));
+  assert.match(funcao, /\.\/network\.sh up -ca -c "\$CANAL" && \.\/network\.sh createChannel -c "\$CANAL" -ca/);
+  assert.doesNotMatch(funcao, /network\.sh\s+(down|restart)/);
+  assert.match(funcao, /docker pull -q "hyperledger\/fabric-peer:\$FABRIC_VERSION"/);
+  assert.ok(funcao.indexOf('fabric-up recusado') < funcao.indexOf('docker pull'), 'a recusa vem antes de qualquer download ou subida');
+});
+
+test('fabric-reset sem terminal lista o que removeria (só nomes exatos) e aborta sem remover nada', () => {
+  const falso = prepararDockerFalso([...ALHEIOS, ...NOMES_FABRIC, DEV_PEER_NOSSO], [...VOLUMES_ALHEIOS, ...VOLUMES_FABRIC]);
+  try {
+    const resultado = spawnSync('bash', [path.join(RAIZ, 'custody.sh'), 'fabric-reset'], { input: 'CONFIRMO\n', encoding: 'utf8', timeout: 20_000, env: falso.ambiente });
+    assert.equal(resultado.status, 1);
+    assert.match(resultado.stderr, /Sem terminal interativo: nada foi removido/);
+    for (const nome of [...NOMES_FABRIC, DEV_PEER_NOSSO, ...VOLUMES_FABRIC]) assert.ok(resultado.stdout.includes(nome), nome);
+    for (const alheio of [...ALHEIOS, ...VOLUMES_ALHEIOS]) assert.ok(!resultado.stdout.includes(alheio), `não pode listar ${alheio}`);
+    assert.deepEqual(falso.chamadas().filter((c) => !/^(ps -a|volume ls)\b/.test(c)), []);
+  } finally { falso.limpar(); }
+});
+
+const comTerminal = (falso, entrada) => spawnSync('script', ['-qec', `bash ${path.join(RAIZ, 'custody.sh')} fabric-reset`, '/dev/null'],
+  { input: entrada, encoding: 'utf8', timeout: 20_000, env: falso.ambiente });
+const motivoDeSkip = (!fs.existsSync('/usr/bin/script') && 'sem o utilitário script') || (!semArtefatosGerados() && 'há artefatos gerados reais em backend/network (o teste não os toca)');
+
+test('fabric-reset com terminal: sem a palavra CONFIRMO aborta sem remover', { skip: motivoDeSkip }, () => {
+  const falso = prepararDockerFalso([...ALHEIOS, ...NOMES_FABRIC], VOLUMES_FABRIC);
+  try {
+    for (const entrada of ['\n', 'confirmo\n', 'sim\n']) {
+      const resultado = comTerminal(falso, entrada);
+      assert.notEqual(resultado.status, 0, JSON.stringify(entrada));
+      assert.match(resultado.stdout + resultado.stderr, /Confirmação ausente ou diferente/);
+    }
+    assert.deepEqual(falso.chamadas().filter((c) => !/^(ps -a|volume ls)\b/.test(c)), []);
+  } finally { falso.limpar(); }
+});
+
+test('fabric-reset com CONFIRMO: emite exatamente rm -f por nome e volume rm por nome, sem filtro global, prune nem network.sh down', { skip: motivoDeSkip }, () => {
+  const falso = prepararDockerFalso([...ALHEIOS, ...NOMES_FABRIC, DEV_PEER_NOSSO], [...VOLUMES_ALHEIOS, ...VOLUMES_FABRIC]);
+  try {
+    const resultado = comTerminal(falso, 'CONFIRMO\n');
+    assert.equal(resultado.status, 0, resultado.stdout + resultado.stderr);
+    const alteracoes = falso.chamadas().filter((c) => !/^(ps -a|volume ls)\b/.test(c));
+    assert.deepEqual(alteracoes.sort(), [
+      ...[...NOMES_FABRIC, DEV_PEER_NOSSO].map((nome) => `rm -f -- ${nome}`),
+      ...VOLUMES_FABRIC.map((nome) => `volume rm -- ${nome}`),
+    ].sort());
+    for (const chamada of falso.chamadas()) assert.doesNotMatch(chamada, /prune|--filter|network\.sh|\$\(|\*|ps -\w*q/);
+  } finally { falso.limpar(); }
+});
+
+test('up exige a rede Fabric de pé e aponta a sequência, sem subir a rede', () => {
+  const falso = prepararDockerFalso([], []);
+  try {
+    const resultado = spawnSync('bash', [path.join(RAIZ, 'custody.sh'), 'up'], { input: '', encoding: 'utf8', timeout: 20_000, env: { ...falso.ambiente, FABRIC_NETWORK_DIR: os.tmpdir() } });
+    // docker falso responde "{{.State.Running}}" com vazio: nenhum contêiner "de pé".
+    assert.equal(resultado.status, 1);
+    assert.match(resultado.stderr, /A rede Fabric não está de pé/);
+    assert.match(resultado.stderr, /fabric-reset \(confirmado\) -> fabric-up -> deploy-cc -> up -> seed/);
+    assert.deepEqual(falso.chamadas().filter((c) => !/^container inspect\b/.test(c)), []);
+  } finally { falso.limpar(); }
+});
+
+test('fabric-reset remove as pastas marcadoras vazias (network.sh só gera o material se peerOrganizations não existir) e fabric-up recusa se elas sobrarem', () => {
+  const script = fs.readFileSync(path.join(RAIZ, 'custody.sh'), 'utf8');
+  const redeSh = fs.readFileSync(path.join(RAIZ, 'backend/network/network.sh'), 'utf8');
+  assert.match(redeSh, /if \[ ! -d "organizations\/peerOrganizations" \]; then\n\s+createOrgs/);
+  // Só rmdir (remove pasta VAZIA): nunca apaga conteúdo, nunca rm -rf nas pastas-mãe.
+  assert.match(script, /rmdir -- "\$REDE_FABRIC\/organizations\/\$pasta"/);
+  assert.doesNotMatch(script, /rm -rf[^\n]*organizations\/(peer|orderer)Organizations["' ]/);
+  assert.equal((script.match(/^\s+remover_pastas_marcadoras_vazias$/gm) ?? []).length, 2);
+  assert.match(script, /fabric-up recusado: organizations\/peerOrganizations existe/);
 });

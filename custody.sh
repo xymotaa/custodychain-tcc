@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Autoria: Lucas Barros Mota (2026)
-# Orquestração local do CustodyChain: up | stop | status | seed | deploy-cc | simular-adulteracao | restaurar-adulteracao |
-# verificar-trilha.
+# Orquestração local do CustodyChain: up | stop | status | seed | deploy-cc | fabric-up | fabric-reset |
+# simular-adulteracao | restaurar-adulteracao | verificar-trilha.
 #
 # Regras de segurança (não negociáveis):
 #   - só opera no projeto compose "cctcc" e nos três processos Node próprios (wallet, gateway, API),
 #     controlados por arquivo de PID em backend/run/ e conferidos pelo diretório de trabalho antes de
 #     qualquer sinal; nunca mata processo por nome e jamais usa filtros globais do Docker;
-#   - nunca derruba a rede Fabric (ela é gerenciada à parte; `stop` não toca nos contêineres dela);
+#   - `stop` e `up` nunca derrubam a rede Fabric. Só `fabric-reset` a remove, por NOME EXATO (lista fechada abaixo),
+#     depois de listar o que existe e exigir a palavra CONFIRMO digitada em um terminal; `network.sh down` e qualquer
+#     filtro global do Docker (ps -q, --filter, prune) estão proibidos aqui;
 #   - .env só é criado se não existir e só ganha chaves AUSENTES; segredos nunca são impressos;
 #   - senha nunca vai em argumento de linha de comando nem em variável exportada;
 #   - o gateway só escuta em HTTPS (RNF03): a CA local e o certificado dele são gerados aqui, SOMENTE se ausentes, em
@@ -33,6 +35,22 @@ NOME_CHAINCODE="custodychain"
 # (ver cmd_deploy_cc). CC_VERSION + CC_SEQUENCE juntos forçam uma implantação manual com esses valores.
 CC_VERSAO="${CC_VERSION:-1.0}"
 CC_SEQUENCIA="${CC_SEQUENCE:-}"
+
+# Rede Fabric DESTE repositório (F0b): versões fixadas em versoes.env, sem :latest (RNF19).
+REDE_FABRIC="$BACKEND/network"
+ARQUIVO_VERSOES="$REDE_FABRIC/versoes.env"
+# Lista FECHADA do que fabric-reset pode remover (e que fabric-up exige ausente). Nada fora dela é tocado.
+CONTEINERES_FABRIC=(orderer.example.com peer0.org1.example.com peer0.org2.example.com ca_org1 ca_org2 ca_orderer)
+VOLUMES_FABRIC=(compose_orderer.example.com compose_peer0.org1.example.com compose_peer0.org2.example.com)
+# Contêineres de chaincode criados pelos peers: dev-peer0.org{1,2}.example.com-{custodychain,basic}_1.0-<hash>.
+PADRAO_CONTEINER_CHAINCODE='^dev-peer0\.org[12]\.example\.com-(custodychain|basic)_1\.0-[0-9a-f-]+$'
+# Subpastas de backend/network preenchidas só por geração (git-ignoradas) e arquivos gerados soltos.
+PASTAS_GERADAS=(organizations/ordererOrganizations organizations/peerOrganizations
+  organizations/fabric-ca/org1 organizations/fabric-ca/org2 organizations/fabric-ca/ordererOrg channel-artifacts)
+ARQUIVOS_GERADOS=(log.txt)
+FRASE_DE_CONFIRMACAO="CONFIRMO"
+# Imagem fixada (já usada pelo projeto) para apagar arquivos criados como root pelas CAs; monta SÓ backend/network.
+IMAGEM_DE_LIMPEZA="alpine:3.20"
 
 gerar_segredo() { openssl rand -hex 24; }
 
@@ -246,6 +264,8 @@ parar_servico() {
 # ---------------------------------------------------------------------------------------- comandos
 
 cmd_up() {
+  exigir_docker
+  exigir_rede_fabric_de_pe
   garantir_env
   garantir_certificados
   garantir_chaves_dos_servicos
@@ -285,6 +305,7 @@ status_do_servico() {
 
 cmd_status() {
   docker compose -p cctcc ps
+  mostrar_imagens_fabric
   if [[ -r "$ARQUIVO_ENV" ]]; then
     echo "Serviços Node:"
     local servico
@@ -463,9 +484,189 @@ cmd_verificar_trilha() {
   (cd "$BACKEND/api" && node --env-file="$ARQUIVO_ENV" scripts/verificar-trilha.js)
 }
 
+# ------------------------------------------------------------------------------------- rede Fabric (F0b)
+
+exigir_docker() { command -v docker >/dev/null || { echo "docker não encontrado." >&2; exit 1; }; }
+
+carregar_versoes_fabric() {
+  [[ -r "$ARQUIVO_VERSOES" ]] || { echo "Arquivo de versões não encontrado: backend/network/versoes.env" >&2; exit 1; }
+  set -a
+  # shellcheck disable=SC1090
+  source "$ARQUIVO_VERSOES"
+  set +a
+  : "${FABRIC_VERSION:?versoes.env sem FABRIC_VERSION}" "${FABRIC_CA_VERSION:?versoes.env sem FABRIC_CA_VERSION}"
+}
+
+# Filtros puros sobre listas de nomes (uma por linha na entrada padrão).
+nomes_em_lista_fechada() { # $1.. = lista fechada
+  local nome fechado
+  while IFS= read -r nome; do
+    for fechado in "$@"; do [[ "$nome" == "$fechado" ]] && echo "$nome"; done
+  done
+  return 0
+}
+
+# Contêineres que fabric-reset remove: a lista fechada + os de chaincode no padrão exato.
+conteineres_a_remover() {
+  local nome
+  while IFS= read -r nome; do
+    if [[ "$nome" =~ $PADRAO_CONTEINER_CHAINCODE ]]; then echo "$nome"; else nomes_em_lista_fechada "${CONTEINERES_FABRIC[@]}" <<<"$nome"; fi
+  done
+  return 0
+}
+
+# Contêineres que fazem fabric-up recusar: a lista fechada + QUALQUER dev-peer* (resíduo de outra rede).
+conteineres_que_bloqueiam() {
+  local nome
+  while IFS= read -r nome; do
+    if [[ "$nome" == dev-peer* ]]; then echo "$nome"; else nomes_em_lista_fechada "${CONTEINERES_FABRIC[@]}" <<<"$nome"; fi
+  done
+  return 0
+}
+
+# Itens gerados (filhos diretos das pastas geradas) que o git ignora e não versiona. Só estes podem ser removidos.
+artefato_gerado_e_ignorado() {
+  [[ -z "$(git -C "$RAIZ" ls-files -- "$1")" ]] && git -C "$RAIZ" check-ignore -q -- "$1"
+}
+
+artefatos_gerados_existentes() {
+  local relativo filho
+  for relativo in "${PASTAS_GERADAS[@]}"; do
+    [[ -d "$REDE_FABRIC/$relativo" ]] || continue
+    while IFS= read -r -d '' filho; do
+      if artefato_gerado_e_ignorado "$filho"; then echo "$filho"; fi
+    done < <(find "$REDE_FABRIC/$relativo" -mindepth 1 -maxdepth 1 -print0)
+  done
+  for relativo in "${ARQUIVOS_GERADOS[@]}"; do
+    if [[ -e "$REDE_FABRIC/$relativo" ]] && artefato_gerado_e_ignorado "$REDE_FABRIC/$relativo"; then echo "$REDE_FABRIC/$relativo"; fi
+  done
+}
+
+remover_artefato() {
+  local caminho="$1"
+  rm -rf -- "$caminho" 2>/dev/null || true
+  [[ -e "$caminho" || -L "$caminho" ]] || return 0
+  # Arquivos criados como root pelas CAs: contêiner efêmero que enxerga SOMENTE backend/network.
+  docker run --rm -v "$REDE_FABRIC:/dados" "$IMAGEM_DE_LIMPEZA" rm -rf -- "/dados/${caminho#"$REDE_FABRIC"/}"
+}
+
+# network.sh só gera o material criptográfico se organizations/peerOrganizations NÃO existir (network.sh:293). Uma pasta
+# vazia sobrando depois do reset faria o fabric-up pular essa geração e os contêineres cairiam sem msp. `rmdir` só remove
+# pasta VAZIA, então nunca apaga conteúdo.
+remover_pastas_marcadoras_vazias() {
+  local pasta
+  for pasta in peerOrganizations ordererOrganizations; do
+    rmdir -- "$REDE_FABRIC/organizations/$pasta" 2>/dev/null || true
+  done
+}
+
+imprimir_lista() { # $1 = título; demais = itens
+  local titulo="$1" item; shift
+  (($# > 0)) || return 0
+  echo "$titulo"
+  for item in "$@"; do echo "  - ${item#"$RAIZ"/}"; done
+}
+
+# Recria a rede PELO ZERO, depois de `fabric-reset`. Recusa se sobrou QUALQUER resíduo. Nunca chama `network.sh down`
+# (`down` e `restart` estão desativados em network.sh) e não usa filtro global. O canal é criado em um passo próprio
+# (`up` e depois `createChannel`) para que o createChannel nunca encontre o estado que o levaria a um networkDown.
+cmd_fabric_up() {
+  exigir_docker
+  carregar_versoes_fabric
+  local conteineres volumes artefatos nomes_de_conteineres nomes_de_volumes
+  nomes_de_conteineres="$(docker ps -a --format '{{.Names}}')" # fora do mapfile: falha do docker deve abortar
+  nomes_de_volumes="$(docker volume ls -q)"
+  mapfile -t conteineres < <(conteineres_que_bloqueiam <<<"$nomes_de_conteineres")
+  mapfile -t volumes < <(nomes_em_lista_fechada "${VOLUMES_FABRIC[@]}" <<<"$nomes_de_volumes")
+  mapfile -t artefatos < <(artefatos_gerados_existentes)
+  if ((${#conteineres[@]} + ${#volumes[@]} + ${#artefatos[@]} > 0)); then
+    echo "fabric-up recusado: já existe estado de uma rede Fabric. Nada foi alterado." >&2
+    imprimir_lista "Contêineres:" "${conteineres[@]}" >&2
+    imprimir_lista "Volumes:" "${volumes[@]}" >&2
+    imprimir_lista "Artefatos gerados:" "${artefatos[@]}" >&2
+    echo "Rode antes ./custody.sh fabric-reset (lista o que será removido e pede confirmação)." >&2
+    exit 1
+  fi
+  if [[ -d "$REDE_FABRIC/organizations/peerOrganizations" ]]; then
+    echo "fabric-up recusado: organizations/peerOrganizations existe (mesmo vazia) e o network.sh pularia a geração do material criptográfico. Rode ./custody.sh fabric-reset." >&2
+    exit 1
+  fi
+  [[ "$FABRIC_NETWORK_DIR" == "$REDE_FABRIC" ]] \
+    || echo "AVISO: FABRIC_NETWORK_DIR=$FABRIC_NETWORK_DIR difere da rede criada aqui ($REDE_FABRIC); o deploy-cc usará a primeira." >&2
+
+  echo "Fabric $FABRIC_VERSION (fabric-ca $FABRIC_CA_VERSION): baixando as imagens fixadas."
+  docker pull -q "hyperledger/fabric-peer:$FABRIC_VERSION" >/dev/null
+  docker pull -q "hyperledger/fabric-orderer:$FABRIC_VERSION" >/dev/null
+  docker pull -q "hyperledger/fabric-ca:$FABRIC_CA_VERSION" >/dev/null
+  (cd "$REDE_FABRIC" && ./network.sh up -ca -c "$CANAL" && ./network.sh createChannel -c "$CANAL" -ca)
+  mostrar_imagens_fabric
+  echo "Rede Fabric pronta (canal $CANAL). Próximo passo: ./custody.sh deploy-cc"
+}
+
+cmd_fabric_reset() {
+  exigir_docker
+  local conteineres volumes artefatos nomes_de_conteineres nomes_de_volumes
+  nomes_de_conteineres="$(docker ps -a --format '{{.Names}}')"
+  nomes_de_volumes="$(docker volume ls -q)"
+  mapfile -t conteineres < <(conteineres_a_remover <<<"$nomes_de_conteineres")
+  mapfile -t volumes < <(nomes_em_lista_fechada "${VOLUMES_FABRIC[@]}" <<<"$nomes_de_volumes")
+  remover_pastas_marcadoras_vazias
+  mapfile -t artefatos < <(artefatos_gerados_existentes)
+  if ((${#conteineres[@]} + ${#volumes[@]} + ${#artefatos[@]} == 0)); then
+    echo "Nada a remover: não há contêineres, volumes nem artefatos gerados da rede Fabric."
+    return 0
+  fi
+  echo "fabric-reset removerá SOMENTE o que está listado abaixo (nomes exatos; nada mais é tocado):"
+  imprimir_lista "Contêineres:" "${conteineres[@]}"
+  imprimir_lista "Volumes (o ledger da rede é perdido):" "${volumes[@]}"
+  imprimir_lista "Artefatos gerados e git-ignorados em backend/network:" "${artefatos[@]}"
+  echo "Antes, se os serviços estiverem no ar: ./custody.sh stop"
+  if [[ ! -t 0 ]]; then
+    echo "Sem terminal interativo: nada foi removido." >&2
+    exit 1
+  fi
+  local resposta=""
+  printf 'Digite %s para remover: ' "$FRASE_DE_CONFIRMACAO"
+  read -r resposta || true
+  if [[ "$resposta" != "$FRASE_DE_CONFIRMACAO" ]]; then
+    echo "Confirmação ausente ou diferente: nada foi removido." >&2
+    exit 1
+  fi
+  local item falhadas=()
+  for item in "${conteineres[@]}"; do if docker rm -f -- "$item" >/dev/null; then echo "contêiner removido: $item"; else echo "FALHA ao remover contêiner: $item" >&2; falhadas+=("$item"); fi; done
+  for item in "${volumes[@]}"; do if docker volume rm -- "$item" >/dev/null; then echo "volume removido: $item"; else echo "FALHA ao remover volume: $item" >&2; falhadas+=("$item"); fi; done
+  for item in "${artefatos[@]}"; do if remover_artefato "$item"; then echo "artefato removido: ${item#"$RAIZ"/}"; else echo "FALHA ao remover artefato: ${item#"$RAIZ"/}" >&2; falhadas+=("$item"); fi; done
+  remover_pastas_marcadoras_vazias
+  ((${#falhadas[@]} == 0)) || { echo "Reset incompleto: ${#falhadas[@]} item(ns) não removido(s). Rode fabric-reset de novo." >&2; exit 1; }
+  echo "Reset concluído. Próximo passo: ./custody.sh fabric-up"
+}
+
+# Imagem em uso por cada contêiner da lista fechada (somente leitura).
+mostrar_imagens_fabric() {
+  local nome imagem
+  echo "Imagens Fabric em uso:"
+  for nome in "${CONTEINERES_FABRIC[@]}"; do
+    imagem="$(docker container inspect -f '{{.Config.Image}}' "$nome" 2>/dev/null || true)"
+    echo "  $nome: ${imagem:-não existe}"
+  done
+}
+
+# Pré-requisito do `up`: a rede de pé e o material criptográfico. Nunca sobe a rede sozinho (seria destrutivo/lento).
+exigir_rede_fabric_de_pe() {
+  local nome ausentes=()
+  for nome in orderer.example.com peer0.org1.example.com peer0.org2.example.com; do
+    [[ "$(docker container inspect -f '{{.State.Running}}' "$nome" 2>/dev/null || true)" == true ]] || ausentes+=("$nome")
+  done
+  [[ -d "$FABRIC_NETWORK_DIR/organizations/peerOrganizations/org1.example.com" ]] || ausentes+=("material criptográfico em $FABRIC_NETWORK_DIR/organizations")
+  ((${#ausentes[@]} == 0)) && return 0
+  echo "A rede Fabric não está de pé. Ausente(s): ${ausentes[*]}" >&2
+  echo "Sequência: ./custody.sh fabric-reset (confirmado) -> fabric-up -> deploy-cc -> up -> seed" >&2
+  exit 1
+}
+
 nao_implementado() { echo "'$1' não implementado nesta fatia." >&2; exit 2; }
 
-uso() { echo "Uso: ./custody.sh {up|stop|status|seed|deploy-cc|simular-adulteracao <RE>|restaurar-adulteracao <RE>|verificar-trilha|backup}" >&2; exit 1; }
+uso() { echo "Uso: ./custody.sh {up|stop|status|seed|fabric-up|fabric-reset|deploy-cc|simular-adulteracao <RE>|restaurar-adulteracao <RE>|verificar-trilha|backup}" >&2; exit 1; }
 
 case "${1:-}" in
   up) cmd_up ;;
@@ -473,6 +674,8 @@ case "${1:-}" in
   status) cmd_status ;;
   seed) cmd_seed ;;
   deploy-cc) cmd_deploy_cc ;;
+  fabric-up) cmd_fabric_up ;;
+  fabric-reset) cmd_fabric_reset ;;
   simular-adulteracao) cmd_simular_adulteracao "${2:-}" ;;
   restaurar-adulteracao) cmd_restaurar_adulteracao "${2:-}" ;;
   verificar-trilha) cmd_verificar_trilha ;;
