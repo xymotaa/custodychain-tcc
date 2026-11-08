@@ -2,7 +2,7 @@
 
 ## Origem e atribuição
 
-Este repositório é derivado de [leandroloffi/CustodyChain](https://github.com/leandroloffi/CustodyChain), de Leandro Loffi (2024). A cópia e a alteração do código foram autorizadas por ele em 23/09/2026, com a condição de citar o trabalho de origem. O repositório público original não integra o resultado da tese de doutorado do autor. Esta versão é modificada por Lucas Barros Mota (Unifesspa, 2026) como parte de um TCC sobre cadeia de custódia de evidências com blockchain. Componentes do Hyperledger `fabric-samples` seguem a Apache License 2.0 e mantêm seus cabeçalhos originais. Detalhes em [NOTICE](NOTICE).
+Este repositório é derivado de [leandroloffi/CustodyChain](https://github.com/leandroloffi/CustodyChain), de Leandro Loffi (2024). A cópia e a alteração do código foram autorizadas por ele em 23/09/2026, com a condição de citar o trabalho de origem. O repositório público original não integra o resultado da tese de doutorado do autor. Esta versão é modificada por Lucas Barros Mota (Unifesspa, 2026) como parte de um artigo sobre cadeia de custódia de evidências com blockchain. Componentes do Hyperledger `fabric-samples` seguem a Apache License 2.0 e mantêm seus cabeçalhos originais. Detalhes em [NOTICE](NOTICE).
 
 ## Demonstração do frontend (modo simulado)
 

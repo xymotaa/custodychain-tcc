@@ -4,7 +4,7 @@ Resumo para quem abre este repositório (pessoa ou sessão do Claude Code). Esta
 Responda sempre em português do Brasil. Identificadores, comandos e nomes de arquivos ficam no idioma original.
 
 ## O que é
-TCC de **Lucas Barros Mota** (Unifesspa, FACSI), modalidade **Produto de Software** (Portaria FACSI nº 004/2025, art. 11, §5º): sistema de **cadeia de custódia de evidências com blockchain** (Hyperledger Fabric), cobrindo as dez etapas do art. 158-B do CPP e a Central de Custódia do art. 158-E. Exige software, documentação técnica, demonstração funcional e registro no INPI.
+Artigo de **Lucas Barros Mota** (Unifesspa, FACSI) cujo artefato é um **produto de software**: sistema de **cadeia de custódia de evidências com blockchain** (Hyperledger Fabric), cobrindo as dez etapas do art. 158-B do CPP e a Central de Custódia do art. 158-E. Exige software, documentação técnica, demonstração funcional e registro no INPI.
 
 A especificação normativa é o **documento técnico v3.0 (23/09/2026)**, um PDF que **não está neste repositório** (BaF_CoC_doc_tecnica_overleaf-1.pdf). Ele define 58 requisitos funcionais (RF), 20 não funcionais (RNF), 21 regras de negócio (RN), 16 entidades, 11 telas (T-01 a T-11) e 18 decisões (D-01 a D-18). Este código **diverge dele em pontos deliberados** (ver "Desvios do documento").
 
