@@ -31,6 +31,12 @@
   let gerando = $state(false);
   let erroProcesso = $state('');
 
+  // Trocar o processo descarta o relatório do processo anterior, para não mostrar um relatório que não é o escolhido.
+  $effect(() => {
+    processoId;
+    relatorio = null;
+  });
+
   async function gerarRelatorio(evento) {
     evento.preventDefault();
     if (!processoId) {
@@ -160,6 +166,7 @@
     <Card><ErrorState mensagem={contexto.erro} ontentar={contexto.recarregar} /></Card>
   {:else}
     {@const { vestigios, processos, pseudonimoDe } = contexto.dados}
+    {@const visiveis = processoId ? vestigios.filter((v) => v.processoId === processoId) : vestigios}
     <div class="space-y-4">
       <Card titulo="Relatório por processo" classe="nao-imprimir">
         <form onsubmit={gerarRelatorio} class="flex flex-wrap items-start gap-3" novalidate>
@@ -226,11 +233,11 @@
       {/if}
 
       <Card titulo="Comprovante por vestígio" semPadding classe="nao-imprimir">
-        {#if vestigios.length === 0}
-          <div class="p-3"><EmptyState icone="package" titulo="Nenhum vestígio registrado" descricao="Os comprovantes aparecem depois do cadastro de um vestígio." /></div>
+        {#if visiveis.length === 0}
+          <div class="p-3"><EmptyState icone="package" titulo={processoId ? 'Nenhum vestígio neste processo' : 'Nenhum vestígio registrado'} descricao="Os comprovantes aparecem depois do cadastro de um vestígio." /></div>
         {:else}
           <ul class="divide-y divide-border">
-            {#each vestigios as v (v.id)}
+            {#each visiveis as v (v.id)}
               <li class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
                 <span><span class="font-mono text-xs">{v.rotuloRE}</span> <span class="text-muted">· {v.tipo} · {pseudonimoDe(v.processoId)}</span></span>
                 <span class="flex items-center gap-4"><StatusBadge estado={v.estado} /><Button variante="secundaria" tamanho="sm" icone="file" onclick={() => navegar(`/relatorios/vestigio/${v.id}`)}>Ver comprovante</Button></span>
