@@ -110,7 +110,11 @@ Com o ambiente recriado (ver `docs/fatia-7-ambiente-fabric.md`: Fabric 3.1.5, mi
   - RN15: nenhum texto de caso, lacre digitado, justificativa, laudo ou login no ledger.
 - Correção feita no próprio e2e: depois de trocar a senha provisória o teste reaproveitava o login anterior (`deveTrocarSenha=true`); agora entra de novo com a senha nova.
 
-**Ainda não validado ao vivo:** roteiro pelas telas no modo api (incluindo T-08, T-09 e a impressão em PDF); `e2e:vestigios`; `./custody.sh verificar-trilha` contra o MySQL real; o verificador externo (`verificar.js`) contra o peer da Org2 (usuário `User1@org2`, porta 9051 e TLS foram assumidos); carga da outbox concorrente (P1); resiliência (gateway derrubado).
+- **Roteiro pelas telas no modo api** (feito pelo usuário, 08/11/2026): percorrido sem erros nos logs da API, da wallet e do gateway; a outbox foi de PUBLICADO=36 para 62, sem pendências nem falhas. O resultado visual das telas (T-08, T-09 e a impressão em PDF) não foi registrado aqui.
+- `./custody.sh verificar-trilha` no MySQL real: "Trilha de auditoria íntegra: 188 registro(s), cadeia e cabeça conferem".
+- **Verificador externo (`backend/verificador-externo/verificar.js`) contra o peer da Org2** (`User1@org2`, porta 9051 e TLS, as suposições se confirmaram), com o pacote do `RE-2026-0005` (11 operações, Armazenado, com reselagem), gerado por leitura do MySQL com os mesmos dados da rota `pacote-verificacao`: pacote intacto = ÍNTEGRO (saída 0, hash, cadeia e assinaturas das 11 operações conferem); descrição do pacote alterada = DIVERGENTE `HASH_DO_VESTIGIO` (saída 1); `assetRef` inexistente = DIVERGENTE `ATIVO_AUSENTE_NO_LEDGER` (saída 1); arquivo de pacote ausente = saída 2. A cópia alterada foi feita só no arquivo; banco e ledger não foram tocados.
+
+**Ainda não validado ao vivo:** `e2e:vestigios`; o `--anexo` do verificador externo (pacote sem anexo); a carga da outbox concorrente (P1); a resiliência (gateway derrubado no meio de uma operação).
 
 ## Pendências para a validação ao vivo (o que restou)
 1. ~~F0b (reset)~~ feito em 08/11/2026.
