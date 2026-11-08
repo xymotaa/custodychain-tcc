@@ -152,7 +152,7 @@
 </script>
 
 {#if !params.id}
-  <PageHeader titulo="Perícia" descricao="Vestígios sob a sua custódia: recebidos, em perícia ou periciados." />
+  <PageHeader titulo="Perícia" />
   <Card titulo="Meus vestígios" semPadding>
     {#if lista.status === 'carregando'}
       <div class="p-3"><Skeleton linhas={4} /></div>

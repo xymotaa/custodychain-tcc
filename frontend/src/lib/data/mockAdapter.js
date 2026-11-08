@@ -8,7 +8,8 @@ import { definirSessao, limparSessao, usuarioLogado } from '../stores/session.js
 import { pode } from '../policy.js';
 import { montarComprovante, montarRelatorioDoProcesso } from './relatorios.js';
 
-const CHAVE_BASE = 'cc.mock.base';
+// v2: a base v1 (sem localColeta e dataHoraColeta nos vestígios) é descartada sozinha ao abrir a demonstração.
+const CHAVE_BASE = 'cc.mock.base.v2';
 let latenciaMs = 300; // deixa os estados de carregamento visíveis na demonstração
 
 export const configurarLatencia = (ms) => {

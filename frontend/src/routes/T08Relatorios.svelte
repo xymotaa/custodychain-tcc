@@ -152,7 +152,7 @@
     </article>
   {/if}
 {:else}
-  <div class="nao-imprimir"><PageHeader titulo="Relatórios" descricao="Relatório por processo e comprovante por vestígio. Para gerar o PDF, use «Imprimir ou salvar em PDF» do navegador." /></div>
+  <div class="nao-imprimir"><PageHeader titulo="Relatórios" /></div>
 
   {#if contexto.status === 'carregando'}
     <Card><Skeleton linhas={4} /></Card>
@@ -164,7 +164,7 @@
       <Card titulo="Relatório por processo" classe="nao-imprimir">
         <form onsubmit={gerarRelatorio} class="flex flex-wrap items-start gap-3" novalidate>
           <div class="min-w-64 flex-1">
-            <Select rotulo="Processo" opcoes={processos.map((p) => ({ valor: p.id, rotulo: p.pseudonimo }))} bind:value={processoId} erro={erroProcesso} obrigatorio ajuda="Identificado por pseudônimo, nunca pelo número real." />
+            <Select rotulo="Processo" opcoes={processos.map((p) => ({ valor: p.id, rotulo: p.pseudonimo }))} bind:value={processoId} erro={erroProcesso} obrigatorio />
           </div>
           <div class="mt-6"><Button tipo="submit" carregando={gerando} icone="clipboard-check">Gerar relatório</Button></div>
         </form>

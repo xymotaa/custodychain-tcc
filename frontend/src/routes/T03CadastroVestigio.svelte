@@ -156,7 +156,7 @@
   <form onsubmit={registrar} class="grid grid-cols-1 gap-4 lg:grid-cols-5" novalidate>
     <Card titulo="Dados do vestígio" classe="lg:col-span-3">
       <div class="space-y-4">
-        <Select rotulo="Processo" opcoes={opcoesProcesso} bind:value={processoId} erro={erros.processoId} ajuda="Identificado por pseudônimo, nunca pelo número real." obrigatorio />
+        <Select rotulo="Processo" opcoes={opcoesProcesso} bind:value={processoId} erro={erros.processoId} obrigatorio />
         <Select rotulo="Tipo de vestígio" opcoes={TIPOS} bind:value={tipo} erro={erros.tipo} obrigatorio />
         <Textarea rotulo="Descrição" bind:value={descricao} erro={erros.descricao} ajuda="Descreva o estado e as características visíveis." obrigatorio />
         <Input rotulo="Número do lacre" bind:value={lacre} erro={erros.lacre} placeholder="Ex.: LAC-2001" autocomplete="off" obrigatorio />
