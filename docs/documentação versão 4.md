@@ -460,6 +460,9 @@ DESTINACAO_SOLICITAR DESTINACAO_APROVAR   DESTINACAO_RECUSAR
 \end{lstlisting}
 \end{minipage}
 
+\noindent
+Somente essas 11 operações são executáveis. O vocabulário aceito no escopo das credenciais de permissão ainda reserva nomes de versões anteriores (\texttt{PERICIA\_RECEBER}, \texttt{LACRE\_ROMPER} e \texttt{AMOSTRA\_*}); o \textit{chaincode} os rejeita na execução, e um teste automatizado garante essa rejeição.
+
 \subsection{Endpoints do gateway consumidos pela aplicação}
 
 \begingroup
@@ -1984,6 +1987,7 @@ Rede Fabric 3.1.5 recriada e \textit{chaincode} implantado & \texttt{fabric-up},
 HTTPS do \textit{gateway} & Com a CA local responde conectado; HTTP puro e HTTPS sem a CA falham & Validado ao vivo \\ \hline
 Suíte da API com MySQL real & 299 testes, 297 passam, 0 falham, 2 ignorados & Validado \\ \hline
 Ciclo de custódia completo & Teste de ponta a ponta, 6 de 6: lacre errado leva a custódia comprometida; perícia, laudo, reselagem, devolução e Armazenado, com verificador Íntegro a cada passo; recusa volta a Coletado; nenhum texto de caso no ledger (RN15) & Validado ao vivo \\ \hline
+Cadastro de vestígio com anexo & Teste de ponta a ponta, 5 de 5, em 08/11/2026: 202 e estado só muda após o ledger, depois Coletado/ANCORADO; verificador Íntegro; ledger só com identificadores e hashes (RN15); reenvio da mesma operação idempotente, sem duplicar o histórico & Validado ao vivo \\ \hline
 Identidade, usuários e troca obrigatória de senha & Passo inicial do teste de ponta a ponta (criação, login, troca e novo login) & Validado ao vivo \\ \hline
 Verificador externo (Org2) & Pacote íntegro: íntegro (saída 0); descrição alterada: divergente (saída 1); ativo inexistente: divergente (saída 1); arquivo ausente: saída 2 & Validado ao vivo \\ \hline
 Trilha de auditoria local & \texttt{verificar-trilha}: 188 registros, cadeia e cabeça conferem & Validado ao vivo \\ \hline

@@ -130,11 +130,11 @@ T-01 (login por usuário e senha), T-03 (local e instante da coleta, `COLETA_REG
 
 ## Decisões e requisitos que não mudaram
 
-D-06, D-09, D-11, D-12, D-13, D-14, D-16 e D-17, e os trabalhos relacionados, a justificativa Belotti, a LGPD, a Rede Blockchain Brasil, os campos da FAV, as referências e a maior parte dos requisitos e regras. **Atenção:** esses requisitos mantêm o status da v3; **não foram reconferidos item a item no código** (por exemplo RF05 a RF11, RF31 a RF34, RF39, RF42, RF23 a RF25).
+D-06, D-09, D-11, D-12, D-13, D-14, D-16 e D-17, e os trabalhos relacionados, a justificativa Belotti, a LGPD, a Rede Blockchain Brasil, os campos da FAV, as referências e a maior parte dos requisitos e regras. **Atenção:** esses requisitos mantêm o status da v3; **foram reconferidos por amostragem em 08/11/2026**: para RF05 a RF11, RF25 e RF42 há testes automatizados na suíte da API ou do *chaincode*; RF23 e RF24 têm apoio na auditoria de sessão (`LOGIN_FALHA`, `LOGIN_BLOQUEADO`). Não houve leitura linha a linha.
 
 ## O que a v4 afirma como validado (08/11/2026) e o que não
 
-Validado ao vivo: rede Fabric 3.1.5 recriada e *chaincode* aprovado por Org1MSP e Org2MSP; HTTPS do *gateway*; suíte da API com MySQL real (297 de 299 passam, 2 ignorados); teste de ponta a ponta do ciclo (6 de 6, com perícia, reselagem, Armazenado e RN15 sem texto de caso no ledger); `verificar-trilha` (188 registros íntegros); verificador externo contra a Org2 (íntegro, alterado e ativo inexistente); roteiro pelas telas no modo api sem erro nos registros.
+Validado ao vivo: rede Fabric 3.1.5 recriada e *chaincode* aprovado por Org1MSP e Org2MSP; HTTPS do *gateway*; suíte da API com MySQL real (297 de 299 passam, 2 ignorados); teste de ponta a ponta do cadastro de vestígio com anexo (5 de 5, com idempotência do reenvio); teste de ponta a ponta do ciclo (6 de 6, com perícia, reselagem, Armazenado e RN15 sem texto de caso no ledger); `verificar-trilha` (188 registros íntegros); verificador externo contra a Org2 (íntegro, alterado e ativo inexistente); roteiro pelas telas no modo api sem erro nos registros.
 
 Não validado ou não medido: destinação final e Arquivo no ledger real; simulação de adulteração ao vivo; impressão em PDF e conferência visual das telas; resiliência (CT-17, CT-18); carga da *outbox* concorrente; e **toda a medição própria** (latência, vazão, conflitos de versão, taxa de detecção, crescimento do ledger), cuja ferramenta ainda não existe. As latências da seção de decisões continuam atribuídas à tese de Loffi.
 
@@ -148,6 +148,8 @@ Não validado ou não medido: destinação final e Arquivo no ledger real; simul
 
 - **O LaTeX não foi compilado**: `pdflatex` não está instalado. Verifiquei por script que ambientes, chaves, rótulos, referências e número de colunas das tabelas estão consistentes (0 problemas nos dois arquivos; a v3 serviu de referência) e que nenhuma linha acrescentada tem `_`, `%` ou `#` sem escape. Compile no Overleaf antes de enviar; erros de composição (quebra de tabela, diagrama) só aparecem lá.
 - O **diagrama TikZ de estados** foi alterado só na seta de divergência; as setas de devolução não foram desenhadas (há nota textual). O diagrama de arquitetura e o ER foram ajustados sem compilar.
-- Os casos de teste marcados **"Automatizado"** (CT-02, CT-06, CT-08 a CT-12) indicam cobertura pela suíte, sem que eu tenha conferido caso a caso cada teste; a nota do quadro diz isso. CT-03 e CT-16 estão **Parcial**; CT-17 e CT-18 **Pendente**.
+- Os casos de teste marcados **"Automatizado"** (CT-02, CT-06, CT-08 a CT-12) têm testes correspondentes na suíte (localizados por busca de termos em 08/11/2026); a conferência foi por arquivo, não por asserção. CT-03 e CT-16 estão **Parcial**; CT-17 e CT-18 **Pendente**.
 - Itens que a v3 listava e que eu **não reconferi** no código: tipos de vestígio, rótulo de conjunto (RC), campos de transporte (RF13 e RF14), e a tela de reconhecimento (RF31 a RF33).
 - O quadro comparativo de trabalhos relacionados (Seção 1) e as referências foram mantidos, com uma única correção: a linha do "Este trabalho" (perfis) e a frase sobre reuso de código.
+
+- **Vocabulário reservado de operações:** a v4 agora registra no texto que somente as 11 operações são executáveis e que `PERICIA_RECEBER`, `LACRE_ROMPER` e `AMOSTRA_*` continuam apenas no vocabulário de credenciais, rejeitados na execução (teste em `ciclo-de-custodia.test.js`).
