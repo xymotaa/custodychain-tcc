@@ -10,6 +10,7 @@
   import { USUARIOS_SEED, SENHA_DEMO } from '../lib/data/seeds.js';
   import { ROTULO_PERFIL } from '../lib/policy.js';
   import { navegar } from '../lib/router.js';
+  import ilustracao from '../assets/login-ilustracao.svg';
 
   let usuario = $state('');
   let senha = $state('');
@@ -39,29 +40,31 @@
 
 <div class="flex min-h-screen flex-col">
   {#if ehSimulado}<SimulatedBanner />{/if}
-  <div class="flex justify-end px-3 py-1"><ThemeToggle /></div>
 
-  <div class="mx-auto grid w-full max-w-4xl flex-1 content-start gap-4 px-4 pb-10 md:grid-cols-5 md:content-center">
-    <div class="md:col-span-5">
-      <div>
-        <h1 class="text-xl text-text">Cadeia de Custódia</h1>
-        <p class="text-sm text-muted">Cadeia de custódia de vestígios com registro verificável.</p>
-      </div>
-    </div>
+  <div class="grid flex-1 md:grid-cols-2">
+    <aside class="hidden items-center justify-center bg-primary p-10 md:flex">
+      <img src={ilustracao} alt="" class="h-auto max-h-[60vh] w-full max-w-md" />
+    </aside>
 
-    <Card titulo="Entrar" classe="md:col-span-3">
-      <form onsubmit={entrar} class="space-y-4">
-        <Input rotulo="Usuário" bind:value={usuario} autocomplete="username" obrigatorio />
-        <Input rotulo="Senha" type="password" bind:value={senha} autocomplete="current-password" obrigatorio />
-        {#if erro}
-          <p role="alert" class="flex items-center gap-2 border-l-4 border-danger bg-surface-2 px-3 py-2 text-sm font-medium text-danger"><Icon nome="alert" tamanho={16} />{erro}</p>
-        {/if}
-        <Button tipo="submit" {carregando} classe="w-full">Entrar</Button>
-      </form>
-    </Card>
+    <section class="flex flex-col">
+      <div class="flex justify-end px-3 py-1"><ThemeToggle /></div>
+      <div class="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-5 px-5 pb-10">
+        <div>
+          <h2 class="text-xl font-semibold text-text">Entrar</h2>
+          <p class="text-sm text-muted">Acesse com o usuário e a senha fornecidos pelo administrador.</p>
+        </div>
+
+        <form onsubmit={entrar} class="space-y-4">
+          <Input rotulo="Usuário" bind:value={usuario} autocomplete="username" obrigatorio />
+          <Input rotulo="Senha" type="password" bind:value={senha} autocomplete="current-password" obrigatorio />
+          {#if erro}
+            <p role="alert" class="flex items-center gap-2 border-l-4 border-danger bg-surface-2 px-3 py-2 text-sm font-medium text-danger"><Icon nome="alert" tamanho={16} />{erro}</p>
+          {/if}
+          <Button tipo="submit" {carregando} classe="w-full">Entrar</Button>
+        </form>
 
     {#if ehSimulado}
-      <Card titulo="Contas de demonstração" classe="md:col-span-2">
+      <Card titulo="Contas de demonstração">
         <p class="mb-3 text-sm text-text">Senha de todas as contas: <code class="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-xs">{SENHA_DEMO}</code></p>
         <ul class="space-y-2">
           {#each USUARIOS_SEED as conta (conta.id)}
@@ -78,5 +81,7 @@
         </ul>
       </Card>
     {/if}
+      </div>
+    </section>
   </div>
 </div>

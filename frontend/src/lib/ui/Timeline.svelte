@@ -3,12 +3,15 @@
   import Icon from './Icon.svelte';
   import StatusBadge from './StatusBadge.svelte';
   import HashDisplay from './HashDisplay.svelte';
+  import { VISUAL_ESTADO } from './estadoVisual.js';
   import { formatarDataHora, rotuloEvento } from '../format.js';
 
   /** integridade: [{ seq, ok }] opcional, vindo de verificarIntegridade */
   let { eventos, integridade = null } = $props();
 
   const okDoEvento = (seq) => integridade?.find((i) => i.seq === seq)?.ok;
+  // Cor e ícone do nó vêm do estado de destino, os mesmos da etiqueta de estado. Falha de integridade ou lacre divergente força o vermelho.
+  const corDe = (estado) => (VISUAL_ESTADO[estado]?.classe ?? '').split(' ').find((c) => c.startsWith('text-')) ?? 'text-muted';
   const DETALHES = [
     ['justificativa', 'Justificativa'],
     ['lacreEsperado', 'Lacre registrado'],
@@ -18,29 +21,37 @@
   ];
 </script>
 
-<ol class="relative space-y-6 border-l border-border pl-6">
+<ol class="relative space-y-5">
   {#each eventos as evento (evento.seq)}
     {@const ok = okDoEvento(evento.seq)}
     {@const comprometido = evento.detalhes?.lacreConferido === false}
-    <li class="relative">
-      <span class={['absolute -left-[37px] grid h-6 w-6 place-items-center rounded ring-4 ring-surface', ok === false || comprometido ? 'bg-danger text-danger-fg' : 'bg-primary text-primary-fg']}>
-        <Icon nome={ok === false || comprometido ? 'alert' : 'check'} tamanho={14} />
-      </span>
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h3 class="text-sm font-semibold text-text">#{evento.seq} {rotuloEvento(evento.tipo)}</h3>
-        <time class="text-xs text-muted" datetime={evento.em}>{formatarDataHora(evento.em)}</time>
-        {#if ok === false}<span class="text-xs font-semibold text-danger">Hash do evento divergente</span>{/if}
-        {#if evento.confirmado === false}<span class="text-xs font-semibold text-warning">Aguardando confirmação do ledger</span>{/if}
+    {@const falha = ok === false || comprometido}
+    {@const cor = falha ? 'text-danger' : corDe(evento.para)}
+    <li class="relative grid grid-cols-[auto_1fr] gap-x-3 sm:grid-cols-[7.5rem_auto_1fr]">
+      <time class="hidden pt-0.5 text-right text-xs leading-snug text-muted sm:block" datetime={evento.em}>{formatarDataHora(evento.em)}</time>
+      <div class="relative flex justify-center">
+        <span class="absolute bottom-[-1.25rem] top-7 w-px bg-border" aria-hidden="true"></span>
+        <span class={['relative z-10 grid h-7 w-7 place-items-center rounded-full border-2 border-current bg-surface', cor]}>
+          <Icon nome={falha ? 'alert' : (VISUAL_ESTADO[evento.para]?.icone ?? 'check')} tamanho={14} />
+        </span>
       </div>
-      <p class="mt-1 text-sm text-muted">Por {evento.autorNome}</p>
-      <div class="mt-2 flex flex-wrap items-center gap-2">
-        {#if evento.de}<StatusBadge estado={evento.de} /><Icon nome="arrow-right" tamanho={14} classe="text-muted" />{/if}
-        <StatusBadge estado={evento.para} />
+      <div class={['min-w-0 rounded border bg-surface px-3 py-2', falha ? 'border-danger/60' : 'border-border']}>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h3 class="text-sm font-semibold text-text">#{evento.seq} {rotuloEvento(evento.tipo)}</h3>
+          <time class="text-xs text-muted sm:hidden" datetime={evento.em}>{formatarDataHora(evento.em)}</time>
+          {#if ok === false}<span class="text-xs font-semibold text-danger">Hash do evento divergente</span>{/if}
+          {#if evento.confirmado === false}<span class="text-xs font-semibold text-warning">Aguardando confirmação do ledger</span>{/if}
+        </div>
+        <p class="mt-0.5 text-xs text-muted">Por {evento.autorNome}</p>
+        <div class="mt-2 flex flex-wrap items-center gap-2">
+          {#if evento.de}<StatusBadge estado={evento.de} /><Icon nome="arrow-right" tamanho={14} classe="text-muted" />{/if}
+          <StatusBadge estado={evento.para} />
+        </div>
+        {#each DETALHES as [campo, rotulo]}
+          {#if evento.detalhes?.[campo]}<p class="mt-2 break-words rounded bg-surface-2 px-2 py-1 text-sm text-text"><span class="text-muted">{rotulo}:</span> {evento.detalhes[campo]}</p>{/if}
+        {/each}
+        <div class="mt-2"><HashDisplay hash={evento.hash} rotulo="hash" /></div>
       </div>
-      {#each DETALHES as [campo, rotulo]}
-        {#if evento.detalhes?.[campo]}<p class="mt-2 break-words text-sm text-text"><span class="text-muted">{rotulo}:</span> {evento.detalhes[campo]}</p>{/if}
-      {/each}
-      <div class="mt-2"><HashDisplay hash={evento.hash} rotulo="hash" /></div>
     </li>
   {/each}
 </ol>

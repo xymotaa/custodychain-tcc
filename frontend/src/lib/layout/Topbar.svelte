@@ -4,6 +4,8 @@
   import { sessao } from '../stores/session.js';
   import { gavetaAberta } from '../stores/ui.js';
   import { ROTULO_PERFIL } from '../policy.js';
+  import SimuladoBadge from '../ui/SimuladoBadge.svelte';
+  import { ehSimulado } from '../data/index.js';
 
   let { onsair } = $props();
 
@@ -29,15 +31,19 @@
     <Icon nome="menu" tamanho={18} />
   </button>
 
-  <a href="#/painel" class="text-base font-semibold text-chrome-fg no-underline hover:no-underline">Cadeia de Custódia</a>
+  <a href="#/painel" class="flex flex-col leading-tight text-chrome-fg no-underline hover:no-underline">
+    <span class="text-base font-semibold">Cadeia de Custódia</span>
+    <span class="hidden text-[11px] uppercase tracking-wider opacity-70 sm:block">de Vestígios</span>
+  </a>
+  {#if ehSimulado}<span class="ml-2 hidden sm:inline"><SimuladoBadge /></span>{/if}
 
   <div class="ml-auto flex items-center gap-2 sm:gap-3">
     {#if $sessao}
       <div class="hidden items-center gap-2 border-r border-border pr-3 sm:flex">
-        <span class="grid h-9 w-9 place-items-center rounded bg-primary/10 text-sm font-semibold text-primary" aria-hidden="true">{iniciais}</span>
+        <span class="grid h-9 w-9 place-items-center rounded-full bg-primary text-sm font-semibold text-primary-fg" aria-hidden="true">{iniciais}</span>
         <div class="leading-tight">
           <p class="max-w-56 truncate text-sm font-semibold">{$sessao.nome}</p>
-          <p class="text-xs opacity-80">{ROTULO_PERFIL[$sessao.perfil]}</p>
+          <p class="mt-0.5 inline-block rounded border border-primary/40 px-1.5 text-[11px] font-medium text-primary">{ROTULO_PERFIL[$sessao.perfil]}</p>
         </div>
       </div>
     {/if}

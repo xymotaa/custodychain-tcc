@@ -53,7 +53,10 @@
     </div>
   {/if}
 
-  <nav aria-label="Navegação principal" class="flex-1 overflow-y-auto overflow-x-hidden py-2">
+  {#if $sessao && !compacta}
+    <p class="hidden px-4 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-muted md:block">{ROTULO_PERFIL[$sessao.perfil]}</p>
+  {/if}
+  <nav aria-label="Navegação principal" class="flex-1 overflow-y-auto overflow-x-hidden py-1">
     {#each itens as item (item.caminho)}
       <a
         href={`#${item.caminho}`}
@@ -61,8 +64,8 @@
         title={compacta ? item.rotulo : undefined}
         onclick={() => gavetaAberta.set(false)}
         class={[
-          'flex h-8 items-center gap-2 whitespace-nowrap border-l-2 pl-[11px] pr-3 text-sm no-underline hover:no-underline',
-          ativo(item.caminho) ? 'border-primary bg-surface-2 font-semibold text-text' : 'border-transparent text-text hover:bg-surface-2',
+          'flex h-9 items-center gap-2.5 whitespace-nowrap border-l-[3px] pl-[10px] pr-3 text-sm no-underline hover:no-underline',
+          ativo(item.caminho) ? 'border-primary bg-primary/10 font-semibold text-primary' : 'border-transparent text-text hover:bg-surface-2',
         ]}
       >
         <Icon nome={item.icone} tamanho={16} />

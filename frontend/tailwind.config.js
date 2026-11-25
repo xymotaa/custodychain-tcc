@@ -23,6 +23,9 @@ export default {
         danger: { DEFAULT: token('danger'), fg: token('danger-fg') },
         info: token('info'),
         simulated: token('simulated'),
+        violet: token('violet'),
+        archive: token('archive'),
+        rose: token('rose'),
       },
       borderColor: { DEFAULT: token('border') },
       fontFamily: {

@@ -27,6 +27,10 @@
   --danger-fg: 255 255 255;
   --info: 29 78 137;
   --simulated: 109 40 217;
+  /* identificação dos estados: tons distintos entre si (texto >= 4.5:1 sobre a superfície) */
+  --violet: 94 56 156;
+  --archive: 52 74 118;
+  --rose: 163 36 92;
   --shadow: 0 0 0;
   --header-h: 3.5rem; /* altura da barra superior */
   color-scheme: light;
@@ -50,6 +54,9 @@
   --danger-fg: 15 20 30;
   --info: 120 180 240;
   --simulated: 196 181 253;
+  --violet: 200 176 250;
+  --archive: 150 178 226;
+  --rose: 247 150 188;
   --shadow: 0 0 0;
   color-scheme: dark;
 }
