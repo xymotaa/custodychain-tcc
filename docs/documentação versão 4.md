@@ -827,7 +827,7 @@ RF12 & Registrar o número do lacre & M & $\bullet$ & Art. 158-D \\ \hline
 RF34 & Associar a cada vestígio o recipiente e os lacres com numeração individualizada e histórico & M & $\bullet$ & Art. 158-D \\ \hline
 RF35 & Registrar abertura do lacre com perito e justificativa, e gerar reselagem com nova numeração & M & $\bullet$ & Art. 158-D \\ \hline
 \multicolumn{5}{|l|}{\textit{Movimentação e custódia}} \\ \hline
-RF13 & Registrar transferências de custódia, emitindo credencial a cada transição & A & $\bullet$ & Art. 158-B, VI \\ \hline
+RF13 & Registrar transferências de custódia por operação assinada a cada transição & A & $\bullet$ & Art. 158-B, VI \\ \hline
 RF14 & Registrar os DIDs de origem e destino de cada transferência & A & $\bullet$ & Art. 158-B \\ \hline
 RF16 & Registrar recebimento ou recusa, com justificativa obrigatória na recusa e reversão ao estado anterior & A & $\bullet$ & Art. 158-B, VII \\ \hline
 RF39 & Registrar entrada e saída de vestígios na central de custódia & M & $\bullet$ & Art. 158-E \\ \hline
@@ -847,7 +847,7 @@ RF56 & Registrar consumo do vestígio e exaurimento da amostra & N & $\circ$ & M
 RF36 & Calcular e armazenar hash SHA-256 de todo vestígio digital na anexação & M & $\bullet$ & Integridade probatória \\ \hline
 RF37 & Verificar integridade comparando o hash atual ao registrado no ledger & A & $\bullet$ & Integridade probatória \\ \hline
 RF38 & Registrar carimbo de data e hora em UTC e o timestamp do bloco em cada evento & A & $\bullet$ & Art. 158-B \\ \hline
-RF51 & Emitir credencial de cadeia de custódia a cada gatilho de etapa & N & $\bullet$ & Art. 158-B \\ \hline
+RF51 & Registrar cada gatilho de etapa como operação assinada de esquema fechado (substitui a credencial de cadeia por etapa, D-21) & N & $\bullet$ & Art. 158-B \\ \hline
 RF52 & Verificar de forma independente, por verificador externo que lê só o ledger, e conferir um arquivo contra o anexo registrado & N & $\bullet$ & Auditabilidade \\ \hline
 RF53 & Exibir o estado de ancoragem do registro: pendente, ancorado ou falho & N & $\bullet$ & D-10 \\ \hline
 RF58 & Consultar os nós do consórcio e a altura de bloco de cada um & N & $\circ$ & Transparência \\ \hline

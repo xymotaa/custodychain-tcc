@@ -8,7 +8,7 @@ Regra combinada: o que falta na dissertação, o Rodrigo edita; o que está na d
 
 | # | Onde | Problema | Correção |
 |---|---|---|---|
-| A1 | 5.2.1 e 5.3.2 | Cita "17 rotas /v2". O gateway tem **16** (a v4 também) | Trocar por 16 |
+| A1 | 5.2.1 e 5.3.2 | Cita "17 rotas /v2". São 17 rotas no Quadro 5 da v4, mas uma é `/saude`: **16 sob /v2** | Escrever "17 rotas (16 sob /v2 e /saude)" |
 | A2 | 5.2.1 | Parágrafo "Dessa forma, toda a camada..." repete o anterior | Remover a duplicata |
 | A3 | Figura 7 | "Aplicação MVC" e `app_gateway.js` não existem: é API Express e outbox na própria API | Trocar por "API (Express)" e "worker da outbox" |
 | A4 | Figura 5 | "Credencial CoC #1 a #7": o projeto usa **11 operações assinadas**, não 7 credenciais de custódia | Redesenhar com as 11 operações (lista na v4, seção Arquitetura) |
