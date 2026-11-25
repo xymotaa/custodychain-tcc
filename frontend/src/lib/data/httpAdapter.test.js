@@ -405,3 +405,33 @@ test('T-08 (api): comprovante e relatório compõem vestígio, linha do tempo, v
   const relatorio = await http.relatorioDoProcesso('1');
   assert.deepEqual([relatorio.resumo.total, relatorio.resumo.integros, relatorio.simulado], [1, 1, false]);
 });
+
+test('B2: login guarda o cargo na sessão; criarUsuario envia o cargo só quando informado', async () => {
+  const juiz = { id: '9', login: 'externo', nome: 'Elisa', perfil: 'externo', cargo: 'JUIZ', deveTrocarSenha: false };
+  falso(resposta(200, { usuario: juiz }));
+  await http.login({ login: 'externo', senha: 'senha-longa-123' });
+  assert.equal(get(sessao).cargo, 'JUIZ');
+
+  falso(resposta(202, { usuario: { id: '8', login: 'adv', nome: 'Ana', perfil: 'externo', cargo: 'ADVOGADO', situacao: 'GERADO' }, operacoes: [] }));
+  const criado = await http.criarUsuario({ nome: 'Ana', login: 'adv', senha: 'senha-inicial-12', perfil: 'externo', cargo: 'ADVOGADO' });
+  assert.deepEqual(JSON.parse(chamadas[0].body), { nome: 'Ana', login: 'adv', senha: 'senha-inicial-12', perfil: 'externo', cargo: 'ADVOGADO' });
+  assert.equal(criado.cargo, 'ADVOGADO');
+  falso(resposta(202, { usuario: { id: '7', situacao: 'GERADO' }, operacoes: [] }));
+  await http.criarUsuario({ nome: 'C', login: 'c', senha: 'senha-inicial-12', perfil: 'central' });
+  assert.ok(!('cargo' in JSON.parse(chamadas[0].body)));
+});
+
+test('T-04: conferirLacre faz POST em /conferir-lacre só com o número informado e devolve { confere }', async () => {
+  falso(resposta(200, { confere: false }));
+  assert.deepEqual(await http.conferirLacre({ vestigioId: 'v 1', lacreInformado: 'LAC-1' }), { confere: false });
+  assert.equal(chamadas[0].url, '/api/vestigios/v%201/conferir-lacre');
+  assert.equal(chamadas[0].method, 'POST');
+  assert.deepEqual(JSON.parse(chamadas[0].body), { lacreInformado: 'LAC-1' });
+});
+
+test('RF13/RF14: registrarEvento repassa os dados de transporte ao servidor', async () => {
+  const transporte = { saidaEm: '2026-10-01T11:00:00.000Z', motorista: 'José', placa: 'ABC1D23', codigoRastreamento: 'R-1' };
+  falso(resposta(202, { operationId: 'urn:uuid:op' }), resposta(200, { estado: 'PUBLICADO' }), resposta(200, { vestigio: { id: '1', estado: 'EmTransporte' } }));
+  await http.registrarEvento({ vestigioId: '1', tipo: 'transferir', destinoId: '2', transporte });
+  assert.deepEqual(JSON.parse(chamadas[0].body), { tipo: 'transferir', destinoId: '2', transporte });
+});

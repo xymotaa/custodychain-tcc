@@ -2,7 +2,7 @@
 // Dados sintéticos de demonstração. Processos identificados só por pseudônimo.
 // Senha fixa de demo é exibida no login e NÃO é credencial real.
 import { aplicarEvento, criarVestigio, hashDoVestigio, TIPOS_EVENTO } from './mockCore.js';
-import { PERFIS } from '../policy.js';
+import { PERFIS, CARGOS } from '../policy.js';
 import { sha256Hex } from '../crypto/hash.js';
 
 export const SENHA_DEMO = 'demo2026';
@@ -12,7 +12,7 @@ export const USUARIOS_SEED = [
   { id: 'u-central', nome: 'Carlos da Central', login: 'central', perfil: PERFIS.CENTRAL },
   { id: 'u-coletor', nome: 'Clara Coletora', login: 'coletor', perfil: PERFIS.COLETOR },
   { id: 'u-perito', nome: 'Paulo Perito', login: 'perito', perfil: PERFIS.PERITO },
-  { id: 'u-externo', nome: 'Elisa do Órgão Externo', login: 'externo', perfil: PERFIS.EXTERNO },
+  { id: 'u-externo', nome: 'Elisa do Órgão Externo', login: 'externo', perfil: PERFIS.EXTERNO, cargo: CARGOS.JUIZ },
 ].map((u) => ({ ...u, senha: SENHA_DEMO }));
 
 export const PROCESSOS_SEED = [

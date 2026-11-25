@@ -25,7 +25,7 @@ const USUARIOS_DEMO = [
   { login: 'central', nome: 'Central de Custódia (demo)', perfil: 'central', metodo: 'did:legal:custodian' },
   { login: 'coletor', nome: 'Agente Coletor (demo)', perfil: 'coletor', metodo: 'did:legal:delegate' },
   { login: 'perito', nome: 'Perito (demo)', perfil: 'perito', metodo: 'did:legal:expert' },
-  { login: 'externo', nome: 'Órgão Externo (demo)', perfil: 'externo', metodo: 'did:legal:judge' },
+  { login: 'externo', nome: 'Órgão Externo (demo)', perfil: 'externo', cargo: 'JUIZ', metodo: 'did:legal:judge' },
 ];
 
 describe('E2E usuários (wallet + gateway + chaincode + MySQL reais)', {
@@ -85,7 +85,7 @@ describe('E2E usuários (wallet + gateway + chaincode + MySQL reais)', {
     test(`cria ${demo.login} via API e confirma DID ATIVO + VC válida no ledger`, async () => {
       const existente = await repositorio.buscarPorLogin(demo.login);
       if (!existente || existente.situacao !== 'ATIVO') {
-        const resposta = await chamar('POST', '/api/usuarios', { login: demo.login, nome: demo.nome, perfil: demo.perfil, senha: senhaInicial }, cookieAdmin);
+        const resposta = await chamar('POST', '/api/usuarios', { login: demo.login, nome: demo.nome, perfil: demo.perfil, cargo: demo.cargo, senha: senhaInicial }, cookieAdmin);
         assert.equal(resposta.status, 202, JSON.stringify(resposta.corpo));
         await aguardarOperacoes(resposta.corpo.operacoes, cookieAdmin);
       }

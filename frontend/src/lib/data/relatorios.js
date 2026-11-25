@@ -42,7 +42,7 @@ export function montarComprovante({ vestigio, processo, eventos, integridade, la
       const doLedger = dadosDoLedger.get(evento.seq);
       return {
         seq: evento.seq, tipo: evento.tipo, em: evento.em, autorNome: evento.autorNome, de: evento.de ?? null, para: evento.para,
-        hash: evento.hash, confirmado: evento.confirmado !== false,
+        hash: evento.hash, confirmado: evento.confirmado !== false, transporte: evento.detalhes?.transporte ?? null,
         txId: doLedger?.txId ?? evento.txId ?? null, bloco: doLedger?.bloco ?? evento.bloco ?? null,
         integro: doLedger?.ok ?? null,
       };

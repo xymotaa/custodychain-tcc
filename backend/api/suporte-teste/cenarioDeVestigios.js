@@ -20,8 +20,8 @@ const comPilha = async (opcoes, corpo) => {
 };
 
 /** Cria o usuário pelo admin, troca a senha provisória e devolve o cookie já liberado. */
-async function usuarioPronto(api, cookieAdmin, login, perfil, nome = 'Fulano de Tal') {
-  const criado = await api.chamar('POST', '/api/usuarios', { corpo: { nome, senha: SENHA_INICIAL, login, perfil }, cookie: cookieAdmin });
+async function usuarioPronto(api, cookieAdmin, login, perfil, nome = 'Fulano de Tal', cargo = perfil === 'externo' ? 'JUIZ' : undefined) {
+  const criado = await api.chamar('POST', '/api/usuarios', { corpo: { nome, senha: SENHA_INICIAL, login, perfil, cargo }, cookie: cookieAdmin });
   assert.equal(criado.status, 202, JSON.stringify(criado.corpo));
   await api.drenar();
   const cookie = await api.cookieDeEntrada(login, SENHA_INICIAL);

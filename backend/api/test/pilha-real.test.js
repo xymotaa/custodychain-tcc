@@ -25,7 +25,7 @@ test('cada perfil: DID registrado, ativado e VC emitida de verdade; o usuário e
     const cookie = await api.cookieDeEntrada();
     const perfis = [['central', 'did:legal:custodian', 'CUSTODIA'], ['coletor', 'did:legal:delegate', 'COLETOR'],
       ['perito', 'did:legal:expert', 'PERITO'], ['externo', 'did:legal:judge', 'EXTERNO'], ['administrador', 'did:legal:admin', 'ADMIN']];
-    for (const [perfil] of perfis) assert.equal((await criar(api, cookie, { login: `u-${perfil}`, perfil })).status, 202, perfil);
+    for (const [perfil] of perfis) assert.equal((await criar(api, cookie, { login: `u-${perfil}`, perfil, ...(perfil === 'externo' ? { cargo: 'JUIZ' } : {}) })).status, 202, perfil);
     await api.drenar();
 
     for (const [perfil, metodo, codigoVc] of perfis) {

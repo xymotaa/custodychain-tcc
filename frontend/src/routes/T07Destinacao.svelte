@@ -24,7 +24,7 @@
   import { ESTADOS } from '../lib/domain/estados.js';
   import { TIPOS_DE_DESTINACAO } from '../lib/domain/vestigio.js';
   import { sha256DeArquivo } from '../lib/crypto/hash.js';
-  import { pode } from '../lib/policy.js';
+  import { pode, podeResponderDestinacao } from '../lib/policy.js';
   import { ROTULO_DESTINACAO, formatarTamanho } from '../lib/format.js';
   import { sessao } from '../lib/stores/session.js';
 
@@ -33,7 +33,7 @@
   const opcoesTipo = TIPOS_DE_DESTINACAO.map((valor) => ({ valor, rotulo: ROTULO_DESTINACAO[valor] }));
 
   const podeSolicitar = $derived(pode($sessao.perfil, 'solicitarDestinacao'));
-  const podeResponder = $derived(pode($sessao.perfil, 'autorizarDestinacao'));
+  const podeResponder = $derived(podeResponderDestinacao($sessao));
   const vestigios = $derived(carga.dados?.vestigios ?? []);
   const paraSolicitar = $derived(vestigios.filter((v) => v.estado === ESTADOS.ARMAZENADO && v.responsavelId === $sessao.id && !v.destinacao));
   const aguardando = $derived(vestigios.filter((v) => v.estado === ESTADOS.ARMAZENADO && v.destinacao?.situacao === 'SOLICITADA'));
@@ -150,6 +150,9 @@
       </Card>
     {/if}
 
+    {#if $sessao.perfil === 'externo' && !podeResponder}
+      <p class="text-sm text-muted">Seu cargo consulta as destinações, mas somente o juiz aprova ou recusa.</p>
+    {/if}
     <Card titulo="Solicitações aguardando resposta" semPadding>
       {#if aguardando.length === 0}
         <div class="p-3"><EmptyState icone="clipboard-check" titulo="Nenhuma solicitação aguardando resposta" descricao="Quando a Central solicitar uma destinação, ela aparecerá aqui." /></div>

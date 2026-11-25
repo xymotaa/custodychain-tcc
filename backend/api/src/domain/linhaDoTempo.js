@@ -11,11 +11,11 @@ const DESCRICOES = Object.freeze({
     tipo: 'cadastro', de: ESTADOS_DO_VESTIGIO.RECONHECIDO, para: ESTADOS_DO_VESTIGIO.COLETADO, detalhes: {},
   }),
   [EVENTOS.VESTIGIO_REMESSA_CRIAR]: (c) => ({
-    tipo: 'transferir', de: c.de, para: c.para, detalhes: { origemId: c.autorId, destinoId: c.destinoId },
+    tipo: 'transferir', de: c.de, para: c.para, detalhes: { origemId: c.autorId, destinoId: c.destinoId, ...(c.transporte ? { transporte: c.transporte } : {}) },
   }),
   // A conferência de lacre mostra só o resultado: o número digitado nunca foi gravado (D8).
   [EVENTOS.VESTIGIO_REMESSA_RECEBER]: (c) => ({
-    tipo: 'receber', de: c.de, para: c.para, detalhes: { origemId: c.origemId, lacreConferido: c.lacreConfere },
+    tipo: 'receber', de: c.de, para: c.para, detalhes: { origemId: c.origemId, lacreConferido: c.lacreConfere, ...(c.chegada ? { transporte: c.chegada } : {}) },
   }),
   [EVENTOS.VESTIGIO_REMESSA_RECUSAR]: (c) => ({
     tipo: 'recusar', de: c.de, para: c.para, detalhes: { origemId: c.origemId, justificativa: c.motivo },

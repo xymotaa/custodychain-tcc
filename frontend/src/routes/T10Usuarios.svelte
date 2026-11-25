@@ -15,7 +15,7 @@
   import { criarCarga } from '../lib/ui/carga.svelte.js';
   import { avisar } from '../lib/ui/toast.js';
   import { listarUsuarios, criarUsuario, revogarPermissao, resetarSenha, suportaAdministracaoDeUsuarios } from '../lib/data/index.js';
-  import { PERFIS, ROTULO_PERFIL } from '../lib/policy.js';
+  import { PERFIS, ROTULO_PERFIL, CARGOS, ROTULO_CARGO } from '../lib/policy.js';
   import { sessao } from '../lib/stores/session.js';
 
   const carga = criarCarga(listarUsuarios);
@@ -23,14 +23,17 @@
     { chave: 'nome', rotulo: 'Nome' },
     { chave: 'login', rotulo: 'Usuário' },
     { chave: 'perfil', rotulo: 'Perfil' },
+    { chave: 'cargo', rotulo: 'Cargo' },
   ];
   const opcoesPerfil = Object.values(PERFIS).map((p) => ({ valor: p, rotulo: ROTULO_PERFIL[p] }));
+  const opcoesCargo = Object.values(CARGOS).map((c) => ({ valor: c, rotulo: ROTULO_CARGO[c] }));
 
   let aberto = $state(false);
   let nome = $state('');
   let login = $state('');
   let senha = $state('');
   let perfil = $state('');
+  let cargo = $state('');
   let erro = $state('');
   let enviando = $state(false);
 
@@ -79,7 +82,7 @@
   }
 
   function abrir() {
-    nome = login = senha = perfil = erro = '';
+    nome = login = senha = perfil = cargo = erro = '';
     aberto = true;
   }
 
@@ -89,9 +92,13 @@
       erro = 'Selecione o perfil.';
       return;
     }
+    if (perfil === PERFIS.EXTERNO && !cargo) {
+      erro = 'Selecione o cargo do usuário externo.';
+      return;
+    }
     enviando = true;
     try {
-      await criarUsuario({ nome, login, senha, perfil });
+      await criarUsuario({ nome, login, senha, perfil, ...(perfil === PERFIS.EXTERNO ? { cargo } : {}) });
       aberto = false;
       avisar('sucesso', 'Usuário criado. O perfil vem do cadastro e define o menu.');
       await carga.recarregar();
@@ -118,6 +125,7 @@
     <DataTable {colunas} linhas={carga.dados} rotuloTabela="Usuários" moldura={false}>
       {#snippet celula(u, coluna)}
         {#if coluna.chave === 'perfil'}{ROTULO_PERFIL[u.perfil]}
+        {:else if coluna.chave === 'cargo'}{u.cargo ? ROTULO_CARGO[u.cargo] : '—'}
         {:else if coluna.chave === 'login'}<span class="font-mono text-xs">{u.login}</span>
         {:else if coluna.chave === 'nome'}{u.nome}{#if u.simulado !== false}<span class="ml-2"><SimuladoBadge /></span>{/if}{#if u.situacao === 'GERADO'}<span class="ml-2 text-xs text-muted">Ativação pendente</span>{/if}
         {:else}{u[coluna.chave]}{/if}
@@ -160,6 +168,9 @@
     <Input rotulo="Usuário (login)" bind:value={login} autocomplete="off" obrigatorio />
     <Input rotulo="Senha" type="password" bind:value={senha} autocomplete="new-password" ajuda="Na demonstração, use apenas senhas fictícias." obrigatorio />
     <Select rotulo="Perfil" opcoes={opcoesPerfil} bind:value={perfil} obrigatorio />
+    {#if perfil === PERFIS.EXTERNO}
+      <Select rotulo="Cargo" opcoes={opcoesCargo} bind:value={cargo} ajuda="Somente o juiz aprova ou recusa destinação; os demais cargos consultam, verificam e geram relatório." obrigatorio />
+    {/if}
     {#if erro}<p role="alert" class="text-sm font-medium text-danger">{erro}</p>{/if}
   </form>
   {#snippet rodape()}

@@ -56,12 +56,12 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
     listar: async () => [...usuarios.values()],
     buscarMetodoDid: async (perfilCodigo) => METODO_DID_POR_PERFIL[perfilCodigo] ?? null,
     travarPorId: async (id) => usuarios.get(String(id)) ?? null,
-    async criarGerado({ perfilCodigo, login, nome, did, senhaHash }) {
+    async criarGerado({ perfilCodigo, login, nome, did, senhaHash, cargo = null }) {
       if ([...usuarios.values()].some((u) => u.login === login || u.did === did)) throw duplicado('login ou did já existe');
       const id = String(proximo.usuario++);
       usuarios.set(id, {
         id, login, nome, did, senhaHash, deveTrocarSenha: true, keyId: null, publicKeyMultibase: null,
-        identidadeEstado: 'DESCONHECIDA', situacao: 'GERADO', perfilCodigo, metodoDid: METODO_DID_POR_PERFIL[perfilCodigo],
+        identidadeEstado: 'DESCONHECIDA', situacao: 'GERADO', perfilCodigo, cargo, metodoDid: METODO_DID_POR_PERFIL[perfilCodigo],
       });
       return id;
     },
@@ -327,7 +327,7 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
 
   const custodia = {
     movimentacoes, pericias, laudos, armazenamentos, descartes,
-    async inserirRemessa({ vestigioId, origemId, destinoId, criadoPorId, estadoAnterior, remessaOperationId, saidaEm }) {
+    async inserirRemessa({ vestigioId, origemId, destinoId, criadoPorId, estadoAnterior, remessaOperationId, saidaEm, transporte = null }) {
       if (movimentacoes.some((m) => m.remessaOperationId === remessaOperationId)) {
         throw duplicado("Duplicate entry for key 'movimentacao.uq_movimentacao_remessa_operation'");
       }
@@ -335,16 +335,16 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
       movimentacoes.push({
         id, vestigioId: String(vestigioId), tipo: 'REMESSA', etapa: 6, situacao: 'PENDENTE', origemId: String(origemId), destinoId: String(destinoId),
         criadoPorId: String(criadoPorId), aprovadoPorId: null, motivoRecusa: null, estadoAnterior, remessaOperationId,
-        lacreConfere: null, dataHoraSaida: saidaEm, dataHoraChegada: null,
+        lacreConfere: null, dataHoraSaida: saidaEm, dataHoraChegada: null, transporte, chegada: null,
       });
       return id;
     },
-    async projetarRemessaAceita({ id, aprovadoPorId, lacreConfere, em }) {
+    async projetarRemessaAceita({ id, aprovadoPorId, lacreConfere, em, chegada = null }) {
       const m = movimentacoes.find((x) => x.id === String(id));
       if (m?.situacao !== 'PENDENTE') return;
       // Mesmo CHECK do banco (ck_movimentacao_rn16): quem criou não aprova.
       if (String(aprovadoPorId) === m.criadoPorId) throw new Error('ck_movimentacao_rn16');
-      Object.assign(m, { situacao: 'ACEITA', aprovadoPorId: String(aprovadoPorId), lacreConfere, dataHoraChegada: em });
+      Object.assign(m, { situacao: 'ACEITA', aprovadoPorId: String(aprovadoPorId), lacreConfere, dataHoraChegada: chegada ? new Date(chegada.chegadaEm) : em, chegada });
     },
     async projetarRemessaRecusada({ id, recusadaPorId, motivo, em }) {
       const m = movimentacoes.find((x) => x.id === String(id));

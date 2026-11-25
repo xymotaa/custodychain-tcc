@@ -27,6 +27,8 @@ const { TIPOS_DE_OPERACAO, EVENTOS, eventoNumerado } = require('../domain/tiposD
 const { hashCanonico } = require('../../../shared/c14n.cjs');
 const { comWallet } = require('./errosDeServico');
 const { nomeSeguroDeArquivo } = require('../domain/nomeDeArquivo');
+const { podeAutorizarDestinacaoPeloCargo } = require('../domain/cargos');
+const { normalizarTransporteDeSaida, normalizarTransporteDeChegada, hashDoTransporte } = require('../domain/transporte');
 const {
   exigirVestigio, exigirCredencialVigente, exigirDescricaoDeAnexo, exigirAnexoEnviado, PADRAO_ID,
 } = require('./precondicoes');
@@ -99,6 +101,13 @@ function exigirRespondenteDistinto(destinacao, ator) {
   }
 }
 
+/** Só o cargo de juiz decide a destinação (camada de aplicação: o chaincode só conhece o perfil EXTERNO). */
+function exigirCargoQueAutoriza(ator) {
+  if (!podeAutorizarDestinacaoPeloCargo(ator)) {
+    throw proibido('CARGO_SEM_PERMISSAO', 'Somente o juiz pode aprovar ou recusar a destinação.');
+  }
+}
+
 function criarCasosDeUsoDeCustodia({
   unidade, carteira, armazem, acordarWorker = () => {}, aoPerderSessao = () => {},
   agora = () => new Date(), gerarUuid = () => crypto.randomUUID(), gerarNonce,
@@ -123,19 +132,22 @@ function criarCasosDeUsoDeCustodia({
   //   se há o que gravar na TX1, `gravarIntencao(tx, contexto)` devolvendo campos extras do comando.
   const ESPECIFICACOES = {
     transferir: {
-      acao: 'movimentar', operacao: 'REMESSA_CRIAR', evento: EVENTOS.VESTIGIO_REMESSA_CRIAR, parametros: ['destinoId'],
+      acao: 'movimentar', operacao: 'REMESSA_CRIAR', evento: EVENTOS.VESTIGIO_REMESSA_CRIAR, parametros: ['destinoId', 'transporte'],
       async preparar({ vestigio, ator, parametros }) {
         exigirCustodiante(vestigio, ator);
         exigirTransicao(vestigio, E.EM_TRANSPORTE);
         exigirLacreIntacto(vestigio);
         const { destino, credencialId } = await exigirDestinatarioApto(parametros.destinoId, ator);
+        // Dados de transporte (RF13): opcionais na API; no ledger vai só o hash (RN15), fora do hashVestigio.
+        const transporte = parametros.transporte === undefined ? null : normalizarTransporteDeSaida(parametros.transporte, agora());
         return {
-          payload: { destinoDid: destino.did, destinoCredencialId: credencialId },
-          comando: { autorId: ator.id, destinoId: destino.id, de: vestigio.estado, para: E.EM_TRANSPORTE },
+          payload: { destinoDid: destino.did, destinoCredencialId: credencialId, ...(transporte ? { transporteHash: hashDoTransporte(transporte) } : {}) },
+          comando: { autorId: ator.id, destinoId: destino.id, de: vestigio.estado, para: E.EM_TRANSPORTE, ...(transporte ? { transporte } : {}) },
           async gravarIntencao(tx, { envelope }) {
             const movimentacaoId = await tx.custodia.inserirRemessa({
               vestigioId: vestigio.id, origemId: ator.id, destinoId: destino.id, criadoPorId: ator.id,
-              estadoAnterior: vestigio.estado, remessaOperationId: envelope.operationId, saidaEm: agora(),
+              estadoAnterior: vestigio.estado, remessaOperationId: envelope.operationId,
+              saidaEm: transporte ? new Date(transporte.saidaEm) : agora(), transporte,
             });
             return { movimentacaoId };
           },
@@ -144,18 +156,20 @@ function criarCasosDeUsoDeCustodia({
     },
 
     receber: {
-      acao: 'receber', operacao: 'REMESSA_RECEBER', evento: EVENTOS.VESTIGIO_REMESSA_RECEBER, parametros: ['lacreInformado'],
+      acao: 'receber', operacao: 'REMESSA_RECEBER', evento: EVENTOS.VESTIGIO_REMESSA_RECEBER, parametros: ['lacreInformado', 'transporte'],
       async preparar({ vestigio, ator, parametros }) {
         const remessa = exigirRemessaParaMim(vestigio, ator);
         if (!textoValido(parametros.lacreInformado, LIMITE_LACRE)) throw requisicaoInvalida('Informe o número do lacre conferido.');
         // O número digitado é usado só nesta comparação: não vai ao banco, ao comando nem ao ledger.
         // R1: confere-se o lacre VIGENTE (o do cadastro pode ter sido substituído numa reselagem).
         const lacreConfere = lacresConferem(vestigio.lacreVigente, parametros.lacreInformado);
+        // Dados da chegada (RF14): opcionais na API; no ledger vai só o hash (RN15).
+        const chegada = parametros.transporte === undefined ? null : normalizarTransporteDeChegada(parametros.transporte, agora());
         return {
-          payload: { remessaOperationId: remessa.remessaOperationId, lacreConfere },
+          payload: { remessaOperationId: remessa.remessaOperationId, lacreConfere, ...(chegada ? { transporteHash: hashDoTransporte(chegada) } : {}) },
           comando: {
             autorId: ator.id, movimentacaoId: remessa.movimentacaoId, origemId: remessa.origemId, lacreConfere,
-            de: E.EM_TRANSPORTE, para: estadoAposRecebimento(remessa.estadoAnterior, lacreConfere),
+            de: E.EM_TRANSPORTE, para: estadoAposRecebimento(remessa.estadoAnterior, lacreConfere), ...(chegada ? { chegada } : {}),
           },
         };
       },
@@ -288,6 +302,7 @@ function criarCasosDeUsoDeCustodia({
     aprovarDestinacao: {
       acao: 'autorizarDestinacao', operacao: 'DESTINACAO_APROVAR', evento: EVENTOS.VESTIGIO_DESTINACAO_APROVAR, parametros: [],
       async preparar({ vestigio, ator }) {
+        exigirCargoQueAutoriza(ator);
         const destinacao = exigirSolicitacaoAguardando(vestigio);
         exigirRespondenteDistinto(destinacao, ator);
         return {
@@ -304,6 +319,7 @@ function criarCasosDeUsoDeCustodia({
       acao: 'autorizarDestinacao', operacao: 'DESTINACAO_RECUSAR', evento: EVENTOS.VESTIGIO_DESTINACAO_RECUSAR,
       parametros: ['justificativa'],
       async preparar({ vestigio, ator, parametros }) {
+        exigirCargoQueAutoriza(ator);
         const destinacao = exigirSolicitacaoAguardando(vestigio);
         exigirRespondenteDistinto(destinacao, ator);
         const { justificativa } = parametros;
@@ -410,7 +426,20 @@ function criarCasosDeUsoDeCustodia({
       .map((usuario) => ({ id: usuario.id, nome: usuario.nome, perfil: perfilParaFrontend(usuario.perfilCodigo) }));
   }
 
-  return { registrarEvento, listarDestinatarios };
+  /**
+   * T-04: confere o lacre ANTES de registrar o recebimento, sem gravar nada (nem auditoria). Responde só o booleano
+   * (D8: o número do lacre registrado nunca sai da API) e só a quem pode receber esta remessa, o que limita o uso
+   * da consulta como oráculo do número.
+   */
+  async function conferirLacre({ ator, vestigioId, lacreInformado }) {
+    exigirPermissao(ator, 'receber');
+    if (!textoValido(lacreInformado, LIMITE_LACRE)) throw requisicaoInvalida('Informe o número do lacre conferido.');
+    const vestigio = await exigirVestigio(unidade, vestigioId);
+    exigirRemessaParaMim(vestigio, ator);
+    return { confere: lacresConferem(vestigio.lacreVigente, lacreInformado) };
+  }
+
+  return { registrarEvento, listarDestinatarios, conferirLacre };
 }
 
 module.exports = { criarCasosDeUsoDeCustodia };

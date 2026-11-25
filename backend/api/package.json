@@ -15,7 +15,8 @@
     "gateway:get": "node --env-file-if-exists=../.env scripts/consulta-gateway.js",
     "e2e:usuarios": "CCTCC_E2E=1 node --env-file-if-exists=../.env --test test/e2e-usuarios.test.js",
     "e2e:vestigios": "CCTCC_E2E=1 node --env-file-if-exists=../.env --test test/e2e-vestigios.test.js",
-    "e2e:ciclo": "CCTCC_E2E=1 node --env-file-if-exists=../.env --test test/e2e-ciclo.test.js"
+    "e2e:ciclo": "CCTCC_E2E=1 node --env-file-if-exists=../.env --test test/e2e-ciclo.test.js",
+    "medir:latencia": "node --env-file-if-exists=../.env scripts/latencia.js"
   },
   "dependencies": {
     "express": "^4.21.1",

@@ -106,7 +106,7 @@ describe('E2E ciclo de custódia (wallet + gateway + chaincode + MySQL reais)', 
     const novoLogin = `e2e-${papel}-${sufixo}`;
     const provisoria = senhaGerada();
     const criado = await chamar('POST', '/api/usuarios', {
-      corpo: { nome: `E2E ${papel} ${sufixo}`, login: novoLogin, senha: provisoria, perfil: PAPEIS[papel] }, cookie: sessoes.admin,
+      corpo: { nome: `E2E ${papel} ${sufixo}`, login: novoLogin, senha: provisoria, perfil: PAPEIS[papel], ...(papel === 'externo' ? { cargo: 'JUIZ' } : {}) }, cookie: sessoes.admin,
     });
     assert.equal(criado.status, 202, JSON.stringify(criado.corpo));
     for (const { operationId } of criado.corpo.operacoes) await aguardarOperacao(operationId, sessoes.admin);

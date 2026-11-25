@@ -87,9 +87,9 @@ test('toda ação de permissions.js existe em policy.js com os mesmos perfis, e 
 
 test('D3: a destinação é solicitada pela Central e aprovada somente por quem a matriz do documento v3.0 autoriza (Admin e Externo)', () => {
   assert.deepEqual(ACOES_POR_PERFIL.solicitarDestinacao, ['CUSTODIA']);
-  assert.deepEqual([...ACOES_POR_PERFIL.autorizarDestinacao].sort(), ['ADMIN', 'EXTERNO']);
-  assert.deepEqual([...politica.OPERACOES.DESTINACAO_APROVAR.perfis].sort(), ['ADMIN', 'EXTERNO']);
-  assert.deepEqual([...politica.OPERACOES.DESTINACAO_RECUSAR.perfis].sort(), ['ADMIN', 'EXTERNO']);
+  assert.deepEqual([...ACOES_POR_PERFIL.autorizarDestinacao].sort(), ['EXTERNO']);
+  assert.deepEqual([...politica.OPERACOES.DESTINACAO_APROVAR.perfis].sort(), ['EXTERNO']);
+  assert.deepEqual([...politica.OPERACOES.DESTINACAO_RECUSAR.perfis].sort(), ['EXTERNO']);
 });
 
 test('os códigos CC_* novos do chaincode estão no contrato de erros que o gateway e a outbox leem', () => {

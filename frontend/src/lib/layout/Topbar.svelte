@@ -3,7 +3,7 @@
   import Icon from '../ui/Icon.svelte';
   import { sessao } from '../stores/session.js';
   import { gavetaAberta } from '../stores/ui.js';
-  import { ROTULO_PERFIL } from '../policy.js';
+  import { rotuloDoUsuario } from '../policy.js';
   import SimuladoBadge from '../ui/SimuladoBadge.svelte';
   import { ehSimulado } from '../data/index.js';
 
@@ -43,7 +43,7 @@
         <span class="grid h-9 w-9 place-items-center rounded-full bg-primary text-sm font-semibold text-primary-fg" aria-hidden="true">{iniciais}</span>
         <div class="leading-tight">
           <p class="max-w-56 truncate text-sm font-semibold">{$sessao.nome}</p>
-          <p class="mt-0.5 inline-block rounded border border-primary/40 px-1.5 text-[11px] font-medium text-primary">{ROTULO_PERFIL[$sessao.perfil]}</p>
+          <p class="mt-0.5 inline-block rounded border border-primary/40 px-1.5 text-[11px] font-medium text-primary">{rotuloDoUsuario($sessao)}</p>
         </div>
       </div>
     {/if}

@@ -1,7 +1,7 @@
 // Autoria: Lucas Barros Mota (2026)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PERFIS as P, menuDoPerfil, pode, pendenciasDoPerfil } from './policy.js';
+import { PERFIS as P, menuDoPerfil, pode, pendenciasDoPerfil, podeResponderDestinacao, rotuloDoUsuario } from './policy.js';
 
 const caminhos = (perfil) => menuDoPerfil(perfil).map((i) => i.caminho);
 
@@ -42,7 +42,7 @@ test('ações do vestígio dependem de perfil, estado e responsável', async () 
 test('D3: a Central solicita e Admin e Externo (e só eles) autorizam; o Arquivo é de quem verifica', () => {
   assert.deepEqual(['solicitarDestinacao', 'autorizarDestinacao', 'consultarArquivo'].map((acao) => [acao, Object.values(P).filter((p) => pode(p, acao)).sort()]), [
     ['solicitarDestinacao', [P.CENTRAL]],
-    ['autorizarDestinacao', [P.ADMINISTRADOR, P.EXTERNO].sort()],
+    ['autorizarDestinacao', [P.EXTERNO]],
     ['consultarArquivo', [P.ADMINISTRADOR, P.CENTRAL, P.PERITO, P.EXTERNO].sort()],
   ]);
 });
@@ -56,10 +56,22 @@ test('menu: Arquivo e Destinação aparecem só para quem tem alguma das ações
 
 test('painel: solicitação de destinação aguarda resposta de quem não a pediu', () => {
   const vestigios = [{ id: 'v1', estado: 'Armazenado', responsavelId: 'u-central', destinacao: { situacao: 'SOLICITADA', solicitanteId: 'u-central' } }];
-  const doExterno = pendenciasDoPerfil(P.EXTERNO, 'u-externo', vestigios).find((p) => p.rotulo === 'Destinação aguardando resposta');
+  const doExterno = pendenciasDoPerfil(P.EXTERNO, 'u-externo', vestigios, 'JUIZ').find((p) => p.rotulo === 'Destinação aguardando resposta');
   assert.equal(doExterno.vestigios.length, 1);
   assert.equal(doExterno.caminho, '/destinacao');
   assert.equal(pendenciasDoPerfil(P.CENTRAL, 'u-central', vestigios).find((p) => p.rotulo === 'Armazenados para destinar').vestigios.length, 0);
+});
+
+test('B2: só o Externo com cargo de juiz responde à destinação; o painel só avisa o juiz; o rótulo mostra o cargo', () => {
+  assert.equal(podeResponderDestinacao({ perfil: P.EXTERNO, cargo: 'JUIZ' }), true);
+  for (const cargo of ['MINISTERIO_PUBLICO', 'ADVOGADO', undefined]) assert.equal(podeResponderDestinacao({ perfil: P.EXTERNO, cargo }), false, String(cargo));
+  assert.equal(podeResponderDestinacao({ perfil: P.ADMINISTRADOR, cargo: 'JUIZ' }), false, 'o administrador nunca decide');
+  const vestigios = [{ id: 'v1', estado: 'Armazenado', responsavelId: 'u-central', destinacao: { situacao: 'SOLICITADA', solicitanteId: 'u-central' } }];
+  const rotulo = 'Destinação aguardando resposta';
+  assert.equal(pendenciasDoPerfil(P.EXTERNO, 'u-ext', vestigios, 'ADVOGADO').some((p) => p.rotulo === rotulo), false);
+  assert.equal(pendenciasDoPerfil(P.ADMINISTRADOR, 'u-adm', vestigios).some((p) => p.rotulo === rotulo), false);
+  assert.equal(rotuloDoUsuario({ perfil: P.EXTERNO, cargo: 'JUIZ' }), 'Órgão externo · Juiz');
+  assert.equal(rotuloDoUsuario({ perfil: P.PERITO }), 'Perito');
 });
 
 test('T-09: ações da perícia por estado; só o responsável, e só o Perito', async () => {

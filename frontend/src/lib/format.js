@@ -49,3 +49,33 @@ export const RESULTADO_DA_VERIFICACAO = Object.freeze({
   PENDENTE: { rotulo: 'Ancoragem pendente', icone: 'clock', classe: 'text-warning' },
   FALHA: { rotulo: 'Ancoragem falhou', icone: 'alert', classe: 'text-danger' },
 });
+
+const simOuNao = (valor) => (valor ? 'Sim' : 'Não');
+
+/** Dados de transporte (saída ou chegada) como pares [rótulo, valor] para a linha do tempo e os comprovantes. */
+export function linhasDoTransporte(transporte) {
+  if (!transporte) return [];
+  const linhas = [
+    ['Saída', transporte.saidaEm && formatarDataHora(transporte.saidaEm)],
+    ['Motorista', transporte.motorista],
+    ['Placa', transporte.placa],
+    ['Rastreamento', transporte.codigoRastreamento],
+    ['Chegada', transporte.chegadaEm && formatarDataHora(transporte.chegadaEm)],
+    ['Condições adequadas', transporte.condicoesAdequadas === undefined ? null : simOuNao(transporte.condicoesAdequadas)],
+    ['Intercorrência', transporte.houveIntercorrencia === undefined ? null : simOuNao(transporte.houveIntercorrencia)],
+    ['Descrição da intercorrência', transporte.descricaoIntercorrencia],
+  ];
+  return linhas.filter(([, valor]) => valor);
+}
+
+/** "AAAA-MM-DDTHH:mm" no fuso do navegador, o formato do <input type="datetime-local">. */
+export function instanteLocalAgora() {
+  const agora = new Date();
+  return new Date(agora.getTime() - agora.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+
+/** Valor de <input type="datetime-local"> para ISO 8601 UTC; texto inválido ou vazio resulta em ''. */
+export function paraIsoUtc(valorLocal) {
+  const instante = new Date(valorLocal);
+  return Number.isNaN(instante.getTime()) ? '' : instante.toISOString();
+}

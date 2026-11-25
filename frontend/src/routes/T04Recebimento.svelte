@@ -15,11 +15,13 @@
   import Icon from '../lib/ui/Icon.svelte';
   import { criarCarga } from '../lib/ui/carga.svelte.js';
   import { avisar } from '../lib/ui/toast.js';
-  import { registrarEvento } from '../lib/data/index.js';
+  import Select from '../lib/ui/Select.svelte';
+  import { registrarEvento, conferirLacre } from '../lib/data/index.js';
   import { carregarVestigiosComContexto } from '../lib/data/consultas.js';
   import { ESTADOS } from '../lib/domain/estados.js';
   import { emTransitoPara } from '../lib/policy.js';
-  import { formatarDataHora } from '../lib/format.js';
+  import { formatarDataHora, instanteLocalAgora, paraIsoUtc } from '../lib/format.js';
+  import { chegadaNormalizada, errosDaChegada, LIMITE_INTERCORRENCIA } from '../lib/domain/transporte.js';
   import { sessao } from '../lib/stores/session.js';
 
   const JUSTIFICATIVA_MINIMA = 10;
@@ -33,9 +35,17 @@
     { chave: 'estado', rotulo: 'Estado' },
   ];
 
+  const OPCOES_SIM_NAO = [{ valor: 'sim', rotulo: 'Sim' }, { valor: 'nao', rotulo: 'Não' }];
+
   let dialogo = $state(null); // { modo: 'aceitar' | 'recusar', vestigio }
   let aberto = $state(false);
+  let etapa = $state('formulario'); // 'formulario' | 'divergencia' (aviso de lacre que não confere)
   let lacreInformado = $state('');
+  let chegadaEm = $state(instanteLocalAgora());
+  let condicoesAdequadas = $state('sim');
+  let houveIntercorrencia = $state('nao');
+  let descricaoIntercorrencia = $state('');
+  let errosDoTransporte = $state({});
   let justificativa = $state('');
   let erro = $state('');
   let enviando = $state(false);
@@ -45,8 +55,64 @@
 
   function abrir(modo, vestigio) {
     dialogo = { modo, vestigio };
-    lacreInformado = justificativa = erro = '';
+    lacreInformado = justificativa = erro = descricaoIntercorrencia = '';
+    chegadaEm = instanteLocalAgora();
+    condicoesAdequadas = 'sim';
+    houveIntercorrencia = 'nao';
+    errosDoTransporte = {};
+    etapa = 'formulario';
     aberto = true;
+  }
+
+  const chegadaDoFormulario = () => chegadaNormalizada({
+    chegadaEm: paraIsoUtc(chegadaEm), condicoesAdequadas: condicoesAdequadas === 'sim',
+    houveIntercorrencia: houveIntercorrencia === 'sim', descricaoIntercorrencia,
+  });
+
+  async function registrar(comando) {
+    const { modo, vestigio } = dialogo;
+    const registro = await registrarEvento(comando);
+    resultado = { modo, vestigio, estado: registro.para };
+    aberto = false;
+    await carga.recarregar();
+  }
+
+  /** O lacre é conferido ANTES de registrar (consulta sem efeito): se não bater, pede confirmação explícita. */
+  async function conferirEAceitar() {
+    const chegada = chegadaDoFormulario();
+    const errosDaChegadaAtual = {
+      ...(!chegada.chegadaEm && { chegadaEm: 'Informe a data e a hora da chegada.' }),
+      ...(chegada.chegadaEm && new Date(chegada.chegadaEm).getTime() > Date.now() && { chegadaEm: 'A chegada não pode estar no futuro.' }),
+      ...errosDaChegada({ houveIntercorrencia: chegada.houveIntercorrencia, descricaoIntercorrencia }),
+    };
+    errosDoTransporte = errosDaChegadaAtual;
+    if (!lacreInformado.trim()) {
+      erro = 'Informe o número do lacre conferido.';
+      return;
+    }
+    if (Object.keys(errosDaChegadaAtual).length) return;
+    const { confere } = await conferirLacre({ vestigioId: dialogo.vestigio.id, lacreInformado });
+    if (!confere) {
+      etapa = 'divergencia';
+      return;
+    }
+    await registrarRecebimento();
+  }
+
+  const registrarRecebimento = () => registrar({
+    vestigioId: dialogo.vestigio.id, tipo: 'receber', lacreInformado, transporte: chegadaDoFormulario(),
+  });
+
+  async function prosseguirMesmoAssim() {
+    enviando = true;
+    try {
+      await registrarRecebimento();
+    } catch (e) {
+      etapa = 'formulario';
+      erro = e.message;
+    } finally {
+      enviando = false;
+    }
   }
 
   async function confirmar(evento) {
@@ -56,19 +122,11 @@
       erro = `Informe uma justificativa com pelo menos ${JUSTIFICATIVA_MINIMA} caracteres.`;
       return;
     }
-    if (modo === 'aceitar' && !lacreInformado.trim()) {
-      erro = 'Informe o número do lacre conferido.';
-      return;
-    }
+    erro = '';
     enviando = true;
     try {
-      const comando = modo === 'aceitar'
-        ? { vestigioId: vestigio.id, tipo: 'receber', lacreInformado }
-        : { vestigioId: vestigio.id, tipo: 'recusar', justificativa };
-      const registro = await registrarEvento(comando);
-      resultado = { modo, vestigio, estado: registro.para };
-      aberto = false;
-      await carga.recarregar();
+      if (modo === 'aceitar') await conferirEAceitar();
+      else await registrar({ vestigioId: vestigio.id, tipo: 'recusar', justificativa });
     } catch (e) {
       erro = e.message;
     } finally {
@@ -125,23 +183,47 @@
   </Card>
 </div>
 
-<Modal bind:aberto titulo={dialogo?.modo === 'recusar' ? 'Recusar recebimento' : 'Conferir lacre e aceitar'}>
+<Modal bind:aberto titulo={dialogo?.modo === 'recusar' ? 'Recusar recebimento' : etapa === 'divergencia' ? 'Lacre não confere' : 'Conferir lacre e aceitar'}>
   {#if dialogo}
-    <form id="form-recebimento" onsubmit={confirmar} class="space-y-4" novalidate>
-      <p class="text-sm text-muted">
-        {dialogo.vestigio.rotuloRE} · {dialogo.vestigio.tipo}
-      </p>
-      {#if dialogo.modo === 'aceitar'}
-        <Input rotulo="Número do lacre conferido" bind:value={lacreInformado} ajuda="Digite o número lido no lacre físico. Se divergir do registrado, a custódia será marcada como comprometida." autocomplete="off" obrigatorio {erro} />
-      {:else}
-        <Textarea rotulo="Justificativa da recusa" bind:value={justificativa} ajuda="Obrigatória. O item volta ao estado anterior e ao responsável de origem." obrigatorio {erro} />
-      {/if}
-    </form>
+    {#if etapa === 'divergencia'}
+      <div role="alert" class="flex items-start gap-2 border border-l-4 border-border border-l-rose bg-surface p-3">
+        <span class="text-rose"><Icon nome="shield-alert" tamanho={18} /></span>
+        <p class="text-sm text-text">O lacre informado não confere com o registrado. Corrija se foi erro de digitação. Prosseguir mesmo assim torna a custódia comprometida.</p>
+      </div>
+    {:else}
+      <form id="form-recebimento" onsubmit={confirmar} class="space-y-4" novalidate>
+        <div class="rounded bg-surface-2 px-3 py-2 text-sm">
+          <p class="font-medium text-text"><span class="font-mono text-xs">{dialogo.vestigio.rotuloRE}</span> · {dialogo.vestigio.tipo}</p>
+          {#if dialogo.vestigio.descricao}<p class="mt-1 text-muted">{dialogo.vestigio.descricao}</p>{/if}
+        </div>
+        {#if dialogo.modo === 'aceitar'}
+          <Input rotulo="Número do lacre conferido" bind:value={lacreInformado} ajuda="Digite o número lido no lacre físico. Se divergir do registrado, você será avisado antes de concluir." autocomplete="off" obrigatorio {erro} />
+          <fieldset class="space-y-3 border-t border-border pt-3">
+            <legend class="text-sm font-semibold text-text">Dados da chegada (transporte)</legend>
+            <Input rotulo="Data e hora de chegada" type="datetime-local" bind:value={chegadaEm} max={instanteLocalAgora()} erro={errosDoTransporte.chegadaEm} obrigatorio />
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Select rotulo="Condições adequadas?" opcoes={OPCOES_SIM_NAO} bind:value={condicoesAdequadas} placeholder="Selecione" />
+              <Select rotulo="Houve intercorrência?" opcoes={OPCOES_SIM_NAO} bind:value={houveIntercorrencia} placeholder="Selecione" />
+            </div>
+            {#if houveIntercorrencia === 'sim'}
+              <Textarea rotulo="Descrição da intercorrência (opcional)" bind:value={descricaoIntercorrencia} linhas={2} maxlength={LIMITE_INTERCORRENCIA} erro={errosDoTransporte.descricaoIntercorrencia} />
+            {/if}
+          </fieldset>
+        {:else}
+          <Textarea rotulo="Justificativa da recusa" bind:value={justificativa} ajuda="Obrigatória. O item volta ao estado anterior e ao responsável de origem." obrigatorio {erro} />
+        {/if}
+      </form>
+    {/if}
   {/if}
   {#snippet rodape()}
-    <Button variante="secundaria" desabilitado={enviando} onclick={() => (aberto = false)}>Cancelar</Button>
-    <Button tipo="submit" form="form-recebimento" variante={dialogo?.modo === 'recusar' ? 'perigo' : 'primaria'} carregando={enviando}>
-      {dialogo?.modo === 'recusar' ? 'Confirmar recusa' : 'Confirmar recebimento'}
-    </Button>
+    {#if etapa === 'divergencia'}
+      <Button variante="secundaria" desabilitado={enviando} onclick={() => (etapa = 'formulario')}>Corrigir</Button>
+      <Button variante="secundaria" classe="border-rose text-rose" carregando={enviando} onclick={prosseguirMesmoAssim}>Prosseguir mesmo assim</Button>
+    {:else}
+      <Button variante="secundaria" desabilitado={enviando} onclick={() => (aberto = false)}>Cancelar</Button>
+      <Button tipo="submit" form="form-recebimento" variante={dialogo?.modo === 'recusar' ? 'perigo' : 'primaria'} carregando={enviando}>
+        {dialogo?.modo === 'recusar' ? 'Confirmar recusa' : 'Confirmar recebimento'}
+      </Button>
+    {/if}
   {/snippet}
 </Modal>

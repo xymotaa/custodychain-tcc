@@ -19,7 +19,7 @@
   import { navegar } from '../lib/router.js';
   import { relatorioDoProcesso, comprovanteDoVestigio } from '../lib/data/index.js';
   import { carregarVestigiosComContexto } from '../lib/data/consultas.js';
-  import { rotuloEvento, formatarUtc, RESULTADO_DA_VERIFICACAO } from '../lib/format.js';
+  import { rotuloEvento, formatarUtc, linhasDoTransporte, RESULTADO_DA_VERIFICACAO } from '../lib/format.js';
 
   let { params = {} } = $props();
 
@@ -155,6 +155,20 @@
           </table>
         </div>
       </Card>
+
+      {#if eventos.some((evento) => evento.transporte)}
+        <Card titulo="Dados de transporte (etapa 6)">
+          <ul class="space-y-2 text-sm">
+            {#each eventos.filter((evento) => evento.transporte) as evento (evento.seq)}
+              <li>
+                <span class="font-semibold">#{evento.seq} {rotuloEvento(evento.tipo)}</span>
+                <span class="text-muted"> · {linhasDoTransporte(evento.transporte).map(([rotulo, valor]) => `${rotulo}: ${valor}`).join(' · ')}</span>
+              </li>
+            {/each}
+          </ul>
+          <p class="mt-2 text-xs text-muted">No ledger consta apenas o hash destes dados; o texto fica no banco da aplicação.</p>
+        </Card>
+      {/if}
     </article>
   {/if}
 {:else}

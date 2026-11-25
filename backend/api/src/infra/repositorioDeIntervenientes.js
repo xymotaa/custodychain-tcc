@@ -9,7 +9,7 @@ const COLUNAS = `
   i.id, i.login, i.nome, i.did, i.senha_hash AS senhaHash, i.deve_trocar_senha AS deveTrocarSenha,
   i.key_id AS keyId, i.public_key_multibase AS publicKeyMultibase,
   i.identidade_estado AS identidadeEstado, i.situacao, p.codigo AS perfilCodigo, p.nome AS perfilNome,
-  p.metodo_did AS metodoDid`;
+  p.metodo_did AS metodoDid, i.cargo`;
 const BASE = `SELECT ${COLUNAS} FROM interveniente i JOIN perfil p ON p.id = i.perfil_id`;
 
 const paraUsuario = (linha) => (linha ? { ...linha, id: String(linha.id), deveTrocarSenha: Boolean(linha.deveTrocarSenha) } : null);
@@ -66,11 +66,11 @@ function criarRepositorioDeIntervenientes(executor) {
      * Cria o interveniente GERADO, sem chave e com troca de senha obrigatória. Reserva login e DID: lança
      * ER_DUP_ENTRY se qualquer um já existe.
      */
-    async criarGerado({ perfilCodigo, login, nome, did, senhaHash }) {
+    async criarGerado({ perfilCodigo, login, nome, did, senhaHash, cargo = null }) {
       const [resultado] = await executor.query(
-        `INSERT INTO interveniente (perfil_id, login, nome, did, senha_hash, deve_trocar_senha, identidade_estado, situacao)
-         SELECT id, ?, ?, ?, ?, 1, 'DESCONHECIDA', 'GERADO' FROM perfil WHERE codigo = ?`,
-        [login, nome, did, senhaHash, perfilCodigo],
+        `INSERT INTO interveniente (perfil_id, login, nome, did, senha_hash, deve_trocar_senha, identidade_estado, situacao, cargo)
+         SELECT id, ?, ?, ?, ?, 1, 'DESCONHECIDA', 'GERADO', ? FROM perfil WHERE codigo = ?`,
+        [login, nome, did, senhaHash, cargo, perfilCodigo],
       );
       return String(resultado.insertId);
     },

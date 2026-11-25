@@ -19,6 +19,15 @@ export const ROTULO_PERFIL = Object.freeze({
   [PERFIS.EXTERNO]: 'Órgão externo',
 });
 
+/** Cargo do usuário de perfil Externo (a API grava os mesmos códigos). Só o juiz decide a destinação. */
+export const CARGOS = Object.freeze({ JUIZ: 'JUIZ', MINISTERIO_PUBLICO: 'MINISTERIO_PUBLICO', ADVOGADO: 'ADVOGADO' });
+
+export const ROTULO_CARGO = Object.freeze({
+  [CARGOS.JUIZ]: 'Juiz',
+  [CARGOS.MINISTERIO_PUBLICO]: 'Ministério Público',
+  [CARGOS.ADVOGADO]: 'Advogado',
+});
+
 const { ADMINISTRADOR, CENTRAL, COLETOR, PERITO, EXTERNO } = PERFIS;
 
 export const ACOES = Object.freeze({
@@ -30,7 +39,7 @@ export const ACOES = Object.freeze({
   resselar: [PERITO], // R1: o lacre rompido ao iniciar a perícia é substituído antes de o vestígio seguir
   armazenar: [CENTRAL],
   solicitarDestinacao: [CENTRAL], // D3, etapa 1: a Central solicita anexando a decisão judicial
-  autorizarDestinacao: [ADMINISTRADOR, EXTERNO], // D3, etapa 2: aprovar ou recusar (distinto de quem solicitou, RN16)
+  autorizarDestinacao: [EXTERNO], // D3, etapa 2: aprovar ou recusar (distinto de quem solicitou, RN16)
   consultarArquivo: [ADMINISTRADOR, CENTRAL, PERITO, EXTERNO],
   verificar: [ADMINISTRADOR, CENTRAL, PERITO, EXTERNO],
   gerarRelatorio: [ADMINISTRADOR, CENTRAL, PERITO, EXTERNO], // T-08: relatório do processo e comprovante do vestígio
@@ -38,6 +47,12 @@ export const ACOES = Object.freeze({
 });
 
 export const pode = (perfil, acao) => Boolean(ACOES[acao]?.includes(perfil));
+
+/** Perfil + cargo: aprovar ou recusar destinação exige o perfil Externo com cargo de juiz (a API é quem decide). */
+export const podeResponderDestinacao = (usuario) => pode(usuario?.perfil, 'autorizarDestinacao') && usuario?.cargo === CARGOS.JUIZ;
+
+/** "Órgão externo · Juiz" para o Externo; só o perfil para os demais. */
+export const rotuloDoUsuario = (usuario) => (usuario?.cargo ? `${ROTULO_PERFIL[usuario.perfil]} · ${ROTULO_CARGO[usuario.cargo] ?? usuario.cargo}` : ROTULO_PERFIL[usuario?.perfil]);
 
 /** Rotas protegidas e entradas de menu. `menu` ausente = rota sem item na barra lateral. */
 export const ROTAS = Object.freeze([
@@ -67,7 +82,7 @@ export function menuDoPerfil(perfil) {
  * Pendências exibidas no painel. Cada item aponta para a tela onde se resolve.
  * @returns {{ rotulo: string, vestigios: object[], caminho: string }[]}
  */
-export function pendenciasDoPerfil(perfil, usuarioId, vestigios) {
+export function pendenciasDoPerfil(perfil, usuarioId, vestigios, cargo = null) {
   const minhasCustodias = (estado) =>
     vestigios.filter((v) => v.estado === estado && v.responsavelId === usuarioId);
   const todosEm = (estado) => vestigios.filter((v) => v.estado === estado);
@@ -89,11 +104,12 @@ export function pendenciasDoPerfil(perfil, usuarioId, vestigios) {
     ],
     [ADMINISTRADOR]: [
       { rotulo: 'Custódia comprometida', vestigios: todosEm(ESTADOS.CUSTODIA_COMPROMETIDA), caminho: '/verificador' },
-      { rotulo: 'Destinação aguardando resposta', vestigios: aguardandoDestinacao(vestigios, usuarioId), caminho: '/destinacao' },
     ],
     [EXTERNO]: [
       { rotulo: 'Custódia comprometida', vestigios: todosEm(ESTADOS.CUSTODIA_COMPROMETIDA), caminho: '/verificador' },
-      { rotulo: 'Destinação aguardando resposta', vestigios: aguardandoDestinacao(vestigios, usuarioId), caminho: '/destinacao' },
+      ...(cargo === CARGOS.JUIZ
+        ? [{ rotulo: 'Destinação aguardando resposta', vestigios: aguardandoDestinacao(vestigios, usuarioId), caminho: '/destinacao' }]
+        : []),
     ],
   };
   return regras[perfil] ?? [];

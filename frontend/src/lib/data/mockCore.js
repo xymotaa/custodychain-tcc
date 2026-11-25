@@ -8,7 +8,8 @@ import {
   dadosAncoraveis, gerarRotulos, exigirAprovadorDistinto, lacresConferem, TIPOS_DE_DESTINACAO, CATEGORIA_DO_TIPO,
 } from '../domain/vestigio.js';
 import { sha256DeObjeto, sha256Hex } from '../crypto/hash.js';
-import { pode } from '../policy.js';
+import { pode, CARGOS } from '../policy.js';
+import { errosDaSaida, saidaNormalizada, errosDaChegada, chegadaNormalizada } from '../domain/transporte.js';
 
 const HASH_INICIAL = '0'.repeat(64);
 const JUSTIFICATIVA_MINIMA = 10;
@@ -47,6 +48,11 @@ function exigir(condicao, mensagem) {
 
 function exigirAcao(ator, acao) {
   exigir(pode(ator.perfil, acao), 'Seu perfil não tem permissão para esta ação.');
+}
+
+/** Só o cargo de juiz decide a destinação (a API aplica a mesma regra). */
+function exigirJuiz(ator) {
+  exigir(ator.cargo === CARGOS.JUIZ, 'Somente o juiz pode aprovar ou recusar a destinação.');
 }
 
 function exigirTexto(valor, campo) {
@@ -111,7 +117,7 @@ export async function criarVestigio(base, entrada, ator, em) {
 }
 
 const comandos = {
-  async [TIPOS_EVENTO.TRANSFERIR](base, vestigio, ator, { destinoId }, em) {
+  async [TIPOS_EVENTO.TRANSFERIR](base, vestigio, ator, { destinoId, transporte }, em) {
     exigirAcao(ator, 'movimentar');
     exigir(vestigio.responsavelId === ator.id, 'Só o responsável pela custódia pode transferir o vestígio.');
     exigirLacreIntacto(vestigio);
@@ -121,15 +127,21 @@ const comandos = {
     exigir(pode(destino.perfil, 'receber'), 'O destinatário precisa ter perfil de recebimento.');
     const novoEstado = transitar(vestigio.estado, ESTADOS.EM_TRANSPORTE);
     const transferencia = { origemId: ator.id, destinoId, registradaPor: ator.id, em, estadoAnterior: vestigio.estado };
-    return { novoEstado, transferencia, detalhes: { origemId: ator.id, destinoId } };
+    if (transporte !== undefined) exigir(Object.keys(errosDaSaida(transporte, Date.parse(em))).length === 0, 'Dados de transporte inválidos.');
+    const detalhes = { origemId: ator.id, destinoId, ...(transporte ? { transporte: saidaNormalizada(transporte) } : {}) };
+    return { novoEstado, transferencia, detalhes };
   },
 
-  async [TIPOS_EVENTO.RECEBER](base, vestigio, ator, { lacreInformado }, em) {
+  async [TIPOS_EVENTO.RECEBER](base, vestigio, ator, { lacreInformado, transporte }, em) {
     const { transferencia } = exigirTransferenciaParaMim(vestigio, ator);
     exigirTexto(lacreInformado, 'o número do lacre conferido');
+    if (transporte !== undefined) {
+      exigir(typeof transporte.condicoesAdequadas === 'boolean' && typeof transporte.houveIntercorrencia === 'boolean'
+        && Object.keys(errosDaChegada(transporte, Date.parse(em))).length === 0, 'Dados de chegada inválidos.');
+    }
     const lacreConfere = lacresConferem(lacreVigenteDe(vestigio), lacreInformado);
     const novoEstado = transitar(vestigio.estado, estadoAposRecebimento(transferencia.estadoAnterior, lacreConfere));
-    const detalhes = { origemId: transferencia.origemId, lacreConferido: lacreConfere };
+    const detalhes = { origemId: transferencia.origemId, lacreConferido: lacreConfere, ...(transporte ? { transporte: chegadaNormalizada(transporte) } : {}) };
     // RN21: divergência fica registrada e não é revertida silenciosamente.
     if (!lacreConfere) Object.assign(detalhes, { lacreEsperado: lacreVigenteDe(vestigio), lacreInformado: lacreInformado.trim() });
     return { novoEstado, responsavelId: ator.id, transferencia: null, detalhes };
@@ -201,6 +213,7 @@ const comandos = {
   // vai a Descartado; o registro digital permanece (RN11).
   async [TIPOS_EVENTO.APROVAR_DESTINACAO](base, vestigio, ator) {
     exigirAcao(ator, 'autorizarDestinacao');
+    exigirJuiz(ator);
     const destinacao = exigirSolicitacaoAguardando(vestigio);
     exigirAprovadorDistinto(destinacao.solicitanteId, ator.id);
     return {
@@ -211,6 +224,7 @@ const comandos = {
 
   async [TIPOS_EVENTO.RECUSAR_DESTINACAO](base, vestigio, ator, { justificativa }) {
     exigirAcao(ator, 'autorizarDestinacao');
+    exigirJuiz(ator);
     const destinacao = exigirSolicitacaoAguardando(vestigio);
     exigirAprovadorDistinto(destinacao.solicitanteId, ator.id);
     exigir(typeof justificativa === 'string' && justificativa.trim().length >= JUSTIFICATIVA_MINIMA, `Informe uma justificativa com pelo menos ${JUSTIFICATIVA_MINIMA} caracteres.`);
@@ -224,6 +238,14 @@ function exigirTransferenciaParaMim(vestigio, ator) {
   exigir(vestigio.transferencia.destinoId === ator.id, 'Este vestígio foi enviado a outro responsável.');
   exigirAprovadorDistinto(vestigio.transferencia.registradaPor, ator.id);
   return vestigio;
+}
+
+/** T-04: confere o lacre ANTES de registrar o recebimento, sem gravar nada. Devolve só o booleano, como a API. */
+export function conferirLacreDaRemessa(base, vestigioId, lacreInformado, ator) {
+  const vestigio = obter(base, vestigioId);
+  exigirTransferenciaParaMim(vestigio, ator);
+  exigirTexto(lacreInformado, 'o número do lacre conferido');
+  return { confere: lacresConferem(lacreVigenteDe(vestigio), lacreInformado) };
 }
 
 function exigirSolicitacaoAguardando(vestigio) {

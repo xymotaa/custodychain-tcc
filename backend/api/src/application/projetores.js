@@ -32,7 +32,7 @@ function criarProjetoresDeCustodia(agora) {
     [EVENTOS.VESTIGIO_REMESSA_RECEBER]: async (tx, operacao) => {
       const comando = lerComando(operacao);
       await tx.custodia.projetarRemessaAceita({
-        id: comando.movimentacaoId, aprovadoPorId: comando.autorId, lacreConfere: comando.lacreConfere, em: agora(),
+        id: comando.movimentacaoId, aprovadoPorId: comando.autorId, lacreConfere: comando.lacreConfere, em: agora(), chegada: comando.chegada,
       });
       await mudarEstado(tx, comando, comando.autorId);
       await auditar(tx, comando.lacreConfere ? 'REMESSA_ACEITA' : 'LACRE_DIVERGENTE', comando);

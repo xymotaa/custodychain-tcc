@@ -19,22 +19,26 @@ function criarRepositorioDeCustodia(executor) {
     // ---------------------------------------------------------------- movimentacao (remessa, recebimento, recusa)
 
     /** A remessa nasce PENDENTE na TX1; `remessaOperationId` liga a linha à operação do ledger. */
-    async inserirRemessa({ vestigioId, origemId, destinoId, criadoPorId, estadoAnterior, remessaOperationId, saidaEm }) {
+    async inserirRemessa({ vestigioId, origemId, destinoId, criadoPorId, estadoAnterior, remessaOperationId, saidaEm, transporte = null }) {
       const [resultado] = await executor.query(
         `INSERT INTO movimentacao (vestigio_id, tipo, etapa, situacao, origem_id, destino_id, criado_por_id,
-           estado_anterior, remessa_operation_id, data_hora_saida)
-         VALUES (?, ?, ?, 'PENDENTE', ?, ?, ?, ?, ?, ?)`,
-        [vestigioId, TIPO_DA_REMESSA, ETAPA_DO_TRANSPORTE, origemId, destinoId, criadoPorId, estadoAnterior, remessaOperationId, saidaEm],
+           estado_anterior, remessa_operation_id, data_hora_saida, motorista, placa_veiculo, codigo_rastreamento)
+         VALUES (?, ?, ?, 'PENDENTE', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [vestigioId, TIPO_DA_REMESSA, ETAPA_DO_TRANSPORTE, origemId, destinoId, criadoPorId, estadoAnterior, remessaOperationId, saidaEm,
+          transporte?.motorista ?? null, transporte?.placa ?? null, transporte?.codigoRastreamento ?? null],
       );
       return String(resultado.insertId);
     },
 
     /** TX2 do recebimento. O número de lacre digitado NÃO chega aqui: só o resultado da conferência (RN21). */
-    async projetarRemessaAceita({ id, aprovadoPorId, lacreConfere, em }) {
+    async projetarRemessaAceita({ id, aprovadoPorId, lacreConfere, em, chegada = null }) {
       await executor.query(
-        `UPDATE movimentacao SET situacao = 'ACEITA', aprovado_por_id = ?, lacre_confere = ?, data_hora_chegada = ?
+        `UPDATE movimentacao SET situacao = 'ACEITA', aprovado_por_id = ?, lacre_confere = ?, data_hora_chegada = ?,
+                condicoes_adequadas = ?, houve_intercorrencia = ?, descricao_intercorrencia = ?
           WHERE id = ? AND situacao = 'PENDENTE'`,
-        [aprovadoPorId, lacreConfere ? 1 : 0, em, id],
+        [aprovadoPorId, lacreConfere ? 1 : 0, chegada ? new Date(chegada.chegadaEm) : em,
+          chegada ? Number(chegada.condicoesAdequadas) : null, chegada ? Number(chegada.houveIntercorrencia) : null,
+          chegada?.descricaoIntercorrencia ?? null, id],
       );
     },
 

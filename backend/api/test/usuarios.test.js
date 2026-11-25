@@ -122,7 +122,7 @@ test('cria um usuário de cada perfil com o método de DID do perfil', async () 
     const cookie = await api.cookieDeEntrada();
     const casos = [['coletor', 'did:legal:delegate'], ['perito', 'did:legal:expert'], ['externo', 'did:legal:judge'], ['administrador', 'did:legal:admin']];
     for (const [perfil, metodo] of casos) {
-      assert.equal((await criar(api, cookie, { ...NOVO, login: `u-${perfil}`, perfil })).status, 202, perfil);
+      assert.equal((await criar(api, cookie, { ...NOVO, login: `u-${perfil}`, perfil, ...(perfil === 'externo' ? { cargo: 'JUIZ' } : {}) })).status, 202, perfil);
       assert.ok(usuarioDe(api, `u-${perfil}`).did.startsWith(`${metodo}:`), perfil);
     }
     await api.drenar();
@@ -331,5 +331,26 @@ test('GET /api/operacoes/:id: dono e admin veem; outro usuário e id inválido r
     assert.equal((await api.chamar('GET', '/api/operacoes/qualquer-coisa', { cookie: cookieAdmin })).status, 404);
     assert.equal((await api.chamar('GET', '/api/operacoes/urn:uuid:00000000-0000-0000-0000-000000000000', { cookie: cookieAdmin })).status, 404);
     assert.equal((await api.chamar('GET', `/api/operacoes/${operationId}`)).status, 401);
+  });
+});
+
+test('B2: o cargo é obrigatório e válido para o Externo, proibido para os demais, e volta na sessão e na lista', async () => {
+  await comApi({}, async (api) => {
+    const cookie = await api.cookieDeEntrada();
+    for (const ruim of [{ cargo: undefined }, { cargo: 'DESEMBARGADOR' }, { cargo: 'juiz' }]) {
+      const resposta = await criar(api, cookie, { ...NOVO, login: 'u-ext', perfil: 'externo', ...ruim });
+      assert.deepEqual([resposta.status, resposta.corpo.codigo], [400, 'REQUISICAO_INVALIDA'], JSON.stringify(ruim));
+    }
+    const comCargoIndevido = await criar(api, cookie, { ...NOVO, perfil: 'perito', cargo: 'JUIZ' });
+    assert.deepEqual([comCargoIndevido.status, comCargoIndevido.corpo.codigo], [400, 'REQUISICAO_INVALIDA']);
+    assert.equal(api.repositorio.usuarios.size, 1, 'nada foi gravado nas recusas');
+
+    const criado = await criar(api, cookie, { ...NOVO, login: 'u-ext', perfil: 'externo', cargo: 'ADVOGADO' });
+    assert.equal(criado.status, 202);
+    assert.equal(criado.corpo.usuario.cargo, 'ADVOGADO');
+    await api.drenar();
+    const lista = (await api.chamar('GET', '/api/usuarios', { cookie })).corpo.usuarios;
+    assert.equal(lista.find((u) => u.login === 'u-ext').cargo, 'ADVOGADO');
+    assert.ok(!('cargo' in lista.find((u) => u.login === 'admin')), 'perfis sem cargo não o expõem');
   });
 });

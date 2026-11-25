@@ -3,13 +3,13 @@
 // Implementa o mesmo contrato de lib/data/index.js que a API real implementará.
 import { ler, gravar } from './armazenamento.js';
 import { construirSeeds } from './seeds.js';
-import { aplicarEvento, criarVestigio, verificar, adulterarNoBanco, listarLaudosDoVestigio, reunirPartesDoComprovante, consultarArquivo as consultarArquivoNaBase } from './mockCore.js';
+import { aplicarEvento, conferirLacreDaRemessa, criarVestigio, verificar, adulterarNoBanco, listarLaudosDoVestigio, reunirPartesDoComprovante, consultarArquivo as consultarArquivoNaBase } from './mockCore.js';
 import { definirSessao, limparSessao, usuarioLogado } from '../stores/session.js';
-import { pode } from '../policy.js';
+import { pode, PERFIS, CARGOS } from '../policy.js';
 import { montarComprovante, montarRelatorioDoProcesso } from './relatorios.js';
 
-// v2: a base v1 (sem localColeta e dataHoraColeta nos vestígios) é descartada sozinha ao abrir a demonstração.
-const CHAVE_BASE = 'cc.mock.base.v2';
+// v3: a base anterior (sem o cargo do usuário externo) é descartada sozinha ao abrir a demonstração.
+const CHAVE_BASE = 'cc.mock.base.v3';
 let latenciaMs = 300; // deixa os estados de carregamento visíveis na demonstração
 
 export const configurarLatencia = (ms) => {
@@ -65,6 +65,10 @@ export const cadastrarVestigio = (entrada) => comBase((b) => criarVestigio(b, vi
 
 export const registrarEvento = (comando) => comBase((b) => aplicarEvento(b, viaRede(comando), usuarioLogado(), agora()));
 
+/** T-04: confere o lacre antes de registrar o recebimento; só o booleano `confere`, nada é gravado. */
+export const conferirLacre = ({ vestigioId, lacreInformado }) =>
+  comBase((b) => conferirLacreDaRemessa(b, vestigioId, lacreInformado, usuarioLogado()));
+
 /** C4: versões do laudo do vestígio, com o selo de simulado. */
 export const listarLaudos = (vestigioId) =>
   comBase((b) => ({ laudos: listarLaudosDoVestigio(b, vestigioId, usuarioLogado()), geradoEm: agora(), simulado: true }));
@@ -98,13 +102,15 @@ export const consultarArquivo = (filtros) => comBase((b) => consultarArquivoNaBa
 
 export const listarUsuarios = () => comBase((b) => b.db.usuarios.map(semSenha));
 
-export const criarUsuario = ({ nome, login: nomeLogin, senha, perfil }) =>
+export const criarUsuario = ({ nome, login: nomeLogin, senha, perfil, cargo }) =>
   comBase((b) => {
     const ator = usuarioLogado();
     if (!pode(ator.perfil, 'gerirUsuarios')) throw new Error('Somente o administrador gerencia usuários.');
     if (![nome, nomeLogin, senha].every((t) => t?.trim())) throw new Error('Preencha nome, login e senha.');
     if (b.db.usuarios.some((u) => u.login === nomeLogin.trim())) throw new Error('Este login já está em uso.');
-    const usuario = { id: `u-${b.db.usuarios.length + 1}-${Date.now().toString(36)}`, nome: nome.trim(), login: nomeLogin.trim(), senha, perfil };
+    if (perfil === PERFIS.EXTERNO && !Object.values(CARGOS).includes(cargo)) throw new Error('Informe o cargo do usuário externo.');
+    if (perfil !== PERFIS.EXTERNO && cargo) throw new Error('O cargo só existe para o perfil Órgão externo.');
+    const usuario = { id: `u-${b.db.usuarios.length + 1}-${Date.now().toString(36)}`, nome: nome.trim(), login: nomeLogin.trim(), senha, perfil, ...(cargo ? { cargo } : {}) };
     b.db.usuarios.push(usuario);
     return semSenha(usuario);
   });

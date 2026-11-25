@@ -17,13 +17,18 @@
   import { carregarMovimentacoes } from '../lib/data/consultas.js';
   import { ESTADOS, podeTransitar } from '../lib/domain/estados.js';
   import { ROTULO_PERFIL } from '../lib/policy.js';
-  import { rotuloEvento, formatarDataHora } from '../lib/format.js';
+  import { rotuloEvento, formatarDataHora, instanteLocalAgora, paraIsoUtc } from '../lib/format.js';
+  import { errosDaSaida, saidaNormalizada } from '../lib/domain/transporte.js';
   import { sessao } from '../lib/stores/session.js';
 
   const carga = criarCarga(carregarMovimentacoes);
 
   let vestigioId = $state('');
   let destinoId = $state('');
+  let saidaEm = $state(instanteLocalAgora());
+  let motorista = $state('');
+  let placa = $state('');
+  let codigoRastreamento = $state('');
   let erros = $state({});
   let enviando = $state(false);
 
@@ -48,13 +53,19 @@
     erros = {
       ...(!vestigioId && { vestigioId: 'Selecione o vestígio.' }),
       ...(!destinoId && { destinoId: 'Selecione o destinatário.' }),
+      ...(!paraIsoUtc(saidaEm) && { saidaEm: 'Informe a data e a hora de saída.' }),
+      ...errosDaSaida({ motorista, placa, codigoRastreamento }),
     };
     if (Object.keys(erros).length) return;
     enviando = true;
     try {
-      await registrarEvento({ vestigioId, tipo: 'transferir', destinoId });
+      await registrarEvento({
+        vestigioId, tipo: 'transferir', destinoId,
+        transporte: saidaNormalizada({ saidaEm: paraIsoUtc(saidaEm), motorista, placa, codigoRastreamento }),
+      });
       avisar('sucesso', 'Transferência registrada. O destinatário precisa conferir o lacre para concluir.');
-      vestigioId = destinoId = '';
+      vestigioId = destinoId = motorista = placa = codigoRastreamento = '';
+      saidaEm = instanteLocalAgora();
       await carga.recarregar();
     } catch (e) {
       avisar('erro', e.message);
@@ -81,6 +92,13 @@
           <Select rotulo="Vestígio" opcoes={opcoesVestigio} bind:value={vestigioId} erro={erros.vestigioId} obrigatorio />
           <Input rotulo="Origem (você)" value={$sessao.nome} readonly />
           <Select rotulo="Destino" opcoes={opcoesDestino} bind:value={destinoId} erro={erros.destinoId} obrigatorio />
+          <fieldset class="grid grid-cols-1 gap-4 border-t border-border pt-3 md:col-span-3 md:grid-cols-2">
+            <legend class="text-sm font-semibold text-text">Dados do transporte</legend>
+            <Input rotulo="Data e hora de saída" type="datetime-local" bind:value={saidaEm} max={instanteLocalAgora()} erro={erros.saidaEm} obrigatorio />
+            <Input rotulo="Responsável pelo transporte (motorista)" bind:value={motorista} erro={erros.motorista} autocomplete="off" obrigatorio />
+            <Input rotulo="Placa do veículo" bind:value={placa} erro={erros.placa} placeholder="ABC1D23" maxlength={8} autocomplete="off" obrigatorio />
+            <Input rotulo="Código de rastreamento" bind:value={codigoRastreamento} erro={erros.codigoRastreamento} autocomplete="off" obrigatorio />
+          </fieldset>
           <div class="md:col-span-3"><Button tipo="submit" carregando={enviando} icone="transfer">Registrar transferência</Button></div>
         </form>
       {/if}

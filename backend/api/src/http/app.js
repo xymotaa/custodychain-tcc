@@ -131,9 +131,9 @@ function criarApp({
     }));
 
     app.post('/api/usuarios', autenticada(), rota(async (req, res) => {
-      const { login, nome, perfil, senha } = corpoDaRequisicao(req);
+      const { login, nome, perfil, cargo, senha } = corpoDaRequisicao(req);
       const { ator, origem } = req.contexto;
-      res.status(202).json(await casosDeUsoDeUsuarios.criarUsuario({ ator, login, nome, perfil, senha, origem }));
+      res.status(202).json(await casosDeUsoDeUsuarios.criarUsuario({ ator, login, nome, perfil, cargo, senha, origem }));
     }));
 
     app.post('/api/usuarios/:id/revogar-permissao', autenticada(), rota(async (req, res) => {
@@ -190,6 +190,12 @@ function criarApp({
       res.status(202).json(await casosDeUsoDeCustodia.registrarEvento({
         ator, vestigioId: req.params.id, entrada: corpoDaRequisicao(req), origem,
       }));
+    }));
+
+    // T-04: conferência de lacre somente de leitura, antes de registrar o recebimento (corpo: { lacreInformado }).
+    app.post('/api/vestigios/:id/conferir-lacre', autenticada(), rota(async (req, res) => {
+      const { lacreInformado } = corpoDaRequisicao(req);
+      res.json(await casosDeUsoDeCustodia.conferirLacre({ ator: req.contexto.ator, vestigioId: req.params.id, lacreInformado }));
     }));
 
     app.get('/api/destinatarios', autenticada(), rota(async (req, res) => {

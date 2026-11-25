@@ -1,6 +1,6 @@
 // Autoria: Lucas Barros Mota (2026)
 // Fatia 5: destinação final em DUAS ETAPAS (D3, RN11/RN16/RN17/RN20). A Central solicita anexando a decisão judicial
-// (só o hash vai ao ledger); um ator distinto, com a permissão `autorizar destinação` (ADMIN ou EXTERNO), aprova e o
+// (só o hash vai ao ledger); um ator distinto, com a permissão `autorizar destinação` (somente EXTERNO), aprova e o
 // vestígio físico vai a Descartado (o registro digital é perpétuo). Contrato real sobre o stub em memória.
 'use strict';
 
@@ -62,15 +62,25 @@ test('caminho feliz: a Central solicita, o Externo aprova e o vestígio físico 
   });
 });
 
-test('o administrador também aprova (matriz do documento v3.0: Admin e Externo), e a restituição é um tipo à parte', async () => {
+test('a restituição é um tipo à parte e o Externo a aprova', async () => {
   const c = await cenarioDeDestinacao();
   await chegarAArmazenado(c);
   const solicitacao = await solicitar(c, c.pessoas.central, { tipo: 'RESTITUICAO' });
-  await aprovar(c, c.pessoas.admin, solicitacao);
+  await aprovar(c, c.pessoas.externo, solicitacao);
   const ativo = await c.ativo();
   assert.equal(ativo.estado, 'Descartado');
   assert.equal(ativo.destinacao.tipo, 'RESTITUICAO');
-  assert.equal(ativo.destinacao.aprovadorDid, c.admin.did);
+  assert.equal(ativo.destinacao.aprovadorDid, c.pessoas.externo.did);
+});
+
+test('o administrador NÃO aprova nem recusa a destinação (ele só gere perfis e audita)', async () => {
+  const c = await cenarioDeDestinacao();
+  await chegarAArmazenado(c);
+  const solicitacao = await solicitar(c);
+  await rejeitaCom(aprovar(c, c.pessoas.admin, solicitacao), 'CC_NAO_AUTORIZADO');
+  await rejeitaCom(recusar(c, c.pessoas.admin, solicitacao), 'CC_NAO_AUTORIZADO');
+  assert.equal((await c.ativo()).estado, 'Armazenado');
+  assert.ok((await c.ativo()).destinacaoPendente, 'a solicitação segue aguardando o Externo');
 });
 
 test('o histórico (AOP) lista solicitação e aprovação em ordem de seq, sem lacunas', async () => {
@@ -133,11 +143,6 @@ test('RN17: VC revogada ou expirada de quem solicita ou aprova bloqueia a opera�
   await revogar(c.pessoas.externo, 'urn:uuid:66666666-6666-6666-6666-666666666601');
   await rejeitaCom(aprovar(c, c.pessoas.externo, solicitacao), 'CC_CREDENCIAL_INVALIDA');
   assert.equal((await c.ativo()).estado, 'Armazenado');
-
-  // O admin ainda aprova até a VC dele expirar (vale até 2027-01-16T08:00Z); depois, não.
-  c.ctx.definirHorario('2027-01-16T09:00:00.000Z');
-  const janela = { timestamp: '2027-01-16T09:00:00.000Z', expiresAt: '2027-01-16T09:05:00.000Z' };
-  await rejeitaCom(c.enviar(c.pessoas.admin, 'DESTINACAO_APROVAR', { solicitacaoOperationId: solicitacao.operationId }, janela), 'CC_CREDENCIAL_INVALIDA');
 });
 
 test('RN17: a VC revogada de quem solicita bloqueia a solicitação', async () => {
@@ -155,14 +160,14 @@ test('RN17: a VC revogada de quem solicita bloqueia a solicitação', async () =
 
 test('solicitação inexistente, de outro id ou já respondida é CC_DESTINACAO_INEXISTENTE', async () => {
   const c = await cenarioDeDestinacao();
-  const { externo, admin } = c.pessoas;
+  const { externo } = c.pessoas;
   await chegarAArmazenado(c);
   await rejeitaCom(aprovar(c, externo, { operationId: c.novoId() }), 'CC_DESTINACAO_INEXISTENTE');
   const solicitacao = await solicitar(c);
   await rejeitaCom(aprovar(c, externo, { operationId: c.novoId() }), 'CC_DESTINACAO_INEXISTENTE');
   await recusar(c, externo, solicitacao);
-  await rejeitaCom(aprovar(c, admin, solicitacao), 'CC_DESTINACAO_INEXISTENTE');
-  await rejeitaCom(recusar(c, admin, solicitacao), 'CC_DESTINACAO_INEXISTENTE');
+  await rejeitaCom(aprovar(c, externo, solicitacao), 'CC_DESTINACAO_INEXISTENTE');
+  await rejeitaCom(recusar(c, externo, solicitacao), 'CC_DESTINACAO_INEXISTENTE');
 });
 
 test('a recusa limpa a pendência sem mudar o estado e a Central pode solicitar de novo', async () => {
@@ -177,7 +182,7 @@ test('a recusa limpa a pendência sem mudar o estado e a Central pode solicitar 
   assert.equal(depois.seq, antes.seq + 1);
   const segunda = await solicitar(c, c.pessoas.central, { tipo: 'RESTITUICAO' });
   assert.equal((await c.ativo()).destinacaoPendente.operationId, segunda.operationId);
-  await aprovar(c, c.pessoas.admin, segunda);
+  await aprovar(c, c.pessoas.externo, segunda);
   assert.equal((await c.ativo()).destinacao.tipo, 'RESTITUICAO');
 });
 
@@ -251,7 +256,7 @@ test('RN15: depois da destinação completa nada no ledger (SOP, ASSET, AOP) é 
   const primeira = await solicitar(c);
   await recusar(c, c.pessoas.externo, primeira);
   const segunda = await solicitar(c, c.pessoas.central, { tipo: 'RESTITUICAO' });
-  await aprovar(c, c.pessoas.admin, segunda);
+  await aprovar(c, c.pessoas.externo, segunda);
 
   const formatosPermitidos = [
     /^[0-9a-f]{64}$/,

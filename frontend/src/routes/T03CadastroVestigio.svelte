@@ -19,24 +19,13 @@
   import { listarProcessos, cadastrarVestigio, linhaDoTempo, ehSimulado } from '../lib/data/index.js';
   import { dadosAncoraveis } from '../lib/domain/vestigio.js';
   import { sha256DeObjeto, sha256DeArquivo } from '../lib/crypto/hash.js';
-  import { formatarTamanho } from '../lib/format.js';
+  import { formatarTamanho, instanteLocalAgora, paraIsoUtc } from '../lib/format.js';
 
   const TIPOS = ['Aparelho celular', 'Computador', 'Mídia de armazenamento', 'Documento', 'Material biológico', 'Arma', 'Outro']
     .map((t) => ({ valor: t, rotulo: t }));
 
   const processos = criarCarga(listarProcessos);
 
-  /** "AAAA-MM-DDTHH:mm" no fuso do navegador, o formato do <input type="datetime-local">. */
-  function instanteLocalAgora() {
-    const agora = new Date();
-    return new Date(agora.getTime() - agora.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-  }
-
-  /** L1: o instante da coleta vai e é ancorado em ISO 8601 UTC. Texto inválido ou vazio resulta em ''. */
-  function paraIsoUtc(valorLocal) {
-    const instante = new Date(valorLocal);
-    return Number.isNaN(instante.getTime()) ? '' : instante.toISOString();
-  }
   const dataHoraColetaUtc = $derived(paraIsoUtc(dataHoraColeta));
 
   let processoId = $state('');

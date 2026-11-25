@@ -17,6 +17,7 @@ const { requisicaoInvalida, acessoNegado, conflito, naoEncontrado } = require('.
 const { JANELA_DE_VALIDADE_MS } = require('../domain/envelopeAssinado');
 const { exigirLoginNovo, exigirSenhaNova } = require('../domain/senha');
 const { perfilParaBanco, perfilParaFrontend } = require('../domain/perfis');
+const { cargoParaPerfil } = require('../domain/cargos');
 const {
   montarComandoDeRegistro, montarComandoDeAtivacao, montarCredencialDePermissao, montarComandoDeRecuperacao,
   montarComandoDeRevogacaoDeCredencial,
@@ -38,6 +39,7 @@ const paraUsuarioListado = (usuario) => ({
   login: usuario.login,
   nome: usuario.nome,
   perfil: perfilParaFrontend(usuario.perfilCodigo),
+  ...(usuario.cargo ? { cargo: usuario.cargo } : {}),
   situacao: usuario.situacao,
   simulado: false,
 });
@@ -59,7 +61,7 @@ function criarCasosDeUsoDeUsuarios({
     return (await unidade.intervenientes.listar()).map(paraUsuarioListado);
   }
 
-  function validarEntrada({ login, nome, perfil, senha }) {
+  function validarEntrada({ login, nome, perfil, cargo, senha }) {
     exigirLoginNovo(login);
     exigirSenhaNova(senha);
     if (typeof nome !== 'string' || nome.trim().length === 0 || nome.length > LIMITE_NOME) {
@@ -67,17 +69,19 @@ function criarCasosDeUsoDeUsuarios({
     }
     const perfilCodigo = perfilParaBanco(perfil);
     if (!perfilCodigo) throw requisicaoInvalida('Perfil inválido.');
-    return { perfilCodigo, nome: nome.trim() };
+    const { cargo: cargoValido, erro } = cargoParaPerfil(perfilCodigo, cargo);
+    if (erro) throw requisicaoInvalida(erro);
+    return { perfilCodigo, nome: nome.trim(), cargo: cargoValido };
   }
 
   /** Usuário novo (DID aleatório: nunca derivado do login, RN15/RNF17) ou GERADO a retomar. */
-  async function definirAlvo({ login, perfilCodigo, senha }) {
+  async function definirAlvo({ login, perfilCodigo, cargo, senha }) {
     const existente = await unidade.intervenientes.buscarPorLogin(login);
     if (!existente) {
       const metodoDid = await unidade.intervenientes.buscarMetodoDid(perfilCodigo);
       return { existente: null, metodoDid, did: `${metodoDid}:${gerarSufixoDeDid()}` };
     }
-    if (existente.situacao !== 'GERADO' || existente.perfilCodigo !== perfilCodigo) throw LOGIN_EM_USO();
+    if (existente.situacao !== 'GERADO' || existente.perfilCodigo !== perfilCodigo || (existente.cargo ?? null) !== cargo) throw LOGIN_EM_USO();
     if (!(await conferirSenha(senha, existente.senhaHash))) {
       throw conflito('RETOMADA_SENHA_DIVERGENTE', 'Este usuário está com a ativação pendente. Para retomar, informe a mesma senha inicial.');
     }
@@ -157,7 +161,7 @@ function criarCasosDeUsoDeUsuarios({
   }
 
   /** TX1: reserva o usuário, projeta o já confirmado, grava as operações PENDENTES e audita. */
-  async function gravarNaOutbox({ ator, origem, alvo, identidade, plano, etapas, nome, login, senhaHash, perfilCodigo }) {
+  async function gravarNaOutbox({ ator, origem, alvo, identidade, plano, etapas, nome, login, senhaHash, perfilCodigo, cargo }) {
     return unidade.executar(async (tx) => {
       let id;
       if (alvo.existente) {
@@ -165,7 +169,7 @@ function criarCasosDeUsoDeUsuarios({
         await tx.intervenientes.travarPorId(id);
       } else {
         try {
-          id = await tx.intervenientes.criarGerado({ perfilCodigo, login, nome, did: alvo.did, senhaHash });
+          id = await tx.intervenientes.criarGerado({ perfilCodigo, login, nome, did: alvo.did, senhaHash, cargo });
         } catch (erro) {
           if (erro?.code === ERRNO_DUPLICADO) throw LOGIN_EM_USO();
           throw erro;
@@ -199,10 +203,10 @@ function criarCasosDeUsoDeUsuarios({
     });
   }
 
-  async function criarUsuario({ ator, login, nome, perfil, senha, origem = {} }) {
+  async function criarUsuario({ ator, login, nome, perfil, cargo, senha, origem = {} }) {
     exigirAdministrador(ator);
-    const entrada = validarEntrada({ login, nome, perfil, senha });
-    const alvo = await definirAlvo({ login, perfilCodigo: entrada.perfilCodigo, senha });
+    const entrada = validarEntrada({ login, nome, perfil, cargo, senha });
+    const alvo = await definirAlvo({ login, perfilCodigo: entrada.perfilCodigo, cargo: entrada.cargo, senha });
     const identidade = await obterOuCriarIdentidadeNaWallet(ator, { did: alvo.did, senha, retomada: Boolean(alvo.existente) });
     const documento = alvo.existente ? await consultarDidNoLedger(alvo.did) : null;
     const plano = planejar(documento, identidade);
@@ -210,11 +214,11 @@ function criarCasosDeUsoDeUsuarios({
     const senhaHash = alvo.existente ? null : await gerarHashDeSenha(senha);
 
     const { id, operacoes } = await gravarNaOutbox({
-      ator, origem, alvo, identidade, plano, etapas, login, nome: entrada.nome, senhaHash, perfilCodigo: entrada.perfilCodigo,
+      ator, origem, alvo, identidade, plano, etapas, login, nome: entrada.nome, senhaHash, perfilCodigo: entrada.perfilCodigo, cargo: entrada.cargo,
     });
     acordarWorker();
     return {
-      usuario: { id, login, nome: entrada.nome, perfil, situacao: 'GERADO', simulado: false },
+      usuario: { id, login, nome: entrada.nome, perfil, ...(entrada.cargo ? { cargo: entrada.cargo } : {}), situacao: 'GERADO', simulado: false },
       operacoes,
     };
   }

@@ -31,6 +31,7 @@ function paraUsuarioPublico(usuario) {
     login: usuario.login,
     nome: usuario.nome,
     perfil: perfilParaFrontend(usuario.perfilCodigo),
+    ...(usuario.cargo ? { cargo: usuario.cargo } : {}),
     deveTrocarSenha: usuario.deveTrocarSenha,
   };
 }

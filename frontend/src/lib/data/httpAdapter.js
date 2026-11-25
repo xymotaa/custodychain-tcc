@@ -118,8 +118,8 @@ export async function listarUsuarios() {
 }
 
 /** Cria o usuário (RN07: só o administrador) e espera o ledger confirmar DID, ativação e VC de permissão. */
-export async function criarUsuario({ nome, login: nomeLogin, senha, perfil }) {
-  const { usuario, operacoes } = await chamar('POST', '/usuarios', { nome: nome?.trim(), login: nomeLogin?.trim(), senha, perfil });
+export async function criarUsuario({ nome, login: nomeLogin, senha, perfil, cargo }) {
+  const { usuario, operacoes } = await chamar('POST', '/usuarios', { nome: nome?.trim(), login: nomeLogin?.trim(), senha, perfil, ...(cargo ? { cargo } : {}) });
   for (const { operationId } of operacoes) await aguardarOperacao(operationId);
   return { ...usuario, situacao: 'ATIVO' };
 }
@@ -239,6 +239,11 @@ export async function registrarEvento({ vestigioId, tipo, arquivoAnexo, ...param
   await aguardarOperacao(operationId);
   const vestigio = await obterVestigio(vestigioId);
   return { vestigioId, tipo, para: vestigio.estado, simulado: false };
+}
+
+/** T-04: confere o lacre antes de registrar o recebimento (consulta somente de leitura; devolve `{ confere }`). */
+export async function conferirLacre({ vestigioId, lacreInformado }) {
+  return chamar('POST', `${doVestigio(vestigioId)}/conferir-lacre`, { lacreInformado });
 }
 
 /** Inventário do Armazenado (T-06). Só os filtros preenchidos vão na URL; o servidor valida e pagina. */

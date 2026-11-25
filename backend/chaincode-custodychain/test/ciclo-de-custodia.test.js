@@ -570,3 +570,19 @@ test('o contrato das operações (backend/contracts/operacoes-assinadas.json) é
   const { operacoes } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'contracts', 'operacoes-assinadas.json'), 'utf8'));
   assert.deepEqual([...operacoes].sort(), [...NOMES_DAS_OPERACOES].sort());
 });
+
+test('transporteHash é opcional em REMESSA_CRIAR e REMESSA_RECEBER; formato inválido ou texto em claro é CC_PAYLOAD_INVALIDO', async () => {
+  const c = await cenario();
+  const { coletor, central } = c.pessoas;
+  const HASH_TRANSPORTE = '7'.repeat(64);
+  await coletar(c);
+  const destino = { destinoDid: central.did, destinoCredencialId: central.credencialId };
+  for (const ruim of ['Motorista Marcos', 'ABC1D23', 'A'.repeat(64), 123]) {
+    await rejeitaCom(c.enviar(coletor, 'REMESSA_CRIAR', { ...destino, transporteHash: ruim }), 'CC_PAYLOAD_INVALIDO');
+  }
+  const remessa = await c.enviar(coletor, 'REMESSA_CRIAR', { ...destino, transporteHash: HASH_TRANSPORTE });
+  await rejeitaCom(c.enviar(central, 'REMESSA_RECEBER', { remessaOperationId: remessa.operationId, lacreConfere: true, transporteHash: 'pneu furado' }), 'CC_PAYLOAD_INVALIDO');
+  await c.enviar(central, 'REMESSA_RECEBER', { remessaOperationId: remessa.operationId, lacreConfere: true, transporteHash: HASH_TRANSPORTE });
+  assert.equal((await c.ativo()).estado, 'Recebido');
+  // Sem o campo continua válido (retrocompatível): o ciclo completo dos demais testes já o exercita.
+});

@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { ativoNoLedger } = require('../suporte-teste/cenarioDeVestigios');
+const { ativoNoLedger, usuarioPronto } = require('../suporte-teste/cenarioDeVestigios');
 const {
   comElenco, enviar, ler, integridade, linhaDoTempo, executar, cadastrarColetado, receberNaCentral,
 } = require('../suporte-teste/elencoDeCustodia');
@@ -94,7 +94,7 @@ test('RN11: o descarte é do vestígio físico; o registro digital e o arquivo d
     const { cookies } = elenco;
     const vestigioId = await armazenar({ api, elenco });
     await solicitar({ api, elenco }, vestigioId);
-    await executar(api, cookies.administrador, vestigioId, { tipo: 'aprovarDestinacao' });
+    await executar(api, cookies.externo, vestigioId, { tipo: 'aprovarDestinacao' });
 
     assert.equal((await ler(api, cookies.administrador, vestigioId)).estado, 'Descartado');
     assert.equal((await api.chamar('GET', '/api/vestigios', { cookie: cookies.administrador })).corpo.vestigios.length, 1, 'o vestígio continua listado');
@@ -117,7 +117,7 @@ test('RN15/RNF17: nenhum texto de caso (observação, motivo, nome do arquivo) n
     await solicitar({ api, elenco }, vestigioId);
     await executar(api, cookies.externo, vestigioId, { tipo: 'recusarDestinacao', justificativa: MOTIVO_DA_RECUSA });
     await solicitar({ api, elenco }, vestigioId, { tipoDestinacao: 'RESTITUICAO' });
-    await executar(api, cookies.administrador, vestigioId, { tipo: 'aprovarDestinacao' });
+    await executar(api, cookies.externo, vestigioId, { tipo: 'aprovarDestinacao' });
 
     const todo = [...api.ledger.ctx.estado.values()].map((valor) => valor.toString()).join('\n');
     for (const proibido of [OBSERVACAO, 'ofício', MOTIVO_DA_RECUSA, 'decisao-judicial', 'Decisão judicial', 'SINTETICO', 'Caso Ipê']) {
@@ -144,18 +144,18 @@ test('D3: a recusa limpa a pendência sem mudar o estado, guarda o texto só no 
     assert.ok(!('destinacaoPendente' in await ativoDe(api, vestigioId)));
     await verificar(api, cookies, vestigioId, 'recusada');
 
-    const jaRespondida = await enviar(api, cookies.administrador, vestigioId, { tipo: 'aprovarDestinacao' });
+    const jaRespondida = await enviar(api, cookies.externo, vestigioId, { tipo: 'aprovarDestinacao' });
     assert.deepEqual([jaRespondida.status, jaRespondida.corpo.codigo], [409, 'DESTINACAO_INEXISTENTE']);
 
     await solicitar({ api, elenco }, vestigioId, { tipoDestinacao: 'RESTITUICAO' });
-    await executar(api, cookies.administrador, vestigioId, { tipo: 'aprovarDestinacao' });
+    await executar(api, cookies.externo, vestigioId, { tipo: 'aprovarDestinacao' });
     assert.equal((await ler(api, cookies.central, vestigioId)).destinacao.tipo, 'RESTITUICAO');
     assert.equal(api.banco.custodia.descartes.length, 2, 'a primeira solicitação continua registrada (RN11)');
     await verificar(api, cookies, vestigioId, 'restituído');
   });
 });
 
-test('permissões: só a Central solicita e só Admin e Externo respondem, exatamente como policy.js', async () => {
+test('permissões: só a Central solicita e só o Externo responde, exatamente como policy.js', async () => {
   await comElenco({}, async ({ api, elenco }) => {
     const { cookies } = elenco;
     const vestigioId = await armazenar({ api, elenco });
@@ -256,12 +256,13 @@ test('RN17: com a VC do aprovador revogada no ledger, a aprovação vira FALHA (
     assert.equal((await ativoDe(api, vestigioId)).estado, 'Armazenado');
     await verificar(api, cookies, vestigioId, 'aprovação falhou');
 
-    // Agora o MySQL também sabe: o Externo é barrado antes de assinar. O administrador (VC vigente) conclui.
+    // Agora o MySQL também sabe: o Externo é barrado antes de assinar. Outro juiz (VC vigente) conclui.
     const barrado = await enviar(api, cookies.externo, vestigioId, { tipo: 'aprovarDestinacao' });
     assert.deepEqual([barrado.status, barrado.corpo.codigo], [403, 'SEM_CREDENCIAL_VIGENTE']);
-    await executar(api, cookies.administrador, vestigioId, { tipo: 'aprovarDestinacao' });
+    const cookieDoOutroJuiz = await usuarioPronto(api, cookies.administrador, 'u-outrojuiz', 'externo', 'Outro Juiz');
+    await executar(api, cookieDoOutroJuiz, vestigioId, { tipo: 'aprovarDestinacao' });
     assert.equal((await ler(api, cookies.central, vestigioId)).estado, 'Descartado');
-    await verificar(api, cookies, vestigioId, 'concluído pelo administrador');
+    await verificar(api, cookies, vestigioId, 'concluído por outro juiz');
   });
 });
 
@@ -317,5 +318,25 @@ test('Descartado adulterado de volta para Armazenado no MySQL é Divergente (o l
     const resultado = await integridade(api, cookies.administrador, vestigioId);
     assert.equal(resultado.integro, false);
     assert.ok(resultado.divergencias.includes('ESTADO'));
+  });
+});
+
+test('B2: só o cargo de juiz aprova ou recusa; ministério público e advogado recebem 403 CARGO_SEM_PERMISSAO e nada muda', async () => {
+  await comElenco({}, async ({ api, elenco }) => {
+    const { cookies } = elenco;
+    const vestigioId = await armazenar({ api, elenco });
+    await solicitar({ api, elenco }, vestigioId);
+    for (const [login, cargo] of [['u-promotor', 'MINISTERIO_PUBLICO'], ['u-advogada', 'ADVOGADO']]) {
+      const cookie = await usuarioPronto(api, cookies.administrador, login, 'externo', login, cargo);
+      for (const tipo of ['aprovarDestinacao', 'recusarDestinacao']) {
+        const resposta = await enviar(api, cookie, vestigioId, tipo === 'recusarDestinacao' ? { tipo, justificativa: MOTIVO_DA_RECUSA } : { tipo });
+        assert.deepEqual([resposta.status, resposta.corpo.codigo], [403, 'CARGO_SEM_PERMISSAO'], `${cargo} ${tipo}`);
+      }
+      // Os demais cargos continuam consultando e verificando.
+      assert.equal((await integridade(api, cookie, vestigioId)).integro, true, cargo);
+    }
+    assert.equal((await ler(api, cookies.central, vestigioId)).destinacao.situacao, 'SOLICITADA');
+    await executar(api, cookies.externo, vestigioId, { tipo: 'aprovarDestinacao' });
+    assert.equal((await ler(api, cookies.central, vestigioId)).estado, 'Descartado');
   });
 });

@@ -208,6 +208,8 @@ test('D3: quem não tem a permissão não solicita nem aprova; recusa limpa a pe
   await assert.rejects(api.registrarEvento(pedido(armazenado, { anexo: null })), /decisão judicial/);
   await api.registrarEvento(pedido(armazenado));
   await entrar('admin');
+  await assert.rejects(api.registrarEvento({ vestigioId: armazenado.id, tipo: 'recusarDestinacao', justificativa: 'A decisão não cita este material.' }), /permissão/);
+  await entrar('externo');
   await assert.rejects(api.registrarEvento({ vestigioId: armazenado.id, tipo: 'recusarDestinacao', justificativa: 'curta' }), /justificativa/);
   await api.registrarEvento({ vestigioId: armazenado.id, tipo: 'recusarDestinacao', justificativa: 'A decisão não cita este material.' });
   const atual = await api.obterVestigio(armazenado.id);
@@ -224,7 +226,7 @@ test('D3/RN16: quem solicitou não responde à própria solicitação, mesmo com
   await entrar('central');
   const armazenado = await armazenadoDaCentral();
   const baseEmMemoria = { db: { vestigios: [{ ...armazenado, destinacao: { situacao: 'SOLICITADA', solicitanteId: 'u-externo', tipo: 'DESCARTE', anexo: ANEXO_DA_DECISAO } }], eventos: {}, usuarios: [], processos: [] }, ledger: { [armazenado.id]: { eventos: [] } } };
-  const externo = { id: 'u-externo', nome: 'Elisa', perfil: 'externo' };
+  const externo = { id: 'u-externo', nome: 'Elisa', perfil: 'externo', cargo: 'JUIZ' };
   await assert.rejects(aplicarEvento(baseEmMemoria, { vestigioId: armazenado.id, tipo: 'aprovarDestinacao' }, externo, '2026-10-10T10:00:00.000Z'), /RN16/);
 });
 
@@ -354,4 +356,60 @@ test('T-08 (mock): comprovante e relatório do processo, só com pseudônimo, co
   await assert.rejects(api.relatorioDoProcesso('inexistente'), /Processo não encontrado/);
   await entrar('coletor');
   await assert.rejects(api.comprovanteDoVestigio(primeiro.id), /permissão/);
+});
+
+test('B2: o seed externo é juiz; outro cargo externo consulta mas não aprova nem recusa; cargo é exigido só do Externo', async () => {
+  await entrar('central');
+  const armazenado = await armazenadoDaCentral();
+  await api.registrarEvento(pedido(armazenado));
+  await entrar('admin');
+  await api.criarUsuario({ nome: 'Dra. Advogada', login: 'adv', senha: 'x', perfil: 'externo', cargo: 'ADVOGADO' });
+  await assert.rejects(api.criarUsuario({ nome: 'Sem Cargo', login: 'sc', senha: 'x', perfil: 'externo' }), /cargo/);
+  await assert.rejects(api.criarUsuario({ nome: 'Perito Y', login: 'py', senha: 'x', perfil: 'perito', cargo: 'JUIZ' }), /cargo/);
+  assert.equal((await api.listarUsuarios()).find((u) => u.login === 'externo').cargo, 'JUIZ');
+  assert.equal((await api.login({ login: 'adv', senha: 'x' })).cargo, 'ADVOGADO');
+  for (const comando of [{ tipo: 'aprovarDestinacao' }, { tipo: 'recusarDestinacao', justificativa: 'A decisão não cita este material.' }]) {
+    await assert.rejects(api.registrarEvento({ vestigioId: armazenado.id, ...comando }), /Somente o juiz/);
+  }
+  assert.equal((await api.obterVestigio(armazenado.id)).destinacao.situacao, 'SOLICITADA');
+});
+
+async function emTransito(transporte) {
+  await entrar('coletor');
+  const { id } = await cadastrarComoColetor('LAC-TRANSP');
+  await api.registrarEvento({ vestigioId: id, tipo: 'transferir', destinoId: 'u-central', ...(transporte ? { transporte } : {}) });
+  await entrar('central');
+  return id;
+}
+const SAIDA = { saidaEm: '2026-10-01T11:00:00.000Z', motorista: 'José da Silva', placa: 'abc-1d23', codigoRastreamento: 'RAST-1' };
+const CHEGADA = { chegadaEm: '2026-10-01T12:00:00.000Z', condicoesAdequadas: true, houveIntercorrencia: true, descricaoIntercorrencia: ' Pneu furado ' };
+
+test('T-04: conferirLacre só devolve o booleano, sem alterar nada, e só ao destinatário da remessa em trânsito', async () => {
+  const id = await emTransito();
+  const antes = JSON.stringify(await api.linhaDoTempo(id));
+  assert.deepEqual(await api.conferirLacre({ vestigioId: id, lacreInformado: ' lac-transp ' }), { confere: true });
+  assert.deepEqual(await api.conferirLacre({ vestigioId: id, lacreInformado: 'LAC-ERRADO' }), { confere: false });
+  assert.equal(JSON.stringify(await api.linhaDoTempo(id)), antes);
+  assert.equal((await api.obterVestigio(id)).estado, E.EM_TRANSPORTE);
+  await assert.rejects(api.conferirLacre({ vestigioId: id, lacreInformado: '' }), /lacre/);
+  await entrar('perito');
+  await assert.rejects(api.conferirLacre({ vestigioId: id, lacreInformado: 'LAC-TRANSP' }), /outro responsável/);
+});
+
+test('RF13/RF14: transporte de saída e de chegada normalizados na linha do tempo; opcional e validado', async () => {
+  const id = await emTransito(SAIDA);
+  await api.registrarEvento({ vestigioId: id, tipo: 'receber', lacreInformado: 'LAC-TRANSP', transporte: CHEGADA });
+  const [, transferir, receber] = await api.linhaDoTempo(id);
+  assert.deepEqual(transferir.detalhes.transporte, { ...SAIDA, placa: 'ABC1D23' });
+  assert.deepEqual(receber.detalhes.transporte, { ...CHEGADA, descricaoIntercorrencia: 'Pneu furado' });
+  assert.equal((await api.verificarIntegridade(id)).integro, true);
+
+  await entrar('coletor');
+  const outro = await cadastrarComoColetor('LAC-TRANSP2');
+  await assert.rejects(api.registrarEvento({ vestigioId: outro.id, tipo: 'transferir', destinoId: 'u-central', transporte: { ...SAIDA, placa: 'XX' } }), /transporte/);
+  await api.registrarEvento({ vestigioId: outro.id, tipo: 'transferir', destinoId: 'u-central' });
+  await entrar('central');
+  await assert.rejects(api.registrarEvento({ vestigioId: outro.id, tipo: 'receber', lacreInformado: 'LAC-TRANSP2', transporte: { ...CHEGADA, houveIntercorrencia: false } }), /chegada/);
+  await api.registrarEvento({ vestigioId: outro.id, tipo: 'receber', lacreInformado: 'LAC-TRANSP2' });
+  assert.equal((await api.linhaDoTempo(outro.id)).at(-1).detalhes.transporte, undefined);
 });

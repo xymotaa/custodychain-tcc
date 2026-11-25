@@ -20,7 +20,9 @@
 //   listarLaudos(vestigioId)           -> { laudos: [{ versao, hashLaudo, conteudo, emitidoEm, vigente }], geradoEm, simulado }
 //   relatorioDoProcesso(processoId)    -> { processo, itens, resumo, geradoEm, simulado }   (T-08; só pseudônimo, laudo só versão e hash)
 //   comprovanteDoVestigio(vestigioId)  -> { vestigio, verificacao, eventos (txId e bloco), laudoVigente, geradoEm, simulado }
-//   listarUsuarios() / criarUsuario({ nome, login, senha, perfil })
+//   conferirLacre({ vestigioId, lacreInformado }) -> { confere }: consulta de leitura antes de `receber` (T-04); o número registrado nunca sai do servidor
+//   transferir aceita `transporte` { saidaEm, motorista, placa, codigoRastreamento }; receber aceita `transporte` { chegadaEm, condicoesAdequadas, houveIntercorrencia, descricaoIntercorrencia } (RF13/RF14)
+//   listarUsuarios() / criarUsuario({ nome, login, senha, perfil, cargo })   (`cargo`: JUIZ | MINISTERIO_PUBLICO | ADVOGADO, só para o Órgão externo)
 // Extras só do modo api: trocarSenha({ senhaAtual, novaSenha }) (troca obrigatória no primeiro acesso) e, para o
 // administrador na T-10, revogarPermissao(usuarioId) e resetarSenha(usuarioId, senhaProvisoria).
 // Extras só do mock (ausentes no modo api): simularAdulteracao, reiniciarDemonstracao. No modo api a adulteração
@@ -32,7 +34,7 @@ export const MODO_DADOS = import.meta.env?.VITE_DATA_MODE === 'api' ? 'api' : 'm
 
 const CONTRATO = ['login', 'logout', 'listarProcessos', 'listarVestigios', 'obterVestigio', 'cadastrarVestigio',
   'registrarEvento', 'listarDestinatarios', 'consultarArquivo', 'linhaDoTempo', 'verificarIntegridade', 'listarUsuarios', 'criarUsuario',
-  'listarLaudos', 'relatorioDoProcesso', 'comprovanteDoVestigio'];
+  'listarLaudos', 'relatorioDoProcesso', 'comprovanteDoVestigio', 'conferirLacre'];
 
 const adaptador = MODO_DADOS === 'api' ? http : mock;
 
@@ -47,7 +49,7 @@ export const ehSimulado = MODO_DADOS === 'mock';
 export const {
   login, logout, listarProcessos, listarVestigios, obterVestigio, cadastrarVestigio,
   registrarEvento, listarDestinatarios, consultarArquivo, linhaDoTempo, verificarIntegridade, listarUsuarios, criarUsuario, listarLaudos,
-  relatorioDoProcesso, comprovanteDoVestigio,
+  relatorioDoProcesso, comprovanteDoVestigio, conferirLacre,
 } = adaptador;
 
 export const trocarSenha = adaptador.trocarSenha;

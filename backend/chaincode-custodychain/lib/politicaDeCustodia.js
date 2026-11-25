@@ -60,7 +60,7 @@ const campo = Object.freeze({
 });
 
 // Perfis da VC com a permissão `autorizar destinação` (matriz do documento v3.0, espelhada em policy.js).
-const PERFIS_QUE_AUTORIZAM_DESTINACAO = Object.freeze(['ADMIN', 'EXTERNO']);
+const PERFIS_QUE_AUTORIZAM_DESTINACAO = Object.freeze(['EXTERNO']);
 
 // Esquema FECHADO por operação: campo fora da lista, ausente ou de formato errado é CC_PAYLOAD_INVALIDO.
 // `perfis` são os perfis da VC de permissão (a mesma matriz de frontend/src/lib/policy.js, por perfil do banco).
@@ -75,12 +75,16 @@ const OPERACOES = Object.freeze({
     obrigatorios: {
       assetRef: campo.assetRef, destinoDid: campo.did, destinoCredencialId: campo.identificador, credencialId: campo.identificador,
     },
+    // Dados de transporte (saída, motorista, placa, rastreamento): só o hash do JSON canônico vai ao ledger (RN15).
+    opcionais: { transporteHash: campo.hash },
   },
   REMESSA_RECEBER: {
     perfis: ['CUSTODIA', 'PERITO'],
     obrigatorios: {
       assetRef: campo.assetRef, remessaOperationId: campo.identificador, lacreConfere: campo.booleano, credencialId: campo.identificador,
     },
+    // Dados da chegada (horário, condições, intercorrência): só o hash do JSON canônico vai ao ledger (RN15).
+    opcionais: { transporteHash: campo.hash },
   },
   REMESSA_RECUSAR: {
     perfis: ['CUSTODIA', 'PERITO'],
@@ -111,7 +115,7 @@ const OPERACOES = Object.freeze({
     obrigatorios: { assetRef: campo.assetRef, credencialId: campo.identificador },
   },
   // D3 (duas etapas): a Central SOLICITA anexando a decisão judicial (só o hash dela vai ao ledger) e um ator
-  // DISTINTO, com a permissão `autorizar destinação` (ADMIN ou EXTERNO, como em frontend/src/lib/policy.js), APROVA.
+  // DISTINTO, com a permissão `autorizar destinação` (somente EXTERNO, como em frontend/src/lib/policy.js), APROVA.
   DESTINACAO_SOLICITAR: {
     perfis: ['CUSTODIA'],
     obrigatorios: {

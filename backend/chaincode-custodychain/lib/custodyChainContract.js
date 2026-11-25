@@ -73,8 +73,8 @@ const ESCOPO_POR_PERFIL = Object.freeze({
     operacoes: ['REMESSA_CRIAR', 'REMESSA_RECEBER', 'REMESSA_RECUSAR', 'GUARDA_REGISTRAR', 'DESTINACAO_SOLICITAR'],
   },
   // RN20: "credencial de magistrado" = VC de permissão cujo titular tem o método did:legal do perfil que a matriz
-  // autoriza a aprovar a destinação (ADMIN: did:legal:admin; EXTERNO, o órgão judicial externo: did:legal:judge).
-  ADMIN: { metodoDid: 'did:legal:admin', exigeAtivo: false, operacoes: ['DESTINACAO_APROVAR', 'DESTINACAO_RECUSAR'] },
+  // autoriza a aprovar a destinação: somente o EXTERNO (did:legal:judge). O ADMIN não aprova destinação.
+  ADMIN: { metodoDid: 'did:legal:admin', exigeAtivo: false, operacoes: [] }, // o administrador só gere perfis e audita: não pratica atos de custódia
   EXTERNO: { metodoDid: 'did:legal:judge', exigeAtivo: false, operacoes: ['DESTINACAO_APROVAR', 'DESTINACAO_RECUSAR'] },
 });
 

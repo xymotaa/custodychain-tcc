@@ -28,7 +28,7 @@
   ];
 
   const contagem = (vestigios, estado) => vestigios.filter((v) => v.estado === estado).length;
-  const pendencias = $derived(carga.dados ? pendenciasDoPerfil($sessao.perfil, $sessao.id, carga.dados.vestigios) : []);
+  const pendencias = $derived(carga.dados ? pendenciasDoPerfil($sessao.perfil, $sessao.id, carga.dados.vestigios, $sessao.cargo) : []);
   const comPendencia = $derived(pendencias.filter((p) => p.vestigios.length > 0));
   const podeVerificar = $derived(pode($sessao.perfil, 'verificar'));
 </script>
