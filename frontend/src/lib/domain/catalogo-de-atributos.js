@@ -432,6 +432,7 @@ export const CATALOGO_DE_ATRIBUTOS = {
           "chave": "placa",
           "rotulo": "Placa",
           "tipo": "texto",
+          "maiusculas": true,
           "obrigatorio": true,
           "tamanhoMaximo": 10
         },
@@ -439,6 +440,7 @@ export const CATALOGO_DE_ATRIBUTOS = {
           "chave": "chassi",
           "rotulo": "Chassi",
           "tipo": "texto",
+          "maiusculas": true,
           "tamanhoMaximo": 30
         },
         {

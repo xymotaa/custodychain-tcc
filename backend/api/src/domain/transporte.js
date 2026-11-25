@@ -39,7 +39,7 @@ function normalizarTransporteDeSaida(entrada, agora) {
   if (!ehTextoLimitado(entrada.codigoRastreamento, LIMITE_RASTREAMENTO)) throw requisicaoInvalida('Informe o código de rastreamento.');
   return {
     saidaEm: instanteInformado(entrada.saidaEm, agora, 'Saída'),
-    motorista: entrada.motorista.trim(), placa, codigoRastreamento: entrada.codigoRastreamento.trim(),
+    motorista: entrada.motorista.trim(), placa, codigoRastreamento: entrada.codigoRastreamento.trim().toUpperCase(),
   };
 }
 

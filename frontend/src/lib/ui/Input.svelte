@@ -3,14 +3,14 @@
   import Field from './Field.svelte';
   import { CLASSE_CONTROLE } from './controle.js';
 
-  let { rotulo, ajuda = '', erro = '', obrigatorio = false, value = $bindable(''), ...resto } = $props();
+  let { rotulo, ajuda = '', erro = '', obrigatorio = false, value = $bindable(''), maiusculas = false, ...resto } = $props();
   const id = $props.id();
 </script>
 
 <Field {id} {rotulo} {ajuda} {erro} {obrigatorio}>
   <input
     {id}
-    class={CLASSE_CONTROLE}
+    class={maiusculas ? `${CLASSE_CONTROLE} uppercase` : CLASSE_CONTROLE}
     bind:value
     required={obrigatorio}
     aria-invalid={erro ? 'true' : undefined}

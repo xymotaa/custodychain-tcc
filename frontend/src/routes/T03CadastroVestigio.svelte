@@ -196,7 +196,7 @@
             {:else if campo.tipo === 'numero' || campo.tipo === 'decimal'}
               <Input rotulo={campo.rotulo} inputmode={campo.tipo === 'numero' ? 'numeric' : 'decimal'} bind:value={atributosDigitados[campo.chave]} erro={errosDosAtributos[campo.chave]} ajuda={campo.ajuda} obrigatorio={campo.obrigatorio} autocomplete="off" />
             {:else}
-              <Input rotulo={campo.rotulo} maxlength={campo.tamanhoMaximo ?? 120} bind:value={atributosDigitados[campo.chave]} erro={errosDosAtributos[campo.chave]} ajuda={campo.ajuda} obrigatorio={campo.obrigatorio} autocomplete="off" />
+              <Input rotulo={campo.rotulo} maiusculas={campo.maiusculas === true} maxlength={campo.tamanhoMaximo ?? 120} bind:value={atributosDigitados[campo.chave]} erro={errosDosAtributos[campo.chave]} ajuda={campo.ajuda} obrigatorio={campo.obrigatorio} autocomplete="off" />
             {/if}
           {/each}
         </div>

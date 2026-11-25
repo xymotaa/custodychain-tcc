@@ -28,7 +28,7 @@ function normalizarTexto(campo, valor) {
   const limite = campo.tamanhoMaximo ?? TAMANHO_PADRAO_DO_TEXTO;
   if (texto.length > limite) return { erro: `use até ${limite} caracteres` };
   if (PADRAO_CARACTERE_DE_CONTROLE.test(texto)) return { erro: 'contém caracteres inválidos' };
-  return { valor: texto };
+  return { valor: campo.maiusculas ? texto.toUpperCase() : texto };
 }
 
 function normalizarNumero(campo, valor) {

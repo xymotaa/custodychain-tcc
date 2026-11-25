@@ -9,14 +9,6 @@
 
   let { onsair } = $props();
 
-  // Iniciais para o avatar: primeira letra do primeiro e do último nome.
-  const iniciais = $derived.by(() => {
-    const partes = ($sessao?.nome ?? '').trim().split(/\s+/).filter(Boolean);
-    if (partes.length === 0) return '?';
-    const primeira = partes[0][0];
-    const ultima = partes.length > 1 ? partes[partes.length - 1][0] : '';
-    return (primeira + ultima).toUpperCase();
-  });
 </script>
 
 <div class="flex h-14 items-center gap-2 border-b border-border bg-chrome px-4 text-sm text-chrome-fg">
@@ -40,10 +32,9 @@
   <div class="ml-auto flex items-center gap-2 sm:gap-3">
     {#if $sessao}
       <div class="hidden items-center gap-2 border-r border-border pr-3 sm:flex">
-        <span class="grid h-9 w-9 place-items-center rounded-full bg-primary text-sm font-semibold text-primary-fg" aria-hidden="true">{iniciais}</span>
         <div class="leading-tight">
           <p class="max-w-56 truncate text-sm font-semibold">{$sessao.nome}</p>
-          <p class="mt-0.5 inline-block rounded border border-primary/40 px-1.5 text-[11px] font-medium text-primary">{rotuloDoUsuario($sessao)}</p>
+          <p class="text-[11px] font-medium text-primary">{rotuloDoUsuario($sessao)}</p>
         </div>
       </div>
     {/if}

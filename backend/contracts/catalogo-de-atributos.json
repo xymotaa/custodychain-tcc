@@ -86,8 +86,8 @@
         { "chave": "modelo", "rotulo": "Modelo", "tipo": "texto", "tamanhoMaximo": 60 },
         { "chave": "cor", "rotulo": "Cor", "tipo": "texto", "tamanhoMaximo": 30 },
         { "chave": "ano", "rotulo": "Ano", "tipo": "numero", "valorMinimo": 1900, "valorMaximo": 2100 },
-        { "chave": "placa", "rotulo": "Placa", "tipo": "texto", "obrigatorio": true, "tamanhoMaximo": 10 },
-        { "chave": "chassi", "rotulo": "Chassi", "tipo": "texto", "tamanhoMaximo": 30 },
+        { "chave": "placa", "rotulo": "Placa", "tipo": "texto", "maiusculas": true, "obrigatorio": true, "tamanhoMaximo": 10 },
+        { "chave": "chassi", "rotulo": "Chassi", "tipo": "texto", "maiusculas": true, "tamanhoMaximo": 30 },
         { "chave": "renavam", "rotulo": "RENAVAM", "tipo": "texto", "tamanhoMaximo": 20 }
       ]
     },

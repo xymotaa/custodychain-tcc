@@ -96,8 +96,8 @@
             <legend class="text-sm font-semibold text-text">Dados do transporte</legend>
             <Input rotulo="Data e hora de saída" type="datetime-local" bind:value={saidaEm} max={instanteLocalAgora()} erro={erros.saidaEm} obrigatorio />
             <Input rotulo="Responsável pelo transporte (motorista)" bind:value={motorista} erro={erros.motorista} autocomplete="off" obrigatorio />
-            <Input rotulo="Placa do veículo" bind:value={placa} erro={erros.placa} placeholder="ABC1D23" maxlength={8} autocomplete="off" obrigatorio />
-            <Input rotulo="Código de rastreamento" bind:value={codigoRastreamento} erro={erros.codigoRastreamento} autocomplete="off" obrigatorio />
+            <Input rotulo="Placa do veículo" bind:value={placa} erro={erros.placa} placeholder="ABC1D23" maxlength={8} maiusculas autocomplete="off" obrigatorio />
+            <Input rotulo="Código de rastreamento" bind:value={codigoRastreamento} erro={erros.codigoRastreamento} autocomplete="off" maiusculas obrigatorio />
           </fieldset>
           <div class="md:col-span-3"><Button tipo="submit" carregando={enviando} icone="transfer">Registrar transferência</Button></div>
         </form>

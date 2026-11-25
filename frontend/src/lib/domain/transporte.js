@@ -32,7 +32,7 @@ export function errosDaSaida({ saidaEm, motorista, placa, codigoRastreamento }, 
 /** Saída pronta para enviar: textos aparados, placa em maiúsculas sem hífen. Só chamar com `errosDaSaida` vazio. */
 export const saidaNormalizada = ({ saidaEm, motorista, placa, codigoRastreamento }) => ({
   ...(saidaEm ? { saidaEm: new Date(saidaEm).toISOString() } : {}),
-  motorista: motorista.trim(), placa: normalizarPlaca(placa), codigoRastreamento: codigoRastreamento.trim(),
+  motorista: motorista.trim(), placa: normalizarPlaca(placa), codigoRastreamento: codigoRastreamento.trim().toUpperCase(),
 });
 
 /** Erros por campo da chegada (`houveIntercorrencia` booleano; `chegadaEm` ISO só é conferido quando informado). */
