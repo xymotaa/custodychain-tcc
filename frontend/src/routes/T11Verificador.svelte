@@ -10,6 +10,7 @@
   import DataTable from '../lib/ui/DataTable.svelte';
   import StatusBadge from '../lib/ui/StatusBadge.svelte';
   import SimuladoBadge from '../lib/ui/SimuladoBadge.svelte';
+  import AtributosDoVestigio from '../lib/ui/AtributosDoVestigio.svelte';
   import HashDisplay from '../lib/ui/HashDisplay.svelte';
   import Timeline from '../lib/ui/Timeline.svelte';
   import FileInput from '../lib/ui/FileInput.svelte';
@@ -205,6 +206,7 @@
       <div class="mt-3 border border-border bg-surface-2 p-2 text-sm">
         <p class="font-medium text-text">Dado atual no banco</p>
         <p class="mt-1 break-words text-muted">{vestigio.descricao}</p>
+        <div class="mt-2"><AtributosDoVestigio tipo={vestigio.tipo} atributos={vestigio.atributos} titulo="Características do tipo" /></div>
         <p class="mt-1 text-xs text-muted">Lacre {vestigio.lacre} · Responsável: {nomeDe(vestigio.responsavelId)}</p>
       </div>
 

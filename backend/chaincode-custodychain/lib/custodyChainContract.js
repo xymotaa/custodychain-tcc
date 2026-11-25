@@ -666,6 +666,7 @@ class CustodyChainContract extends Contract {
       custodianDid: operacao.signerDid,
       hashVestigio: payload.hashVestigio,
       ...(payload.anexoSha256 === undefined ? {} : { anexoSha256: payload.anexoSha256 }),
+      ...(payload.atributosHash === undefined ? {} : { atributosHash: payload.atributosHash }),
       criadoEm: agora,
       criadoEmTx: txId,
     };

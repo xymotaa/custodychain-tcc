@@ -12,6 +12,7 @@
   import EmptyState from '../lib/ui/EmptyState.svelte';
   import StatusBadge from '../lib/ui/StatusBadge.svelte';
   import SimuladoBadge from '../lib/ui/SimuladoBadge.svelte';
+  import AtributosDoVestigio from '../lib/ui/AtributosDoVestigio.svelte';
   import HashDisplay from '../lib/ui/HashDisplay.svelte';
   import Icon from '../lib/ui/Icon.svelte';
   import { criarCarga } from '../lib/ui/carga.svelte.js';
@@ -109,6 +110,7 @@
           <div><dt class="text-xs text-muted">Estado atual</dt><dd><StatusBadge estado={vestigio.estado} /></dd></div>
           {#if vestigio.dataHoraColeta}<div><dt class="text-xs text-muted">Coleta</dt><dd>{formatarUtc(vestigio.dataHoraColeta)}</dd></div>{/if}
         </dl>
+        <div class="mt-3"><AtributosDoVestigio tipo={vestigio.tipo} atributos={vestigio.atributos} titulo="Características do tipo" /></div>
       </Card>
 
       <Card titulo="Verificação de integridade">

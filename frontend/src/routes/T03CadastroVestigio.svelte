@@ -14,15 +14,17 @@
   import StatusBadge from '../lib/ui/StatusBadge.svelte';
   import Timeline from '../lib/ui/Timeline.svelte';
   import Icon from '../lib/ui/Icon.svelte';
+  import AtributosDoVestigio from '../lib/ui/AtributosDoVestigio.svelte';
   import { criarCarga } from '../lib/ui/carga.svelte.js';
   import { avisar } from '../lib/ui/toast.js';
   import { listarProcessos, cadastrarVestigio, linhaDoTempo, ehSimulado } from '../lib/data/index.js';
   import { dadosAncoraveis } from '../lib/domain/vestigio.js';
+  import { TIPOS_DE_VESTIGIO, camposDoTipo, validarEntradasDoFormulario } from '../lib/domain/atributos.js';
   import { sha256DeObjeto, sha256DeArquivo } from '../lib/crypto/hash.js';
   import { formatarTamanho, instanteLocalAgora, paraIsoUtc } from '../lib/format.js';
 
-  const TIPOS = ['Aparelho celular', 'Computador', 'Mídia de armazenamento', 'Documento', 'Material biológico', 'Arma', 'Outro']
-    .map((t) => ({ valor: t, rotulo: t }));
+  const TIPOS = TIPOS_DE_VESTIGIO.map(({ descricao }) => ({ valor: descricao, rotulo: descricao }));
+  const OPCOES_SIM_NAO = [{ valor: 'sim', rotulo: 'Sim' }, { valor: 'nao', rotulo: 'Não' }];
 
   const processos = criarCarga(listarProcessos);
 
@@ -39,10 +41,14 @@
   let calculandoAnexo = $state(false);
   let hashVestigio = $state('');
   let erros = $state({});
+  let atributosDigitados = $state({}); // texto de cada campo do tipo escolhido, por chave do catálogo
+  let errosDosAtributos = $state({});
+  let atributosHash = $state('');
   let enviando = $state(false);
   let registrado = $state(null); // { vestigio, eventos }
 
   const opcoesProcesso = $derived((processos.dados ?? []).map((p) => ({ valor: p.id, rotulo: p.pseudonimo })));
+  const camposDoTipoEscolhido = $derived(camposDoTipo(tipo));
   const camposPreenchidos = $derived(processoId && tipo && descricao.trim() && lacre.trim() && localColeta.trim() && dataHoraColetaUtc);
 
   // Recalcula o hash real do vestígio sempre que os dados mudam (descarta resultados atrasados).
@@ -56,6 +62,25 @@
     }
     sha256DeObjeto(dadosAncoraveis(dados)).then((hash) => {
       if (versao === versaoCalculo) hashVestigio = hash;
+    });
+  });
+
+  // Cada tipo tem os seus campos: trocar o tipo descarta o que foi digitado para o anterior. Todo campo nasce vazio ('')
+  // porque os controles usam bind:value, que não aceita valor indefinido.
+  function reiniciarAtributos(novoTipo) {
+    atributosDigitados = Object.fromEntries(camposDoTipo(novoTipo).map((campo) => [campo.chave, '']));
+    errosDosAtributos = {};
+  }
+
+  // Hash (só o hash vai ao ledger) dos atributos quando já estão válidos; os valores nunca saem do servidor.
+  let versaoDoHashDosAtributos = 0;
+  $effect(() => {
+    const { atributos, erros: pendencias } = validarEntradasDoFormulario(tipo, atributosDigitados);
+    const versao = ++versaoDoHashDosAtributos;
+    atributosHash = '';
+    if (!atributos || Object.keys(pendencias).length > 0) return;
+    sha256DeObjeto(atributos).then((hash) => {
+      if (versao === versaoDoHashDosAtributos) atributosHash = hash;
     });
   });
 
@@ -88,7 +113,8 @@
     if (!dataHoraColetaUtc) novos.dataHoraColeta = 'Informe a data e a hora da coleta.';
     else if (new Date(dataHoraColetaUtc).getTime() > Date.now()) novos.dataHoraColeta = 'A coleta não pode estar no futuro.';
     erros = novos;
-    return Object.keys(novos).length === 0;
+    errosDosAtributos = validarEntradasDoFormulario(tipo, atributosDigitados).erros;
+    return Object.keys(novos).length === 0 && Object.keys(errosDosAtributos).length === 0;
   }
 
   async function registrar(evento) {
@@ -96,7 +122,8 @@
     if (!validar() || !hashVestigio) return;
     enviando = true;
     try {
-      const vestigio = await cadastrarVestigio({ processoId, tipo, descricao, lacre, localColeta, dataHoraColeta: dataHoraColetaUtc, anexo, arquivoAnexo, hashVestigio });
+      const { atributos } = validarEntradasDoFormulario(tipo, atributosDigitados);
+      const vestigio = await cadastrarVestigio({ processoId, tipo, descricao, lacre, localColeta, dataHoraColeta: dataHoraColetaUtc, anexo, arquivoAnexo, hashVestigio, atributos });
       registrado = { vestigio, eventos: await linhaDoTempo(vestigio.id), hashVestigio };
       avisar('sucesso', `Vestígio ${vestigio.rotuloRE} registrado.`);
     } catch (e) {
@@ -113,6 +140,7 @@
     anexo = null;
     arquivoAnexo = null;
     erros = {};
+    reiniciarAtributos('');
     registrado = null;
   }
 </script>
@@ -130,6 +158,7 @@
         <div><dt class="text-xs text-muted">Lacre</dt><dd class="mt-1 font-mono text-sm text-text">{vestigio.lacre}</dd></div>
       </dl>
       <div class="mt-4"><HashDisplay hash={registrado.hashVestigio} rotulo="SHA-256" completo /></div>
+      <div class="mt-4"><AtributosDoVestigio tipo={vestigio.tipo} atributos={vestigio.atributos} titulo="Características do tipo" /></div>
       <div class="mt-6 flex flex-wrap gap-2">
         <a href="#/movimentacoes" class="inline-flex h-10 items-center gap-2 rounded bg-primary px-4 text-sm font-medium text-primary-fg no-underline hover:bg-primary/90 hover:no-underline"><Icon nome="transfer" tamanho={16} />Transferir este vestígio</a>
         <Button variante="secundaria" icone="plus" onclick={cadastrarOutro}>Cadastrar outro</Button>
@@ -143,10 +172,11 @@
   <Card><ErrorState mensagem={processos.erro} ontentar={processos.recarregar} /></Card>
 {:else}
   <form onsubmit={registrar} class="grid grid-cols-1 gap-4 lg:grid-cols-5" novalidate>
-    <Card titulo="Dados do vestígio" classe="lg:col-span-3">
+    <div class="space-y-4 lg:col-span-3">
+    <Card titulo="Dados do vestígio">
       <div class="space-y-4">
         <Select rotulo="Processo" opcoes={opcoesProcesso} bind:value={processoId} erro={erros.processoId} obrigatorio />
-        <Select rotulo="Tipo de vestígio" opcoes={TIPOS} bind:value={tipo} erro={erros.tipo} obrigatorio />
+        <Select rotulo="Tipo de vestígio" opcoes={TIPOS} bind:value={tipo} onchange={(evento) => reiniciarAtributos(evento.currentTarget.value)} erro={erros.tipo} obrigatorio />
         <Textarea rotulo="Descrição" bind:value={descricao} erro={erros.descricao} ajuda="Descreva o estado e as características visíveis." obrigatorio />
         <Input rotulo="Número do lacre" bind:value={lacre} erro={erros.lacre} placeholder="Ex.: LAC-2001" autocomplete="off" obrigatorio />
         <Input rotulo="Local da coleta" bind:value={localColeta} erro={erros.localColeta} maxlength="200" placeholder="Ex.: Sala 3, Delegacia Central" autocomplete="off" obrigatorio />
@@ -154,6 +184,25 @@
         <FileInput rotulo="Anexo (opcional)" ajuda={ehSimulado ? 'O arquivo não sai do navegador: apenas o hash dele é registrado.' : 'O arquivo é guardado no servidor; no ledger vai apenas o hash dele.'} onselecionar={selecionarAnexo} />
       </div>
     </Card>
+
+    {#if camposDoTipoEscolhido.length > 0}
+      <Card titulo={`Características: ${tipo}`}>
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {#each camposDoTipoEscolhido as campo (campo.chave)}
+            {#if campo.tipo === 'escolha'}
+              <Select rotulo={campo.rotulo} opcoes={campo.opcoes.map((o) => ({ valor: o, rotulo: o }))} bind:value={atributosDigitados[campo.chave]} erro={errosDosAtributos[campo.chave]} ajuda={campo.ajuda} obrigatorio={campo.obrigatorio} />
+            {:else if campo.tipo === 'booleano'}
+              <Select rotulo={campo.rotulo} opcoes={OPCOES_SIM_NAO} placeholder="Não informado" bind:value={atributosDigitados[campo.chave]} erro={errosDosAtributos[campo.chave]} ajuda={campo.ajuda} obrigatorio={campo.obrigatorio} />
+            {:else if campo.tipo === 'numero' || campo.tipo === 'decimal'}
+              <Input rotulo={campo.rotulo} inputmode={campo.tipo === 'numero' ? 'numeric' : 'decimal'} bind:value={atributosDigitados[campo.chave]} erro={errosDosAtributos[campo.chave]} ajuda={campo.ajuda} obrigatorio={campo.obrigatorio} autocomplete="off" />
+            {:else}
+              <Input rotulo={campo.rotulo} maxlength={campo.tamanhoMaximo ?? 120} bind:value={atributosDigitados[campo.chave]} erro={errosDosAtributos[campo.chave]} ajuda={campo.ajuda} obrigatorio={campo.obrigatorio} autocomplete="off" />
+            {/if}
+          {/each}
+        </div>
+      </Card>
+    {/if}
+    </div>
 
     <Card titulo="Impressão digital" classe="h-fit lg:col-span-2">
       <div class="space-y-4">
@@ -170,6 +219,13 @@
             <HashDisplay hash={anexo.sha256} completo />
           {:else}<p class="text-sm text-muted">Nenhum anexo selecionado.</p>{/if}
         </div>
+        {#if camposDoTipoEscolhido.length > 0}
+          <div>
+            <p class="mb-1.5 text-sm font-medium text-text">Hash das características</p>
+            {#if atributosHash}<HashDisplay hash={atributosHash} completo />
+            {:else}<p class="text-sm text-muted">Preencha os campos obrigatórios do tipo para calcular. Só o hash vai ao ledger.</p>{/if}
+          </div>
+        {/if}
         <Button tipo="submit" carregando={enviando} desabilitado={!hashVestigio || calculandoAnexo} classe="w-full" icone="lock">
           {ehSimulado ? 'Registrar (gravação simulada)' : 'Registrar vestígio'}
         </Button>

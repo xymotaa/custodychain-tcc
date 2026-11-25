@@ -11,6 +11,7 @@ const { exigirPermissao } = require('../domain/permissoes');
 const { calcularHashDoVestigio, dadosAncoraveis } = require('../domain/hashVestigio');
 const { lerOperacaoGravada } = require('../domain/envelopeAssinado');
 const { hashDoLaudo, hashDosVestigios } = require('../domain/laudo');
+const { hashDosAtributos } = require('../domain/atributos');
 const { hashCanonico } = require('../../../shared/c14n.cjs');
 const { ESTADOS_DO_VESTIGIO } = require('../domain/estadosDoVestigio');
 const { ErroDeServico } = require('../infra/clienteDeServico');
@@ -37,6 +38,7 @@ const DIVERGENCIAS = Object.freeze({
   LAUDO_DIVERGENTE: 'LAUDO_DIVERGENTE',
   DESTINACAO_DIVERGENTE: 'DESTINACAO_DIVERGENTE',
   LACRE_DIVERGENTE: 'LACRE_DIVERGENTE',
+  ATRIBUTOS_DIVERGENTES: 'ATRIBUTOS_DIVERGENTES',
 });
 
 const CODIGOS_DE_AUSENCIA = new Set(['CC_ATIVO_NAO_ENCONTRADO', 'CC_OPERACAO_NAO_ENCONTRADA']);
@@ -92,6 +94,7 @@ function criarCasosDoVerificador({ unidade, gateway, armazem }) {
   function conferirAtivo(vestigio, ativo, hashRecalculado, { laudo, bancoAtrasado, estadoProjetado }) {
     const divergencias = [];
     if (hashRecalculado !== ativo.hashVestigio) divergencias.push(DIVERGENCIAS.HASH_DO_VESTIGIO);
+    divergencias.push(...conferirAtributos(vestigio, ativo));
     if (bancoAtrasado) {
       // Atraso não é carta branca: o MySQL tem de estar exatamente no estado da última operação JÁ projetada
       // (PUBLICADA). Um estado revertido ou adiantado por fora do fluxo continua Divergente.
@@ -102,6 +105,20 @@ function criarCasosDoVerificador({ unidade, gateway, armazem }) {
     if (vestigio.responsavelDid !== ativo.custodianDid) divergencias.push(DIVERGENCIAS.CUSTODIANTE);
     divergencias.push(...conferirRemessa(vestigio, ativo), ...conferirLaudo(ativo, laudo, hashRecalculado), ...conferirDestinacao(vestigio, ativo), ...conferirLacre(vestigio, ativo));
     return divergencias;
+  }
+
+  /**
+   * Atributos do tipo (série, IMEI, placa...): o hash do JSON canônico do que o MySQL guarda tem de ser o `atributosHash`
+   * ancorado. Vestígio sem atributos e ledger sem `atributosHash` (cadastros anteriores) continuam Íntegros.
+   */
+  function conferirAtributos(vestigio, ativo) {
+    let hashDoBanco;
+    try {
+      hashDoBanco = hashDosAtributos(vestigio.atributos);
+    } catch {
+      return [DIVERGENCIAS.ATRIBUTOS_DIVERGENTES]; // valor sem forma canônica: o banco foi alterado por fora da API
+    }
+    return hashDoBanco === (ativo.atributosHash ?? null) ? [] : [DIVERGENCIAS.ATRIBUTOS_DIVERGENTES];
   }
 
   /**
@@ -261,8 +278,8 @@ function criarCasosDoVerificador({ unidade, gateway, armazem }) {
   }
 
   /**
-   * V1: o pacote que o verificador externo (backend/verificador-externo) confere SÓ contra o ledger: o assetRef e os
-   * dados ancoráveis (os mesmos que geram o hashVestigio). Contém texto de caso, por isso é restrito a quem verifica e
+   * V1: o pacote que o verificador externo (backend/verificador-externo) confere SÓ contra o ledger: o assetRef, os
+   * dados ancoráveis (os mesmos que geram o hashVestigio) e os atributos do tipo (conferidos pelo `atributosHash`). Contém texto de caso, por isso é restrito a quem verifica e
    * cada emissão é auditada.
    */
   async function emitirPacoteDeVerificacao({ ator, id, origem = {} }) {
@@ -275,6 +292,7 @@ function criarCasosDoVerificador({ unidade, gateway, armazem }) {
       formato: FORMATO_DO_PACOTE,
       assetRef: vestigio.assetRef,
       dadosAncoraveis: dadosAncoraveis({ ...vestigio, anexoSha256: vestigio.anexo?.sha256 }),
+      atributos: vestigio.atributos ?? null,
     };
   }
 

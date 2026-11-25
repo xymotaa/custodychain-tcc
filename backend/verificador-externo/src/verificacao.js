@@ -29,6 +29,7 @@ const DIVERGENCIAS = Object.freeze({
   CHAVE_DO_SIGNATARIO_AUSENTE: 'CHAVE_DO_SIGNATARIO_AUSENTE',
   ASSINATURA_INVALIDA: 'ASSINATURA_INVALIDA',
   ESTADO_DO_ATIVO: 'ESTADO_DO_ATIVO',
+  ATRIBUTOS_DIVERGENTES: 'ATRIBUTOS_DIVERGENTES',
 });
 
 /** Pacote malformado ou argumento inválido: erro de uso (saída 2), não divergência. */
@@ -46,15 +47,31 @@ async function lerOuAusente(leitura, codigoDeAusencia) {
   }
 }
 
+/** `atributos` é opcional (pacotes anteriores não o têm): ausente ou nulo = vestígio sem atributos. */
+const ehAtributosValidos = (atributos) => atributos === undefined || atributos === null
+  || (typeof atributos === 'object' && !Array.isArray(atributos));
+
 function validarPacote(pacote) {
   const ok = pacote && typeof pacote === 'object' && pacote.formato === FORMATO_DO_PACOTE
     && PADRAO_ASSET_REF.test(pacote.assetRef ?? '') && pacote.dadosAncoraveis && typeof pacote.dadosAncoraveis === 'object'
     && Object.keys(pacote.dadosAncoraveis).sort().join(',') === [...CAMPOS_ANCORAVEIS].sort().join(',')
-    && (pacote.dadosAncoraveis.anexoSha256 === null || PADRAO_SHA256.test(pacote.dadosAncoraveis.anexoSha256));
-  if (!ok) throw new ErroDeVerificacao(`Pacote inválido: esperado "${FORMATO_DO_PACOTE}" com assetRef e os campos ${CAMPOS_ANCORAVEIS.join(', ')}.`);
+    && (pacote.dadosAncoraveis.anexoSha256 === null || PADRAO_SHA256.test(pacote.dadosAncoraveis.anexoSha256))
+    && ehAtributosValidos(pacote.atributos);
+  if (!ok) throw new ErroDeVerificacao(`Pacote inválido: esperado "${FORMATO_DO_PACOTE}" com assetRef, os campos ${CAMPOS_ANCORAVEIS.join(', ')} e, opcionalmente, os atributos do tipo.`);
 }
 
 const sha256DosBytes = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
+
+/** Atributos do tipo: o hash canônico do que o pacote traz tem de ser o `atributosHash` do ativo (ambos ausentes = ok). */
+function conferirAtributos(atributos, ativo) {
+  let hashRecalculado;
+  try {
+    hashRecalculado = atributos ? hashCanonico(atributos) : null;
+  } catch {
+    return [DIVERGENCIAS.ATRIBUTOS_DIVERGENTES]; // valor sem forma canônica (ex.: número não inteiro)
+  }
+  return hashRecalculado === (ativo.atributosHash ?? null) ? [] : [DIVERGENCIAS.ATRIBUTOS_DIVERGENTES];
+}
 
 /** Cadeia do ledger: seq 1..n sem lacunas, ativo no mesmo seq, última operação encadeada e estado final coerente. */
 function conferirSequencia(ativo, historico) {
@@ -109,6 +126,8 @@ async function verificarPacote({ pacote, bytesDoAnexo = null, leitor }) {
   if (hashRecalculado !== ativo.hashVestigio) divergencias.push(DIVERGENCIAS.HASH_DO_VESTIGIO);
   if ((dadosAncoraveis.anexoSha256 ?? null) !== (ativo.anexoSha256 ?? null)) divergencias.push(DIVERGENCIAS.ANEXO_DIVERGENTE);
   if (bytesDoAnexo && sha256DosBytes(bytesDoAnexo) !== (ativo.anexoSha256 ?? null)) divergencias.push(DIVERGENCIAS.ANEXO_DIVERGENTE);
+
+  divergencias.push(...conferirAtributos(pacote.atributos ?? null, ativo));
 
   const historico = await leitor.historico(assetRef);
   divergencias.push(...conferirSequencia(ativo, historico));

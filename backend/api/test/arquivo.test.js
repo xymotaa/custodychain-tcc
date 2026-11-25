@@ -54,7 +54,7 @@ test('filtros: hash do vestígio, hash do anexo, processo (pseudônimo), respons
     assert.equal((await api.chamar('PUT', `/api/anexos/${SHA_DO_ANEXO}`, { bruto: CONTEUDO_DO_ANEXO, tipo: 'application/octet-stream', cookie: cookies.coletor })).status, 201);
     const anexo = { nome: 'foto.jpg', tamanho: CONTEUDO_DO_ANEXO.length, sha256: SHA_DO_ANEXO };
     const comAnexo = await cadastrarArmazenado({ api, elenco }, { anexo, lacre: 'LAC-FOTO' });
-    const arma = await cadastrarArmazenado({ api, elenco }, { tipo: 'Arma', processoId: '2', lacre: 'LAC-ARMA' });
+    const arma = await cadastrarArmazenado({ api, elenco }, { tipo: 'Arma', atributos: {}, processoId: '2', lacre: 'LAC-ARMA' });
 
     const ids = async (consulta) => (await buscar(api, cookies.administrador, consulta)).corpo.itens.map((v) => v.id);
     assert.deepEqual(await ids(''), [arma.id, comAnexo.id]);
@@ -70,6 +70,7 @@ test('filtros: hash do vestígio, hash do anexo, processo (pseudônimo), respons
     assert.deepEqual(await ids('?categoria=ARMA&processo=SINTETICO-0001'), [], 'filtros se combinam (E)');
     const resposta = await buscar(api, cookies.administrador, `?hash=${comAnexo.hash}`);
     assert.deepEqual(resposta.corpo.itens[0].anexo, anexo);
+    assert.deepEqual(resposta.corpo.itens[0].atributos, { tipoAparelho: 'Smartphone', marca: 'Marca Sintética', imei1: 'IMEI-SINTETICO-0001' }, 'o inventário traz as características do tipo');
     assert.equal((await ler(api, cookies.administrador, comAnexo.id)).estado, 'Armazenado');
   });
 });
@@ -119,10 +120,10 @@ test('SQL com parâmetros ligados: texto malicioso é tratado como dado e curing
   });
 });
 
-test('as categorias do mock do frontend são as do banco (migrations 003 e 006)', async () => {
+test('as categorias do mock do frontend são as do banco (migrations 003, 006 e 011)', async () => {
   const { CATEGORIA_DO_TIPO } = await import('../../../frontend/src/lib/domain/vestigio.js');
-  const sql = ['003_seed_dominio.sql', '006_cadastro_de_vestigio.sql'].map((nome) => fs.readFileSync(path.join(__dirname, '..', 'migrations', nome), 'utf8')).join('\n');
+  const sql = ['003_seed_dominio.sql', '006_cadastro_de_vestigio.sql', '011_atributos_do_vestigio.sql'].map((nome) => fs.readFileSync(path.join(__dirname, '..', 'migrations', nome), 'utf8')).join('\n');
   for (const [descricao, codigo] of Object.entries(CATEGORIA_DO_TIPO)) {
-    assert.ok(sql.includes(`('${codigo}',`) && sql.includes(`'${descricao}'`), `${descricao} -> ${codigo}`);
+    assert.ok((sql.includes(`('${codigo}',`) || sql.includes(`'${codigo}' AS categoria`) || sql.includes(`UNION ALL SELECT '${codigo}',`)) && sql.includes(`'${descricao}'`), `${descricao} -> ${codigo}`);
   }
 });

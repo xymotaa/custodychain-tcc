@@ -1,5 +1,6 @@
 // Autoria: Lucas Barros Mota (2026)
 // Regras puras sobre o vestígio: dados que entram no hash, rótulos RE/RC e RN16.
+import { TIPOS_DE_VESTIGIO } from './atributos.js';
 
 /**
  * Conjunto de campos (já aparados) cujo hash é ancorado. Mudar este recorte invalida hashes antigos.
@@ -63,12 +64,4 @@ export function lacresConferem(esperado, informado) {
 export const TIPOS_DE_DESTINACAO = Object.freeze(['DESCARTE', 'RESTITUICAO']);
 
 /** Código de categoria de cada tipo do formulário (o mesmo de tipo_vestigio.categoria no banco; o mock usa a tabela). */
-export const CATEGORIA_DO_TIPO = Object.freeze({
-  'Aparelho celular': 'APARELHO_CELULAR',
-  Computador: 'COMPUTADOR',
-  'Mídia de armazenamento': 'MIDIA_ARMAZENAMENTO',
-  Documento: 'DOCUMENTO',
-  'Material biológico': 'MATERIAL_BIOLOGICO',
-  Arma: 'ARMA',
-  Outro: 'OUTRO',
-});
+export const CATEGORIA_DO_TIPO = Object.freeze(Object.fromEntries(TIPOS_DE_VESTIGIO.map(({ descricao, categoria }) => [descricao, categoria])));

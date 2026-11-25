@@ -24,6 +24,7 @@ export function montarComprovante({ vestigio, processo, eventos, integridade, la
       rotuloRE: vestigio.rotuloRE,
       rotuloRC: vestigio.rotuloRC,
       tipo: vestigio.tipo,
+      atributos: vestigio.atributos ?? null,
       estado: vestigio.estado,
       processo: processo.pseudonimo,
       hashVestigio: integridade.hashRegistrado ?? integridade.hashRecalculado,

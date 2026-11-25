@@ -8,7 +8,8 @@
     "dev:demo": "vite --mode demo",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test"
+    "test": "node --test",
+    "catalogo:sincronizar": "node scripts/sincronizar-catalogo.mjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^4.0.0",

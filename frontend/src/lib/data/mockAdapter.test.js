@@ -8,6 +8,8 @@ import { limparSessao } from '../stores/session.js';
 import { dadosAncoraveis } from '../domain/vestigio.js';
 import { sha256DeObjeto } from '../crypto/hash.js';
 import { ESTADOS as E } from '../domain/estados.js';
+import { construirSeeds } from './seeds.js';
+import { verificar } from './mockCore.js';
 
 api.configurarLatencia(0);
 
@@ -31,9 +33,9 @@ test('login com credenciais erradas falha com mensagem genérica', async () => {
   await assert.rejects(api.login({ login: 'naoexiste', senha: SENHA_DEMO }), /Usuário ou senha inválidos/);
 });
 
-test('seeds trazem 5 vestígios, todos simulados, com 5 perfis distintos', async () => {
+test('seeds trazem 6 vestígios, todos simulados, com 5 perfis distintos', async () => {
   const vestigios = await api.listarVestigios();
-  assert.equal(vestigios.length, 5);
+  assert.equal(vestigios.length, 6);
   assert.ok(vestigios.every((v) => v.simulado === true));
   assert.equal(new Set((await api.listarUsuarios()).map((u) => u.perfil)).size, 5);
   assert.ok((await api.listarUsuarios()).every((u) => !('senha' in u)));
@@ -269,7 +271,7 @@ test('seeds têm todas as linhas do tempo íntegras', async () => {
 test('reiniciar demonstração restaura os seeds', async () => {
   await cadastrarComoColetor();
   await api.reiniciarDemonstracao();
-  assert.equal((await api.listarVestigios()).length, 5);
+  assert.equal((await api.listarVestigios()).length, 6);
 });
 
 test('admin cria usuário; outros perfis não', async () => {
@@ -349,7 +351,7 @@ test('T-08 (mock): comprovante e relatório do processo, só com pseudônimo, co
   assert.ok(comprovante.eventos.every((e, i) => /^sim-[0-9a-f]{12}$/.test(e.txId) && e.bloco === i + 1 && e.integro === true));
 
   const relatorio = await api.relatorioDoProcesso('proc-ipe');
-  assert.deepEqual([relatorio.processo.pseudonimo, relatorio.resumo.total, relatorio.resumo.integros, relatorio.simulado], ['Caso Ipê', 2, 2, true]);
+  assert.deepEqual([relatorio.processo.pseudonimo, relatorio.resumo.total, relatorio.resumo.integros, relatorio.simulado], ['Caso Ipê', 3, 3, true]);
   await api.simularAdulteracao(primeiro.id);
   assert.equal((await api.relatorioDoProcesso('proc-ipe')).resumo.divergentes, 1);
 
@@ -412,4 +414,44 @@ test('RF13/RF14: transporte de saída e de chegada normalizados na linha do temp
   await assert.rejects(api.registrarEvento({ vestigioId: outro.id, tipo: 'receber', lacreInformado: 'LAC-TRANSP2', transporte: { ...CHEGADA, houveIntercorrencia: false } }), /chegada/);
   await api.registrarEvento({ vestigioId: outro.id, tipo: 'receber', lacreInformado: 'LAC-TRANSP2' });
   assert.equal((await api.linhaDoTempo(outro.id)).at(-1).detalhes.transporte, undefined);
+});
+
+const ATRIBUTOS_DA_ARMA = { tipoArma: 'Pistola', calibre: '.40', numeroSerie: 'SINT-ARMA-0777' };
+
+async function cadastrarArma(extras = {}) {
+  await entrar('coletor');
+  const dados = { processoId: 'proc-ipe', tipo: 'Arma de fogo', descricao: 'Pistola de teste', lacre: 'LAC-9100', ...COLETA, anexo: null, ...extras };
+  return api.cadastrarVestigio({ ...dados, hashVestigio: await sha256DeObjeto(dadosAncoraveis(dados)) });
+}
+
+test('atributos por tipo (mock): cadastro grava os valores normalizados e a verificação continua Íntegra', async () => {
+  const arma = await cadastrarArma({ atributos: { ...ATRIBUTOS_DA_ARMA, calibre: ' .40 ', marca: '' } });
+  assert.deepEqual(arma.atributos, ATRIBUTOS_DA_ARMA);
+  assert.deepEqual((await api.obterVestigio(arma.id)).atributos, ATRIBUTOS_DA_ARMA);
+  assert.equal((await api.verificarIntegridade(arma.id)).integro, true);
+});
+
+test('atributos por tipo (mock): obrigatório ausente, campo desconhecido e valor inválido são recusados sem gravar', async () => {
+  const antes = (await api.listarVestigios()).length;
+  await assert.rejects(cadastrarArma({ atributos: { tipoArma: 'Pistola' } }), /Atributos do vestígio inválidos\. Calibre: Campo obrigatório\. Número de série: Campo obrigatório\./);
+  await assert.rejects(cadastrarArma({ atributos: { ...ATRIBUTOS_DA_ARMA, cor: 'preta' } }), /cor: Campo não aceito/);
+  await assert.rejects(cadastrarArma({ atributos: { ...ATRIBUTOS_DA_ARMA, quantidadeMunicoes: 'doze' } }), /Quantidade de munições: Informe um número inteiro/);
+  assert.equal((await api.listarVestigios()).length, antes);
+});
+
+test('atributos por tipo (mock): sem atributos num tipo sem campos obrigatórios fica null', async () => {
+  const outro = await cadastrarArma({ tipo: 'Outro', lacre: 'LAC-9101' });
+  assert.equal(outro.atributos, null);
+});
+
+test('atributos por tipo (mock): seeds têm arma, computador e celular com atributos, e alterar um atributo no banco simulado torna o vestígio Divergente', async () => {
+  const base = await construirSeeds();
+  const porTipo = (tipo) => base.db.vestigios.find((v) => v.tipo === tipo);
+  for (const tipo of ['Arma de fogo', 'Computador', 'Aparelho celular']) assert.ok(porTipo(tipo).atributos, tipo);
+  const computador = porTipo('Computador');
+  assert.equal((await verificar(base, computador.id)).integro, true);
+  computador.atributos.numeroSerie = 'ALTERADO';
+  assert.equal((await verificar(base, computador.id)).integro, false);
+  computador.atributos = null;
+  assert.equal((await verificar(base, computador.id)).integro, false);
 });

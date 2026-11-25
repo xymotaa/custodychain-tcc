@@ -204,14 +204,14 @@ export const verificarIntegridade = (vestigioId) => chamar('GET', `${doVestigio(
  * recalcula o hashVestigio) e espera o ledger confirmar. Resolve com o vestígio já Coletado/ANCORADO.
  */
 export async function cadastrarVestigio({
-  processoId, tipo, descricao, lacre, localColeta, dataHoraColeta, anexo, arquivoAnexo, hashVestigio,
+  processoId, tipo, descricao, lacre, localColeta, dataHoraColeta, anexo, arquivoAnexo, hashVestigio, atributos,
 }) {
   if (anexo) {
     if (!arquivoAnexo) throw new Error('O arquivo do anexo não está disponível para envio. Selecione-o novamente.');
     await chamar('PUT', `/anexos/${encodeURIComponent(anexo.sha256)}`, await arquivoAnexo.arrayBuffer(), { binario: true });
   }
   const { operationId, vestigio } = await chamar('POST', '/vestigios', {
-    processoId, tipo, descricao, lacre, localColeta, dataHoraColeta, hashVestigio,
+    processoId, tipo, descricao, lacre, localColeta, dataHoraColeta, hashVestigio, atributos: atributos ?? null,
     anexo: anexo ? { nome: anexo.nome, tamanho: anexo.tamanho, sha256: anexo.sha256 } : null,
   });
   await aguardarOperacao(operationId);

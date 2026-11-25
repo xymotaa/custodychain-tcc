@@ -34,6 +34,7 @@ describe('E2E vestígios (wallet + gateway + chaincode + MySQL reais)', {
   const caso = {
     tipo: 'Documento', descricao: `Envelope sintético E2E ${sufixo}`, lacre: `E2E-${sufixo}`,
     localColeta: 'Local sintético E2E', dataHoraColeta: new Date(Date.now() - 60_000).toISOString(),
+    atributos: { tipoDocumento: 'Ofício sintético E2E', numero: `E2E-DOC-${sufixo}` },
   };
   let vestigio; let operationId;
 
@@ -121,7 +122,7 @@ describe('E2E vestígios (wallet + gateway + chaincode + MySQL reais)', {
     const historico = await gateway.historicoDoAtivo(linha.agregado_id);
     const registrada = await gateway.obterOperacao(operationId);
     const noLedger = JSON.stringify({ ativo, historico, registrada });
-    for (const proibido of [caso.descricao, caso.lacre, caso.tipo, loginColetor, 'anexo-sintetico']) {
+    for (const proibido of [caso.descricao, caso.lacre, caso.tipo, loginColetor, 'anexo-sintetico', caso.atributos.tipoDocumento, caso.atributos.numero]) {
       assert.ok(!noLedger.includes(proibido), `o ledger contém "${proibido}"`);
     }
     assert.equal(ativo.estado, 'Coletado');

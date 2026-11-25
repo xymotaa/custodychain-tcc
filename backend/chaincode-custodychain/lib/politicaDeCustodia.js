@@ -68,7 +68,8 @@ const OPERACOES = Object.freeze({
   COLETA_REGISTRAR: {
     perfis: ['COLETOR', 'CUSTODIA'],
     obrigatorios: { assetRef: campo.assetRef, hashVestigio: campo.hash, credencialId: campo.identificador },
-    opcionais: { anexoSha256: campo.hash },
+    // Atributos do tipo (série, IMEI, placa...): só o hash do JSON canônico vai ao ledger (RN15).
+    opcionais: { anexoSha256: campo.hash, atributosHash: campo.hash },
   },
   REMESSA_CRIAR: {
     perfis: ['COLETOR', 'CUSTODIA', 'PERITO'],

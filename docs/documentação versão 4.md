@@ -65,7 +65,7 @@
 \renewcommand{\footrulewidth}{0pt}
 \fancyhead[L]{\footnotesize Cadeia de Custódia com Blockchain}
 \fancyhead[R]{\footnotesize Documentação Técnica}
-\fancyfoot[L]{\footnotesize Versão 4.0}
+\fancyfoot[L]{\footnotesize Versão 4.1}
 \fancyfoot[R]{\footnotesize Página \thepage}
 
 % ------------------------------------------------- titulos (ABNT NBR 6024)
@@ -182,14 +182,14 @@
 \begin{tabular}{@{}ll@{}}
 \toprule
 \textbf{Tipo de documento} & Documentação técnica de produto de software \\
-\textbf{Versão} & 4.0 \\
+\textbf{Versão} & 4.1 \\
 \textbf{Tipo de trabalho} & Artigo, com produto de software como artefato \\
 \textbf{Entregas} & Documentação técnica, demonstração funcional \\
                   & e registro no INPI \\
 \textbf{Autor} & Lucas Barros Mota \\
 \textbf{Instituição} & Unifesspa --- FACSI \\
 \textbf{Situação do produto} & Em desenvolvimento \\
-\textbf{Data de emissão} & 08/11/2026 \\
+\textbf{Data de emissão} & 25/11/2026 \\
 \bottomrule
 \end{tabular}
 
@@ -216,11 +216,12 @@
 \textbf{Versão} & \textbf{Data} & \textbf{Alterações} \\ \hline
 3.0 & 23/09/2026 & Documento de projeto consolidado: decisões D-01 a D-18, requisitos, modelo de dados, telas e plano, sobre a arquitetura ASP.NET Core MVC. \\ \hline
 4.0 & 08/11/2026 & Atualização para o sistema como implementado: SPA Svelte e API Node.js no lugar do ASP.NET; identidade custodiada com login e senha; \textit{chaincode} \texttt{custodychain} com operações assinadas; \textit{gateway} v2 sobre HTTPS; fila assíncrona idempotente; perícia com reselagem; verificador externo; rede Fabric 3.1.5 fixada; quadro de situação de validação; fora do MVP: fracionamento e unificação, XML, alertas de prazo, \textit{backup}, nuvem. Trabalho passa a ser um artigo. \\ \hline
+4.1 & 25/11/2026 & Ajustes da entrega do protótipo: o administrador deixa de autorizar destinação final (só o órgão externo, com cargo de Juiz); cargo do perfil externo (migração 009); dados de transporte e \textit{hash} opcional de transporte no ledger (migração 010); conferência prévia do lacre antes do recebimento; ferramenta de medição de latência; terminologia \textquotedblleft vestígios\textquotedblright; correção de RF13 e RF51 (D-21). Validação ao vivo da destinação final em 25/11/2026. \\ \hline
 \end{tabularx}
 \end{quadroabnt}
 
 \medskip
-\noindent As decisões D-19 a D-27, os requisitos com marcação \textbf{A} ou \textbf{N} e o
+\noindent As decisões D-19 a D-30, os requisitos com marcação \textbf{A} ou \textbf{N} e o
 Quadro~\ref{qua:validacao} registram o que mudou. Nada neste documento afirma
 medição própria de desempenho: a ferramenta de medição ainda não foi construída.
 
@@ -387,7 +388,10 @@ D-23 & Custódia comprometida é persistente: o vestígio que chega comprometido
 D-24 & Iniciar a perícia rompe o lacre, com justificativa; a reselagem é uma operação própria (\texttt{LACRE\_RESSELAR}) & Segue o documento (rompimento, exame, laudo, novo lacre). Enquanto o lacre estiver rompido, o ledger recusa remessa e guarda \\ \hline
 D-25 & O \textit{hash} do vestígio cobre também o local e o instante da coleta & Torna detectável a adulteração de campos exigidos pelo formulário de coleta (RF08 e RF09) \\ \hline
 D-26 & Verificador externo próprio, que confia só no ledger, e pacote de verificação emitido pela API & Atende RNF16 e RF52: terceiro sem acesso ao sistema consulta o peer da Org2 e confere dados, cadeia e assinaturas \\ \hline
-D-27 & Destinação final em duas etapas: a Central solicita anexando a decisão judicial; o administrador ou o órgão externo aprova ou recusa, sempre ator distinto & Aplica a RN16 e a RN20 à destinação \\ \hline
+D-27 & Destinação final em duas etapas: a Central solicita anexando a decisão judicial; o órgão externo, com cargo de Juiz, aprova ou recusa, sempre ator distinto & Aplica a RN16 e a RN20 à destinação \\ \hline
+D-28 & O administrador só gere identidade e audita: não autoriza destinação final nem pratica ato de custódia & O \textit{chaincode} rejeita (\texttt{CC\_NAO\_AUTORIZADO}) a aprovação ou recusa feita por administrador. Alinha o artefato à Figura 6 da dissertação \\ \hline
+D-29 & O perfil externo tem cargo (Juiz, Ministério Público ou Advogado); só o Juiz autoriza destinação & O cargo é rótulo imposto na camada de aplicação (403 \texttt{CARGO\_SEM\_PERMISSAO}), não no \textit{chaincode}; quem chamar o \textit{chaincode} diretamente com credencial externa não é barrado pelo cargo. Limitação declarada \\ \hline
+D-30 & Dados de transporte ficam no MySQL; o ledger recebe só um \textit{hash} opcional (\texttt{transporteHash}) na remessa e no recebimento & Mantém RN15 e não altera o \textit{hash} do vestígio, então os vestígios já ancorados continuam íntegros \\ \hline
 \end{tabularx}
 \endgroup
 \fonte{Elaborado pelo autor.}
@@ -684,6 +688,7 @@ Laudo: conteúdo & MySQL & Texto longo e versionado \\ \hline
 Laudo: hash e vínculo ao vestígio & Fabric & RN13: laudo amarrado ao hash dos vestígios \\ \hline
 Trilha de auditoria de interface & MySQL, encadeada por hash & Volume alto demais para o ledger; mantém o mecanismo do DES v1.0 \\ \hline
 Descarte e destinação final & MySQL, com operações \texttt{DESTINACAO\_*} no ledger & Encerra a cadeia \\ \hline
+Dados de transporte (motorista, placa, horários, condições) & MySQL; no ledger só o \textit{hash} opcional \texttt{transporteHash} & RN15: nenhum dado pessoal em claro \\ \hline
 \end{tabularx}
 \endgroup
 \fonte{Elaborado pelo autor.}
@@ -754,7 +759,7 @@ Reselar & \naos & \naos & \naos & \sims & \naos \\ \hline
 Emitir laudo & \naos & \naos & \naos & \sims & \naos \\ \hline
 Arquivar & \naos & \sims & \naos & \naos & \naos \\ \hline
 Solicitar destinação final & \naos & \sims & \naos & \naos & \naos \\ \hline
-Autorizar destinação final & \sims & \naos & \naos & \naos & \sims \\ \hline
+Autorizar destinação final (cargo Juiz) & \naos & \naos & \naos & \naos & \sims \\ \hline
 Consultar o arquivo & \sims & \sims & \naos & \sims & \sims \\ \hline
 Verificar integridade e consultar a trilha & \sims & \sims & \naos & \sims & \sims \\ \hline
 Gerar relatório e comprovante & \sims & \sims & \naos & \sims & \sims \\ \hline
@@ -770,7 +775,9 @@ implementada na API (autoridade) e espelhada na interface apenas para esconder
 ações; um teste compara as duas. A decisão final de cada operação de custódia é do
 \textit{chaincode}. A Central deixou de emitir credencial de permissão (RN07: só o
 administrador), e o perito passou a poder movimentar para devolver o vestígio
-à Central (D-22).
+à Central (D-22). O administrador só gere identidade e audita: desde a versão 4.1 ele
+não autoriza destinação final (D-28), e entre os externos só o cargo Juiz a autoriza
+(D-29).
 
 
 % =====================================================================
@@ -991,7 +998,7 @@ Transversal & --- & RF15, RF23--RF25, RF42, RF48, RF52, RF53 & consulta, sem esc
 
 O modelo do DES v1.0 tinha treze entidades e um dicionário de dados marcado
 como pendente. Esta seção o completa e o revisa sob a arquitetura de ledger. Na v4,
-o esquema é o das migrações 001 a 008 em \texttt{backend/api/migrations}.
+o esquema é o das migrações 001 a 010 em \texttt{backend/api/migrations}.
 
 \subsection{Entidades}
 
@@ -1069,6 +1076,7 @@ indicação em contrário.
 \texttt{key\_id}, \texttt{public\_key\_multibase} & VARCHAR & Chave pública vigente do DID \\ \hline
 \texttt{identidade\_estado} & VARCHAR(24) & Espelho do estado do DID no ledger \\ \hline
 \texttt{situacao} & VARCHAR(20) & GERADO, ATIVO, REVOGADO \\ \hline
+\texttt{cargo} & VARCHAR(20) & NULL. Somente para o perfil Externo: JUIZ, MINISTERIO\_PUBLICO ou ADVOGADO. Imutável depois de definido (migração 009) \\ \hline
 \texttt{criado\_em}, \texttt{ativado\_em} & DATETIME(6) & UTC; \texttt{ativado\_em} NULL até a ativação \\ \hline
 \end{tabularx}
 \endgroup
@@ -1201,6 +1209,8 @@ A mesma senha deriva a chave que cifra a chave Ed25519 do usuário na \textit{wa
 \texttt{houve\_intercorrencia} & BOOLEAN & \\ \hline
 \texttt{descricao\_intercorrencia} & TEXT & \\ \hline
 \texttt{codigo\_rastreamento} & VARCHAR(40) & \\ \hline
+\texttt{motorista} & VARCHAR(120) & Responsável pelo transporte (migração 010) \\ \hline
+\texttt{placa\_veiculo} & VARCHAR(8) & Placa do veículo (migração 010) \\ \hline
 \texttt{situacao} & ENUM & PENDENTE, ACEITA, RECUSADA \\ \hline
 \texttt{motivo\_recusa} & TEXT & Obrigatório na recusa (RN19) \\ \hline
 \texttt{criado\_por\_id} & BIGINT & FK $\rightarrow$ INTERVENIENTE, NOT NULL \\ \hline
@@ -1468,7 +1478,7 @@ INTERVENIENTE, e as duas últimas não mantêm chave estrangeira para o domínio
 \subsection{Notas de implementação}
 
 \begin{itemize}[leftmargin=1.4em,itemsep=2pt]
-  \item Acesso por SQL puro (\texttt{mysql2}), sem ORM; as migrações são arquivos \texttt{.sql} numerados (001 a 008), aplicados por \texttt{backend/api/scripts/migrate.js}.
+  \item Acesso por SQL puro (\texttt{mysql2}), sem ORM; as migrações são arquivos \texttt{.sql} numerados (001 a 010), aplicados por \texttt{backend/api/scripts/migrate.js}.
   \item Charset \texttt{utf8mb4} em todo o esquema, para aceitar acentuação e caracteres fora do plano básico.
   \item \texttt{DATETIME(6)} em vez de \texttt{TIMESTAMP}: a faixa de \texttt{TIMESTAMP} termina em 2038 e o registro digital é perpétuo (RN11).
   \item Colunas de hash como \texttt{CHAR(64)}, não \texttt{VARCHAR}: o comprimento de um SHA-256 em hexadecimal é fixo.
@@ -1522,15 +1532,15 @@ T-01 & Login & Usuário e senha. A pessoa entra direto no painel do seu perfil; 
 T-02 & Dashboard & Barra lateral retrátil, barra de navegação superior e área central. Conteúdo varia por perfil. \\ \hline
 \multicolumn{3}{|l|}{\textit{Central de Custódia}} \\ \hline
 T-03 & Cadastro de vestígio (FAV) & Formulário com local e instante da coleta. Calcula o SHA-256 do vestígio e submete \texttt{COLETA\_REGISTRAR}. \\ \hline
-T-04 & Recebimento & Lista de itens em trânsito. Ratificar conformes e recusar não conformes com justificativa. \\ \hline
-T-05 & Movimentações & Remessa para perícia ou arquivamento, com origem, destino e assinatura da transferência. \\ \hline
+T-04 & Recebimento & Lista de itens em trânsito, com tipo e descrição do vestígio. Antes de registrar, o sistema confere o lacre e, se não conferir, pergunta se o usuário quer corrigir ou prosseguir mesmo assim (a custódia passa a comprometida). Registra a chegada, as condições e a intercorrência do transporte. Recusar com justificativa. \\ \hline
+T-05 & Movimentações & Remessa para perícia ou arquivamento, com origem, destino e assinatura da transferência, e os dados de transporte: saída, motorista, placa e código de rastreamento. \\ \hline
 T-06 & Arquivo & Inventário do que está guardado. Busca por hash, processo, responsável ou categoria. Sem alerta de prazo de guarda (RF40 fora do MVP). \\ \hline
-T-07 & Destinação final & Descarte ou restituição em duas etapas: a Central solicita com a decisão judicial anexada, e outro ator aprova ou recusa. Encerra a cadeia. \\ \hline
+T-07 & Destinação final & Descarte ou restituição em duas etapas: a Central solicita com a decisão judicial anexada, e o órgão externo com cargo de Juiz aprova ou recusa. Encerra a cadeia. \\ \hline
 T-08 & Relatórios & Relatório por processo e comprovante por vestígio (\textit{hash}, carimbo UTC, transação e bloco de cada evento). PDF pela impressão do navegador; XML fora do MVP. \\ \hline
 \multicolumn{3}{|l|}{\textit{Perito}} \\ \hline
 T-09 & Perícia & Passo a passo em quatro etapas: iniciar a perícia (rompe o lacre, com justificativa), emitir laudo (e novas versões), resselar e devolver à Central. \\ \hline
 \multicolumn{3}{|l|}{\textit{Administração}} \\ \hline
-T-10 & Gestão de usuários & Criar usuário (DID gerado e ativado internamente), redefinir senha, emitir e revogar credencial de permissão. \\ \hline
+T-10 & Gestão de usuários & Criar usuário (DID gerado e ativado internamente; cargo obrigatório para o perfil externo), redefinir senha, emitir e revogar credencial de permissão. \\ \hline
 T-11 & Auditoria e verificador & Linha do tempo por vestígio e verificação que recalcula o \textit{hash} e compara com o ledger (resultado Íntegro ou Divergente), mais a conferência de um arquivo contra o anexo registrado. O verificador independente é a ferramenta de linha de comando da Seção~\ref{sec:componentes}. \\ \hline
 \end{tabularx}
 \endgroup
@@ -1849,7 +1859,7 @@ ASP.NET (versões v0.1 a v0.15) foi descontinuado e serviu de referência de reg
 Toda implementação deve ter base nesta documentação técnica, e qualquer extensão
 fora dela exige aprovação explícita \textbf{antes} de ser codificada. A v4 existe
 porque a implementação divergiu da v3 em pontos deliberados, listados nas decisões
-D-19 a D-27 e nos requisitos com marcação \textbf{A}, e essas divergências
+D-19 a D-30 e nos requisitos com marcação \textbf{A}, e essas divergências
 precisam de aprovação formal antes de serem tratadas como definitivas.
 
 A razão é a rastreabilidade: a documentação técnica é o que o avaliador lê, e
@@ -1932,7 +1942,7 @@ CT-06 & Iniciar perícia com perfil não autorizado & Operação negada & RN10 &
 CT-07 & Devolver vestígio com lacre rompido sem reselar & Remessa e guarda recusadas (\texttt{CC\_LACRE\_ROMPIDO}); reselagem vincula o lacre novo ao anterior & RF35, RN10 & Aprovado (e2e) \\ \hline
 CT-08 & Tentar excluir registro por qualquer perfil & Exclusão indisponível na aplicação e negada pelo banco & RN03, RNF11 & Automatizado \\ \hline
 CT-09 & Corrigir laudo emitido & Nova versão criada, anterior preservada & RN05 & Automatizado \\ \hline
-CT-10 & Registrar destinação final & Vestígio encerrado, registro permanece consultável & RF41, RN11 & Automatizado \\ \hline
+CT-10 & Registrar destinação final & Vestígio encerrado, registro permanece consultável & RF41, RN11 & Aprovado (ao vivo, 25/11) \\ \hline
 CT-11 & Aprovar ato que o próprio ator criou & Operação negada & RN16 & Automatizado \\ \hline
 CT-12 & Agir com credencial expirada ou revogada & Ação bloqueada mesmo com sessão autenticada & RN17 & Automatizado \\ \hline
 CT-13 & Fracionar e unificar amostra & Novos rótulos sob o mesmo rótulo de conjunto & RN18 & Fora do MVP \\ \hline
@@ -1965,7 +1975,7 @@ testados com a rede ou a aplicação interrompidas.}
 \end{alineas}
 
 \nota{Situação dos critérios na v4: (a) as dez etapas estão implementadas, mas a
-destinação final não foi percorrida no ledger real pelo teste de ponta a ponta; (b)
+a destinação final foi percorrida no ledger real em 25/11/2026; (b)
 a imutabilidade é coberta por testes, inclusive no MySQL real; (c) a taxa de detecção
 de adulteração não foi medida; (d) a reconstituição por terceiro foi verificada em um
 vestígio, pelo verificador externo; (e) a ausência de perda sob indisponibilidade da
@@ -1978,7 +1988,7 @@ rede não foi testada.}
 Esta seção separa o que foi exercitado de verdade do que apenas existe no código.
 Nenhum número de desempenho é apresentado: a ferramenta de medição não foi construída.
 
-\begin{quadroabnt}{qua:validacao}{Situação de validação por funcionalidade, em 08/11/2026}
+\begin{quadroabnt}{qua:validacao}{Situação de validação por funcionalidade, em 08/11/2026 e 25/11/2026}
 \begin{tabularx}{\textwidth}{|L{0.30\textwidth}|X|L{0.22\textwidth}|}
 \hline
 \textbf{Funcionalidade} & \textbf{Evidência} & \textbf{Situação} \\ \hline
@@ -1992,7 +2002,10 @@ Identidade, usuários e troca obrigatória de senha & Passo inicial do teste de 
 Verificador externo (Org2) & Pacote íntegro: íntegro (saída 0); descrição alterada: divergente (saída 1); ativo inexistente: divergente (saída 1); arquivo ausente: saída 2 & Validado ao vivo \\ \hline
 Trilha de auditoria local & \texttt{verificar-trilha}: 188 registros, cadeia e cabeça conferem & Validado ao vivo \\ \hline
 Roteiro pelas telas, modo api & Percorrido pelo autor sem erro nos registros da API, da \textit{wallet} e do \textit{gateway}; a \textit{outbox} publicou todas as operações sem falha & Validado ao vivo; resultado visual não registrado \\ \hline
-Destinação final (T-07) e Arquivo (T-06) & Cobertas por testes automatizados & Não percorrido no ledger real \\ \hline
+Destinação final em duas etapas (T-07) & Percorrida em 25/11/2026 no ledger real: a Central solicita, o administrador e o externo com cargo Advogado não veem aprovar nem recusar, e o externo com cargo Juiz aprova & Validado ao vivo \\ \hline
+Cargo do externo, conferência prévia do lacre e dados de transporte & Roteiro pelas telas em 25/11/2026 sobre a rede e o banco recriados (migrações 001 a 010), com a outbox sem falha e a trilha local íntegra & Validado ao vivo \\ \hline
+Arquivo (T-06) & Coberto por testes automatizados & Não percorrido no ledger real \\ \hline
+Suítes automatizadas em 25/11/2026 & API 270 testes (268 passam, 2 ignorados sem MySQL), \textit{chaincode} 100, frontend 128, \textit{gateway} 27, \textit{wallet} 28, verificador externo 15 e módulo compartilhado 15 & Validado \\ \hline
 Simulação de adulteração do banco & Comando existe e é coberto por testes & Não executado ao vivo \\ \hline
 Impressão em PDF (T-08) e conferência visual das telas & Somente construção e roteiro & Não registrado \\ \hline
 Resiliência: \textit{gateway} derrubado no meio de uma operação & Planejado & Não testado (CT-17, CT-18) \\ \hline
@@ -2072,6 +2085,8 @@ R-14 & Dependência da versão do Docker e das imagens Fabric &
 Versões fixadas em \texttt{versoes.env}; a imagem \texttt{fabric-nodeenv} usada na construção do \textit{chaincode} é de tag móvel. Registrar as versões no ambiente de cada medição \\ \hline
 R-15 & Armazenamento de provas em volume local não escala a terabytes &
 Proposta de armazenamento de objetos em nuvem, com imutabilidade e URL assinada, documentada como evolução; depende de decisão sobre sigilo, LGPD e redundância \\ \hline
+R-16 & A conferência prévia do lacre responde ao destinatário da remessa se o número informado confere, o que permite tentativa e erro, e o \textit{hash} de transporte cobre campos de pouca variação (placa, motorista) &
+O acesso é limitado a quem recebe a remessa e tem o lacre em mãos; o \textit{hash} só identifica quem já conhece os dados. Não há limite de tentativas específico: declarar como risco residual \\ \hline
 \end{tabularx}
 \endgroup
 \fonte{Elaborado pelo autor.}

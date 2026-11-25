@@ -2,9 +2,9 @@
 // Cadastro e consulta de vestígios (T-03, T-02, T-04/05/11). O cadastro é ASSÍNCRONO (D9):
 //   1. valida a entrada e RECALCULA o hashVestigio (nunca confia no do navegador);
 //   2. a wallet assina COLETA_REGISTRAR com a sessão do usuário (o payload só leva assetRef, hashVestigio,
-//      hash do anexo e o id da VC de permissão: nenhum texto de caso chega ao ledger, RN15/RNF17);
+//      hash do anexo, hash dos atributos do tipo e o id da VC de permissão: nenhum texto de caso chega ao ledger, RN15/RNF17);
 //   3. TX1: vestígio "de intenção" (Reconhecido, ancoragem PENDENTE) + lacre + anexo + operação PENDENTE com os
-//      bytes exatos do envelope + auditoria. A API responde 202;
+//      bytes exatos do envelope + auditoria (a auditoria guarda só ids, nunca o conteúdo dos atributos). A API responde 202;
 //   4. a outbox publica e, na confirmação, a projeção (TX2) leva o vestígio a Coletado/ANCORADO.
 'use strict';
 
@@ -13,6 +13,7 @@ const { requisicaoInvalida, conflito, ErroAplicacao } = require('../domain/erros
 const { exigirPermissao } = require('../domain/permissoes');
 const { perfilParaFrontend } = require('../domain/perfis');
 const { calcularHashDoVestigio } = require('../domain/hashVestigio');
+const { normalizarAtributos, hashDosAtributos } = require('../domain/atributos');
 const { ESTADOS_DO_VESTIGIO } = require('../domain/estadosDoVestigio');
 const { formatarRotuloRE, formatarRotuloRC } = require('../domain/rotulos');
 const { nomeSeguroDeArquivo } = require('../domain/nomeDeArquivo');
@@ -64,6 +65,7 @@ const paraVestigioDaApi = (vestigio) => ({
   anexo: vestigio.anexo,
   estado: vestigio.estado,
   categoria: vestigio.categoria,
+  atributos: vestigio.atributos ?? null,
   ancoragem: vestigio.ancoragem,
   destinacao: destinacaoDaApi(vestigio.destinacao),
   responsavelId: vestigio.responsavelId,
@@ -83,7 +85,7 @@ function instanteDeColetaValido(valor, agora) {
 }
 
 function validarEntrada(entrada, agora) {
-  const { processoId, tipo, descricao, lacre, localColeta, dataHoraColeta, anexo = null, hashVestigio } = entrada ?? {};
+  const { processoId, tipo, descricao, lacre, localColeta, dataHoraColeta, anexo = null, hashVestigio, atributos } = entrada ?? {};
   const texto = (valor, limite) => typeof valor === 'string' && valor.trim().length > 0 && valor.length <= limite;
   if (typeof processoId !== 'string' || !PADRAO_ID.test(processoId)) throw requisicaoInvalida('Selecione um processo válido.');
   if (!texto(tipo, 80)) throw requisicaoInvalida('Informe o tipo do vestígio.');
@@ -96,7 +98,7 @@ function validarEntrada(entrada, agora) {
   if (anexo !== null) exigirDescricaoDeAnexo(anexo);
   return {
     processoId, tipo: tipo.trim(), descricao: descricao.trim(), lacre: lacre.trim(), localColeta: localColeta.trim(),
-    dataHoraColeta: instanteDaColeta.toISOString(), anexo, hashVestigio,
+    dataHoraColeta: instanteDaColeta.toISOString(), anexo, hashVestigio, atributos,
   };
 }
 
@@ -185,7 +187,7 @@ function criarCasosDeUsoDeVestigios({
     const vestigioId = await tx.vestigios.inserir({
       processoId: processo.id, tipoId: tipo.id, rotuloRE, rotuloRC, descricao: dados.descricao,
       hashVestigio: dados.hashVestigio, assetRef, criadorId: ator.id, estado: ESTADOS_DO_VESTIGIO.RECONHECIDO,
-      localColeta: dados.localColeta, dataHoraColeta: new Date(dados.dataHoraColeta),
+      localColeta: dados.localColeta, dataHoraColeta: new Date(dados.dataHoraColeta), atributos: dados.atributos,
     });
     await tx.vestigios.inserirLacre({ vestigioId, numero: dados.lacre, aplicadoPorId: ator.id, aplicadoEm: agora() });
     if (dados.anexo) {
@@ -218,6 +220,8 @@ function criarCasosDeUsoDeVestigios({
     if (!processo) throw requisicaoInvalida('Selecione um processo válido.');
     const tipo = await unidade.vestigios.buscarTipoPorDescricao(dados.tipo);
     if (!tipo) throw requisicaoInvalida('Tipo de vestígio desconhecido.');
+    dados.atributos = normalizarAtributos(tipo.categoria, dados.atributos);
+    const atributosHash = hashDosAtributos(dados.atributos);
     if (dados.anexo) await exigirAnexoEnviado(armazem, dados.anexo);
     const credencialId = await exigirCredencialVigente({ unidade, ator, agora });
 
@@ -227,6 +231,7 @@ function criarCasosDeUsoDeVestigios({
       payload: {
         assetRef, hashVestigio: hashRecalculado, credencialId,
         ...(dados.anexo ? { anexoSha256: dados.anexo.sha256 } : {}),
+        ...(atributosHash ? { atributosHash } : {}),
       },
       signerDid: ator.did, keyId: ator.keyId, agora, gerarUuid, ...(gerarNonce ? { gerarNonce } : {}),
     });

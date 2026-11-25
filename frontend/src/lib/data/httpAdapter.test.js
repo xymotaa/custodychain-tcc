@@ -237,6 +237,7 @@ test('cadastrarVestigio esconde o 202: envia o anexo cru, cadastra, espera o led
     processoId: '1', tipo: 'Aparelho celular', descricao: 'Smartphone', lacre: 'LAC-1', localColeta: 'Sala 3',
     dataHoraColeta: '2026-10-06T09:10:00.000Z', hashVestigio: 'b'.repeat(64),
     anexo: { nome: 'foto.jpg', tamanho: 3, sha256: SHA }, arquivoAnexo: arquivoFalso('abc'),
+    atributos: { tipoAparelho: 'Smartphone', marca: 'Marca Sintética', imei1: 'IMEI-SINTETICO-0001' },
   };
   const vestigio = await http.cadastrarVestigio(entrada);
 
@@ -250,6 +251,7 @@ test('cadastrarVestigio esconde o 202: envia o anexo cru, cadastra, espera o led
     processoId: '1', tipo: 'Aparelho celular', descricao: 'Smartphone', lacre: 'LAC-1', localColeta: 'Sala 3',
     dataHoraColeta: '2026-10-06T09:10:00.000Z', hashVestigio: 'b'.repeat(64),
     anexo: { nome: 'foto.jpg', tamanho: 3, sha256: SHA },
+    atributos: { tipoAparelho: 'Smartphone', marca: 'Marca Sintética', imei1: 'IMEI-SINTETICO-0001' },
   });
   assert.deepEqual(chamadas.slice(2).map((c) => c.url), [`/api/operacoes/${encodeURIComponent(OP1)}`, `/api/operacoes/${encodeURIComponent(OP1)}`, '/api/vestigios/5']);
 });
@@ -259,6 +261,7 @@ test('cadastrarVestigio sem anexo não faz PUT; anexo sem arquivo é recusado an
   await http.cadastrarVestigio({ processoId: '1', tipo: 'Outro', descricao: 'x', lacre: 'L', hashVestigio: 'c'.repeat(64), anexo: null });
   assert.deepEqual(chamadas.map((c) => c.method), ['POST', 'GET', 'GET']);
   assert.equal(JSON.parse(chamadas[0].body).anexo, null);
+  assert.equal(JSON.parse(chamadas[0].body).atributos, null, 'sem atributos o corpo leva null');
 
   falso();
   await assert.rejects(http.cadastrarVestigio({ processoId: '1', tipo: 'Outro', descricao: 'x', lacre: 'L', hashVestigio: 'c'.repeat(64), anexo: { nome: 'a', tamanho: 1, sha256: SHA } }), /Selecione-o novamente/);

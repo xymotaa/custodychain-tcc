@@ -10,6 +10,7 @@ import {
 import { sha256DeObjeto, sha256Hex } from '../crypto/hash.js';
 import { pode, CARGOS } from '../policy.js';
 import { errosDaSaida, saidaNormalizada, errosDaChegada, chegadaNormalizada } from '../domain/transporte.js';
+import { normalizarAtributos, camposDoTipo } from '../domain/atributos.js';
 
 const HASH_INICIAL = '0'.repeat(64);
 const JUSTIFICATIVA_MINIMA = 10;
@@ -28,6 +29,18 @@ export const TIPOS_EVENTO = Object.freeze({
 });
 
 export const hashDoVestigio = (vestigio) => sha256DeObjeto(dadosAncoraveis(vestigio));
+
+/** Só o hash dos atributos é "ancorado" (como no ledger real); sem atributos não há hash. */
+const hashDosAtributos = (atributos) => (atributos ? sha256DeObjeto(atributos) : Promise.resolve(null));
+
+/** Valida os atributos do tipo (mesmas regras da API) e devolve o objeto normalizado, ou null quando não há atributos. */
+function atributosValidos(tipo, entrada) {
+  const { atributos, erros } = normalizarAtributos(tipo, entrada);
+  const chaves = Object.keys(erros);
+  const rotuloDe = (chave) => camposDoTipo(tipo).find((campo) => campo.chave === chave)?.rotulo ?? chave;
+  exigir(chaves.length === 0, `Atributos do vestígio inválidos. ${chaves.map((chave) => `${rotuloDe(chave)}: ${erros[chave]}`).join(' ')}`);
+  return atributos;
+}
 
 const hashDoEvento = (evento) =>
   sha256DeObjeto({
@@ -97,11 +110,12 @@ export async function criarVestigio(base, entrada, ator, em) {
   exigirTexto(localColeta, 'o local da coleta');
   exigir(Number.isFinite(Date.parse(dataHoraColeta)) && Date.parse(dataHoraColeta) <= Date.parse(em), 'Informe a data e hora da coleta, sem data futura.');
   exigirLacreLivre(base, lacre);
+  const atributos = atributosValidos(tipo.trim(), entrada.atributos);
 
   const rotulos = gerarRotulos(base.db.vestigios, processoId, new Date(em).getFullYear());
   const vestigio = {
     id: `v-${String(base.db.vestigios.length + 1).padStart(3, '0')}`,
-    ...rotulos, processoId, tipo: tipo.trim(), descricao: descricao.trim(), lacre: lacre.trim(), lacreVigente: lacre.trim(), lacreRompido: false, anexo,
+    ...rotulos, processoId, tipo: tipo.trim(), descricao: descricao.trim(), lacre: lacre.trim(), lacreVigente: lacre.trim(), lacreRompido: false, anexo, atributos,
     localColeta: localColeta.trim(), dataHoraColeta: new Date(dataHoraColeta).toISOString(),
     estado: ESTADOS.RECONHECIDO, responsavelId: ator.id, transferencia: null,
     criadoPor: ator.id, criadoEm: em, simulado: true,
@@ -110,7 +124,9 @@ export async function criarVestigio(base, entrada, ator, em) {
   exigir(hashCalculado === hashVestigio, 'O hash informado não corresponde aos dados do vestígio.');
 
   base.db.vestigios.push(vestigio);
-  base.ledger[vestigio.id] = { hashVestigio: hashCalculado, eventos: [], ancoradoEm: em, txId: `sim-${hashCalculado.slice(0, 12)}` };
+  base.ledger[vestigio.id] = {
+    hashVestigio: hashCalculado, atributosHash: await hashDosAtributos(atributos), eventos: [], ancoradoEm: em, txId: `sim-${hashCalculado.slice(0, 12)}`,
+  };
   vestigio.estado = transitar(ESTADOS.RECONHECIDO, ESTADOS.COLETADO);
   await anexarEvento(base, vestigio, { tipo: 'cadastro', de: ESTADOS.RECONHECIDO, para: ESTADOS.COLETADO, ator, em, detalhes: { hashVestigio: hashCalculado } });
   return vestigio;
@@ -292,8 +308,9 @@ export async function verificar(base, vestigioId) {
     hashAnterior = recalculado;
   }
   const eventosIntegros = resultadoEventos.every((e) => e.ok) && eventos.length === ancorado.eventos.length;
+  const atributosIntegros = (await hashDosAtributos(vestigio.atributos ?? null)) === (ancorado.atributosHash ?? null);
   return {
-    vestigioId, simulado: true, integro: hashRecalculado === ancorado.hashVestigio && eventosIntegros,
+    vestigioId, simulado: true, integro: hashRecalculado === ancorado.hashVestigio && eventosIntegros && atributosIntegros,
     hashRegistrado: ancorado.hashVestigio, hashRecalculado, eventos: resultadoEventos,
     ancoradoEm: ancorado.ancoradoEm, txId: ancorado.txId,
   };
@@ -321,7 +338,7 @@ export async function consultarArquivo(base, filtros, ator) {
     if (casa) {
       itens.push({
         id: v.id, rotuloRE: v.rotuloRE, rotuloRC: v.rotuloRC, tipo: v.tipo, categoria: CATEGORIA_DO_TIPO[v.tipo] ?? null,
-        processoId: v.processoId, pseudonimo: nomeDoProcesso, descricao: v.descricao, estado: v.estado,
+        processoId: v.processoId, pseudonimo: nomeDoProcesso, descricao: v.descricao, atributos: v.atributos ?? null, estado: v.estado,
         responsavelId: v.responsavelId, responsavelNome: nomeDoResponsavel, hashVestigio: base.ledger[v.id].hashVestigio,
         anexo: v.anexo, simulado: true,
       });

@@ -150,6 +150,7 @@ function montarEntrada({ processoId, identificadorDaRodada, indice }) {
     processoId, tipo: 'Documento', descricao: `Vestígio sintético de medição ${identificadorDaRodada}-${indice}`,
     lacre: `MED-${identificadorDaRodada}-${indice}`, localColeta: 'Local sintético de medição',
     dataHoraColeta: new Date(Date.now() - 60_000).toISOString(), anexo: null,
+    atributos: { tipoDocumento: 'Ofício sintético de medição' },
   };
   return { ...entrada, hashVestigio: calcularHashDoVestigio({ ...entrada, anexoSha256: null }) };
 }

@@ -15,7 +15,7 @@ const COLUNAS_DO_VESTIGIO = `
          lv.id AS lacreVigenteId, lv.numero AS lacreVigente, lv.situacao AS lacreVigenteSituacao,
          la.numero AS lacreAnteriorNumero, la.justificativa_rompimento AS lacreAnteriorJustificativa,
          lv.justificativa_rompimento AS lacreVigenteJustificativa, v.local_coleta AS localColeta, v.data_hora_coleta AS dataHoraColeta, v.estado, v.etapa_atual AS etapa, v.fase_atual AS fase,
-         v.ancoragem, v.asset_ref AS assetRef,
+         v.ancoragem, v.asset_ref AS assetRef, v.atributos,
          v.hash_sha256 AS hashGravado, v.criador_id AS criadorId, v.custodiante_atual_id AS custodianteId,
          v.criado_em AS criadoEm, resp.id AS responsavelId, resp.nome AS responsavelNome, resp.did AS responsavelDid,
          a.nome_arquivo AS anexoNome, a.tamanho_bytes AS anexoTamanho, a.hash_sha256 AS anexoSha256,
@@ -51,6 +51,12 @@ const contem = (texto) => `%${texto.replace(/[|%_]/g, (c) => `|${c}`)}%`;
 
 const textoOuNulo = (valor) => (valor === null || valor === undefined ? null : String(valor));
 
+/** O driver já entrega a coluna JSON como objeto; o texto só aparece se a conexão pedir `jsonStrings`. */
+const atributosDaLinha = (valor) => {
+  if (valor === null || valor === undefined) return null;
+  return typeof valor === 'string' ? JSON.parse(valor) : valor;
+};
+
 const paraVestigio = (linha) => (linha ? {
   id: String(linha.id),
   rotuloRE: linha.rotuloRE,
@@ -73,6 +79,7 @@ const paraVestigio = (linha) => (linha ? {
   fase: linha.fase,
   ancoragem: linha.ancoragem,
   assetRef: linha.assetRef,
+  atributos: atributosDaLinha(linha.atributos),
   hashGravado: linha.hashGravado,
   criadorId: String(linha.criadorId),
   custodianteId: textoOuNulo(linha.custodianteId),
@@ -125,8 +132,8 @@ function criarRepositorioDeVestigios(executor) {
     },
 
     async buscarTipoPorDescricao(descricao) {
-      const [linhas] = await executor.query('SELECT id, descricao FROM tipo_vestigio WHERE descricao = ? LIMIT 1', [descricao]);
-      return linhas[0] ? { id: String(linhas[0].id), descricao: linhas[0].descricao } : null;
+      const [linhas] = await executor.query('SELECT id, descricao, categoria FROM tipo_vestigio WHERE descricao = ? LIMIT 1', [descricao]);
+      return linhas[0] ? { id: String(linhas[0].id), descricao: linhas[0].descricao, categoria: linhas[0].categoria } : null;
     },
 
     /** Próximo número do RE no ano (maior já gravado + 1). A unicidade final é do UNIQUE do banco. */
@@ -154,14 +161,14 @@ function criarRepositorioDeVestigios(executor) {
      */
     async inserir({
       processoId, tipoId, rotuloRE, rotuloRC, descricao, hashVestigio, assetRef, criadorId, estado,
-      localColeta = null, dataHoraColeta = null,
+      localColeta = null, dataHoraColeta = null, atributos = null,
     }) {
       const [resultado] = await executor.query(
         `INSERT INTO vestigio (processo_id, tipo_vestigio_id, rotulo_evidencia, rotulo_conjunto, descricao,
-           hash_sha256, asset_ref, estado, ancoragem, criador_id, local_coleta, data_hora_coleta)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDENTE', ?, ?, ?)`,
+           hash_sha256, asset_ref, estado, ancoragem, criador_id, local_coleta, data_hora_coleta, atributos)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDENTE', ?, ?, ?, ?)`,
         [processoId, tipoId, rotuloRE, rotuloRC, descricao, hashVestigio, assetRef, estado, criadorId,
-          localColeta, dataHoraColeta ? formatarInstante(dataHoraColeta) : null],
+          localColeta, dataHoraColeta ? formatarInstante(dataHoraColeta) : null, atributos ? JSON.stringify(atributos) : null],
       );
       return String(resultado.insertId);
     },

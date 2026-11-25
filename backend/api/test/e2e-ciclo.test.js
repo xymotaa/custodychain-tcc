@@ -41,6 +41,7 @@ describe('E2E ciclo de custódia (wallet + gateway + chaincode + MySQL reais)', 
   const caso = (rotulo) => {
     const dados = { tipo: 'Documento', descricao: `Envelope sintético E2E ${rotulo} ${sufixo}`, lacre: `E2E-${rotulo}-${sufixo}`,
       localColeta: `Local sintético E2E ${rotulo} ${sufixo}`, dataHoraColeta: new Date(Date.now() - 60_000).toISOString(),
+      atributos: { tipoDocumento: 'Ofício sintético E2E' },
     };
     textosDeCaso.push(dados.descricao, dados.lacre, dados.localColeta);
     return dados;

@@ -12,6 +12,7 @@
   import DataTable from '../lib/ui/DataTable.svelte';
   import StatusBadge from '../lib/ui/StatusBadge.svelte';
   import SimuladoBadge from '../lib/ui/SimuladoBadge.svelte';
+  import AtributosDoVestigio from '../lib/ui/AtributosDoVestigio.svelte';
   import Icon from '../lib/ui/Icon.svelte';
   import { criarCarga } from '../lib/ui/carga.svelte.js';
   import { avisar } from '../lib/ui/toast.js';
@@ -195,6 +196,7 @@
         <div class="rounded bg-surface-2 px-3 py-2 text-sm">
           <p class="font-medium text-text"><span class="font-mono text-xs">{dialogo.vestigio.rotuloRE}</span> · {dialogo.vestigio.tipo}</p>
           {#if dialogo.vestigio.descricao}<p class="mt-1 text-muted">{dialogo.vestigio.descricao}</p>{/if}
+          <div class="mt-2"><AtributosDoVestigio tipo={dialogo.vestigio.tipo} atributos={dialogo.vestigio.atributos} /></div>
         </div>
         {#if dialogo.modo === 'aceitar'}
           <Input rotulo="Número do lacre conferido" bind:value={lacreInformado} ajuda="Digite o número lido no lacre físico. Se divergir do registrado, você será avisado antes de concluir." autocomplete="off" obrigatorio {erro} />

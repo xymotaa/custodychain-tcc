@@ -35,13 +35,13 @@ function definirContratoDeVestigios({ test, criarAmbiente }) {
     return unidade.intervenientes.criarGerado({ perfilCodigo, login: `u-${sufixo}`, nome: `Nome ${sufixo}`, did: `did:legal:delegate:${sufixo}`, senhaHash: 'hash' });
   };
 
-  async function criarVestigio(unidade, criadorId, { rotuloRE, rotuloRC = 'RC-2027-001', lacre = `LAC-${unico()}`, anexo = null, assetRef = crypto.randomUUID() } = {}) {
+  async function criarVestigio(unidade, criadorId, { rotuloRE, rotuloRC = 'RC-2027-001', lacre = `LAC-${unico()}`, anexo = null, assetRef = crypto.randomUUID(), atributos = null } = {}) {
     const [processo] = await unidade.vestigios.listarProcessos();
     const tipo = await unidade.vestigios.buscarTipoPorDescricao('Aparelho celular');
     const id = await unidade.vestigios.inserir({
       processoId: processo.id, tipoId: tipo.id, rotuloRE: rotuloRE ?? `RE-${anoUnico()}-0001`, rotuloRC, descricao: 'Smartphone preto, tela trincada.',
       hashVestigio: HASH, assetRef, criadorId, estado: 'Reconhecido',
-      localColeta: 'Sala 3, Delegacia Central', dataHoraColeta: DATA_HORA_DA_COLETA,
+      localColeta: 'Sala 3, Delegacia Central', dataHoraColeta: DATA_HORA_DA_COLETA, atributos,
     });
     await unidade.vestigios.inserirLacre({ vestigioId: id, numero: lacre, aplicadoPorId: criadorId, aplicadoEm: AGORA });
     if (anexo) {
@@ -63,6 +63,23 @@ function definirContratoDeVestigios({ test, criarAmbiente }) {
       assert.equal((await unidade.vestigios.buscarTipoPorDescricao(descricao)).descricao, descricao);
     }
     assert.equal(await unidade.vestigios.buscarTipoPorDescricao('Inventado'), null);
+  }));
+
+  test('tipos do catálogo de atributos existem e `buscarTipoPorDescricao` devolve a categoria que chaveia o catálogo', () => comAmbiente(async (unidade) => {
+    const { catalogo } = require('../src/domain/atributos');
+    for (const { descricao, categoria } of catalogo.tipos) {
+      const tipo = await unidade.vestigios.buscarTipoPorDescricao(descricao);
+      assert.deepEqual(tipo, { id: tipo?.id, descricao, categoria });
+    }
+  }));
+
+  test('os atributos do tipo voltam idênticos (objeto) na leitura; sem atributos é null', () => comAmbiente(async (unidade) => {
+    const criador = await criarUsuario(unidade);
+    const atributos = { calibre: '.40', municiada: true, quantidadeMunicoes: 12, numeroSerie: 'SINT-0001' };
+    const { id } = await criarVestigio(unidade, criador, { atributos });
+    assert.deepEqual((await unidade.vestigios.buscarPorId(id)).atributos, atributos);
+    const { id: outro } = await criarVestigio(unidade, criador);
+    assert.equal((await unidade.vestigios.buscarPorId(outro)).atributos, null);
   }));
 
   test('o vestígio nasce "de intenção": Reconhecido, PENDENTE, sem custodiante, responsável = criador, com lacre e anexo', () => comAmbiente(async (unidade) => {

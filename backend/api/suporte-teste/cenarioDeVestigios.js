@@ -13,6 +13,8 @@ const DESCRICAO = 'Pistola calibre .40 apreendida na rua das Mangueiras';
 const LACRE = 'LAC-SEGREDO-77';
 const LOCAL_DA_COLETA = 'Rua das Mangueiras, 120';
 const DATA_HORA_DA_COLETA = '2026-10-01T10:00:00.000Z';
+// Valores sintéticos (nada que pareça IMEI ou série reais) do tipo padrão dos testes, 'Aparelho celular'.
+const ATRIBUTOS_DO_CELULAR = Object.freeze({ tipoAparelho: 'Smartphone', marca: 'Marca Sintética', imei1: 'IMEI-SINTETICO-0001' });
 
 const comPilha = async (opcoes, corpo) => {
   const pilha = await iniciarPilhaReal(opcoes);
@@ -39,12 +41,12 @@ async function cenario(api, perfis = ['coletor']) {
 }
 
 const entradaDe = (extras = {}) => {
-  const base = { processoId: '1', tipo: 'Aparelho celular', descricao: DESCRICAO, lacre: LACRE, localColeta: LOCAL_DA_COLETA, dataHoraColeta: DATA_HORA_DA_COLETA, anexo: null, ...extras };
+  const base = { processoId: '1', tipo: 'Aparelho celular', descricao: DESCRICAO, lacre: LACRE, localColeta: LOCAL_DA_COLETA, dataHoraColeta: DATA_HORA_DA_COLETA, anexo: null, atributos: { ...ATRIBUTOS_DO_CELULAR }, ...extras };
   return { ...base, hashVestigio: calcularHashDoVestigio({ ...base, anexoSha256: base.anexo?.sha256 }) };
 };
 const cadastrar = (api, cookie, entrada = entradaDe()) => api.chamar('POST', '/api/vestigios', { corpo: entrada, cookie });
 const ativoNoLedger = async (api, assetRef) => JSON.parse(await api.ledger.avaliar('LerAtivo', assetRef));
 
 module.exports = {
-  SENHA_INICIAL, NOVA_SENHA, DESCRICAO, LACRE, LOCAL_DA_COLETA, DATA_HORA_DA_COLETA, comPilha, usuarioPronto, cenario, entradaDe, cadastrar, ativoNoLedger,
+  SENHA_INICIAL, NOVA_SENHA, ATRIBUTOS_DO_CELULAR, DESCRICAO, LACRE, LOCAL_DA_COLETA, DATA_HORA_DA_COLETA, comPilha, usuarioPronto, cenario, entradaDe, cadastrar, ativoNoLedger,
 };

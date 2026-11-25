@@ -6,7 +6,8 @@
 //   logout()
 //   listarProcessos()                  -> [{ id, pseudonimo }]
 //   listarVestigios() / obterVestigio(id)
-//   cadastrarVestigio({ processoId, tipo, descricao, lacre, anexo, arquivoAnexo, hashVestigio })
+//   cadastrarVestigio({ processoId, tipo, descricao, lacre, anexo, arquivoAnexo, hashVestigio, atributos })
+//                                      `atributos`: campos do tipo (lib/domain/atributos.js, catálogo em backend/contracts); o vestígio devolvido traz `atributos` (ou null)
 //                                      (`arquivoAnexo` é o File: só o modo api o envia ao servidor; o mock o ignora)
 //   registrarEvento({ vestigioId, tipo, ...parametros })   (ver TIPOS_EVENTO) -> { para: <estado novo>, ... }
 //                                      destinação (D3): solicitarDestinacao { tipoDestinacao, anexo, arquivoAnexo, observacao },

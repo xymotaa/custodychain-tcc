@@ -49,3 +49,11 @@ Regra combinada: o que falta na dissertação, o Rodrigo edita; o que está na d
 1. B3: implementar os campos de transporte agora (mexe no modelo e no hash) ou rebaixar na v4 para trabalho futuro?
 2. B2: aceita a opção A (campo "cargo" no perfil externo)?
 3. Alguém fora do grupo precisa autorizar mexer no chaincode (B1) em véspera de entrega?
+
+## Situação em 25/11/2026
+- **B1** (admin sem aprovar destinação): feito no chaincode, na API, no frontend e no mock; validado ao vivo. Registrado na v4.1 (D-28 e matriz de permissões).
+- **B2** (cargo do externo): feito (migração 009, só Juiz autoriza); validado ao vivo. Registrado na v4.1 (D-29). Delegado continua mapeado ao Coletor.
+- **B3 / C1** (dados de transporte): feito (migração 010, `transporteHash` opcional, `hashVestigio` inalterado); validado ao vivo. Registrado na v4.1 (D-30).
+- **A1** continua válido: escrever "17 rotas (16 sob /v2 e /saude)".
+- **C4** (medição de latência): script `npm run medir:latencia` criado; execução depende do usuário digitar a senha.
+- A v4.1 não foi compilada: compilar no Overleaf antes de enviar ao Rodrigo.

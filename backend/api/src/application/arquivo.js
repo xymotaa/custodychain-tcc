@@ -22,6 +22,7 @@ const paraItemDoArquivo = (v) => ({
   processoId: v.processoId,
   pseudonimo: v.pseudonimo,
   descricao: v.descricao,
+  atributos: v.atributos ?? null,
   estado: v.estado,
   responsavelId: v.responsavelId,
   responsavelNome: v.responsavelNome,

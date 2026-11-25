@@ -239,7 +239,7 @@ test('RN15: nenhum texto de caso, lacre, nome ou login chega ao ledger (payload,
       assert.ok(!noLedger.includes(proibido), `o ledger contém "${proibido}"`);
     }
     const envelope = JSON.parse(api.banco.ledger.linhas.find((l) => l.vestigioId).envelopeJson).operation;
-    assert.deepEqual(Object.keys(envelope.payload).sort(), ['anexoSha256', 'assetRef', 'credencialId', 'hashVestigio']);
+    assert.deepEqual(Object.keys(envelope.payload).sort(), ['anexoSha256', 'assetRef', 'atributosHash', 'credencialId', 'hashVestigio']);
   });
 });
 
@@ -560,7 +560,7 @@ test('V1: o pacote de verificação (auditado, só para quem verifica) é confer
     const resposta = await api.chamar('GET', rota, { cookie: administrador });
     assert.equal(resposta.status, 200);
     const pacote = resposta.corpo;
-    assert.deepEqual(Object.keys(pacote).sort(), ['assetRef', 'dadosAncoraveis', 'formato']);
+    assert.deepEqual(Object.keys(pacote).sort(), ['assetRef', 'atributos', 'dadosAncoraveis', 'formato']);
     assert.equal(pacote.formato, 'custodychain-pacote-v1');
     assert.equal(pacote.assetRef, api.banco.vestigios.linhas[0].assetRef);
     assert.deepEqual(Object.keys(pacote.dadosAncoraveis).sort(), ['anexoSha256', 'dataHoraColeta', 'descricao', 'lacre', 'localColeta', 'processoId', 'tipo']);

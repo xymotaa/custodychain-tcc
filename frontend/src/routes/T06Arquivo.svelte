@@ -13,6 +13,7 @@
   import DataTable from '../lib/ui/DataTable.svelte';
   import HashDisplay from '../lib/ui/HashDisplay.svelte';
   import SimuladoBadge from '../lib/ui/SimuladoBadge.svelte';
+  import AtributosDoVestigio from '../lib/ui/AtributosDoVestigio.svelte';
   import { criarCarga } from '../lib/ui/carga.svelte.js';
   import { consultarArquivo } from '../lib/data/index.js';
   import { navegar } from '../lib/router.js';
@@ -20,6 +21,7 @@
   const colunas = [
     { chave: 'rotuloRE', rotulo: 'Rótulo (RE)' },
     { chave: 'tipo', rotulo: 'Tipo' },
+    { chave: 'atributos', rotulo: 'Características' },
     { chave: 'pseudonimo', rotulo: 'Processo' },
     { chave: 'responsavelNome', rotulo: 'Responsável' },
     { chave: 'hashVestigio', rotulo: 'Hash do vestígio' },
@@ -88,6 +90,8 @@
       <DataTable {colunas} linhas={carga.dados.itens} rotuloTabela="Vestígios armazenados" moldura={false}>
         {#snippet celula(v, coluna)}
           {#if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span>{#if v.simulado}<span class="ml-2"><SimuladoBadge /></span>{/if}
+          {:else if coluna.chave === 'atributos'}
+            {#if v.atributos}<AtributosDoVestigio tipo={v.tipo} atributos={v.atributos} />{:else}<span class="text-muted">Nenhuma</span>{/if}
           {:else if coluna.chave === 'hashVestigio'}<HashDisplay hash={v.hashVestigio} />
           {:else if coluna.chave === 'anexo'}
             {#if v.anexo}<span class="inline-flex max-w-full items-center gap-2 align-middle"><HashDisplay hash={v.anexo.sha256} /><span class="max-w-40 truncate text-xs text-muted" title={v.anexo.nome}>{v.anexo.nome}</span></span>{:else}<span class="text-muted">Sem anexo</span>{/if}

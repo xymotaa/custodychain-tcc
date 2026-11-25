@@ -17,6 +17,7 @@ const DADOS = {
   anexoSha256: SHA_DO_ANEXO, dataHoraColeta: '2026-10-01T10:00:00.000Z', descricao: 'Smartphone preto, tela trincada.',
   lacre: 'LAC-1001', localColeta: 'Sala 3, Delegacia Central', processoId: '1', tipo: 'Aparelho celular',
 };
+const ATRIBUTOS = { calibre: '9 mm', marca: 'Marca sintética', numeroSerie: 'SINT-0001' };
 const PACOTE = { formato: FORMATO_DO_PACOTE, assetRef: ASSET_REF, dadosAncoraveis: DADOS };
 
 /** Ledger com um vestígio coletado e transferido/recebido; o leitor usa só as leituras do contrato. */
@@ -57,6 +58,28 @@ test('dados do pacote adulterados (descrição, lacre, local, instante): HASH_DO
     const resultado = await verificarPacote({ pacote: { ...PACOTE, dadosAncoraveis: { ...DADOS, ...alteracao } }, leitor });
     assert.deepEqual(resultado.divergencias, [DIVERGENCIAS.HASH_DO_VESTIGIO], JSON.stringify(alteracao));
   }
+});
+
+test('atributos do tipo: o hash ancorado confere; alterar, remover ou acrescentar atributo no pacote é ATRIBUTOS_DIVERGENTES', async () => {
+  const c = await cenario();
+  await c.enviar(c.pessoas.coletor, 'COLETA_REGISTRAR', { hashVestigio: hashCanonico(DADOS), anexoSha256: SHA_DO_ANEXO, atributosHash: hashCanonico(ATRIBUTOS) });
+  const leitor = leitorSobre((funcao, argumento) => c.contrato[funcao](c.ctx, argumento));
+  const comAtributos = (atributos) => ({ ...PACOTE, atributos });
+
+  const integro = await verificarPacote({ pacote: comAtributos(ATRIBUTOS), leitor });
+  assert.deepEqual(integro.divergencias, []);
+  for (const adulterado of [{ ...ATRIBUTOS, numeroSerie: 'SINT-9999' }, { calibre: '9 mm' }, null, { ...ATRIBUTOS, cor: 'preta' }]) {
+    const resultado = await verificarPacote({ pacote: comAtributos(adulterado), leitor });
+    assert.deepEqual(resultado.divergencias, [DIVERGENCIAS.ATRIBUTOS_DIVERGENTES], JSON.stringify(adulterado));
+  }
+});
+
+test('atributos: pacote anterior (sem o campo) com ledger sem atributosHash é íntegro; atributos num ledger sem hash divergem', async () => {
+  const { leitor } = await ledgerComVestigio();
+  assert.deepEqual((await verificar(leitor)).divergencias, []);
+  assert.deepEqual((await verificarPacote({ pacote: { ...PACOTE, atributos: null }, leitor })).divergencias, []);
+  const inventado = await verificarPacote({ pacote: { ...PACOTE, atributos: ATRIBUTOS }, leitor });
+  assert.deepEqual(inventado.divergencias, [DIVERGENCIAS.ATRIBUTOS_DIVERGENTES]);
 });
 
 test('anexo: arquivo diferente do registrado, pacote sem anexo e anexo trocado são ANEXO_DIVERGENTE', async () => {
@@ -127,7 +150,7 @@ test('falha de infraestrutura do ledger NÃO vira "divergente": o erro sobe (sa�
 test('pacote malformado é erro de uso (ErroDeVerificacao), não divergência', async () => {
   const { leitor } = await ledgerComVestigio();
   for (const invalido of [null, {}, { ...PACOTE, formato: 'outro' }, { ...PACOTE, assetRef: 'x' }, { ...PACOTE, dadosAncoraveis: { ...DADOS, extra: 1 } },
-    { ...PACOTE, dadosAncoraveis: { ...DADOS, anexoSha256: 'abc' } }]) {
+    { ...PACOTE, dadosAncoraveis: { ...DADOS, anexoSha256: 'abc' } }, { ...PACOTE, atributos: 'texto' }, { ...PACOTE, atributos: [] }]) {
     await assert.rejects(verificarPacote({ pacote: invalido, leitor }), ErroDeVerificacao);
   }
 });

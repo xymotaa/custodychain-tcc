@@ -73,13 +73,14 @@ describe('banco MySQL (RN03, esquema, auditoria)', { skip: !habilitado && 'defin
     const [aplicadas] = await app.query('SELECT versao FROM schema_migrations ORDER BY versao');
     assert.deepEqual(aplicadas.map((l) => l.versao),
       ['001_esquema.sql', '002_protecao_rn03.sql', '003_seed_dominio.sql', '004_revisao_rn16_perfil.sql',
-        '005_outbox_e_rotacao_de_chave.sql', '006_cadastro_de_vestigio.sql', '007_ciclo_de_custodia.sql', '008_destinacao_final.sql']);
+        '005_outbox_e_rotacao_de_chave.sql', '006_cadastro_de_vestigio.sql', '007_ciclo_de_custodia.sql', '008_destinacao_final.sql',
+        '009_cargo_do_externo.sql', '010_dados_de_transporte.sql', '011_atributos_do_vestigio.sql']);
     assert.deepEqual(await aplicarMigrations(ddl), []);
 
     const [perfis] = await app.query('SELECT codigo FROM perfil ORDER BY id');
     assert.deepEqual(perfis.map((l) => l.codigo), ['ADMIN', 'CUSTODIA', 'COLETOR', 'PERITO', 'EXTERNO']);
     const [[{ total }]] = await app.query('SELECT COUNT(*) AS total FROM tipo_vestigio');
-    assert.equal(total, 14, '7 do catálogo original + 7 rótulos do formulário (006)');
+    assert.equal(total, 17, '7 do catálogo original + 7 rótulos do formulário (006) + 3 do catálogo de atributos (011)');
     const [[{ usuarios }]] = await app.query('SELECT COUNT(*) AS usuarios FROM interveniente');
     assert.equal(usuarios, 0, 'a fatia 0 não cria usuários');
   });
@@ -117,6 +118,28 @@ describe('banco MySQL (RN03, esquema, auditoria)', { skip: !habilitado && 'defin
     await app.query("UPDATE vestigio SET estado = 'Coletado', etapa_atual = 2 WHERE id = ?", [id]);
     const [[linha]] = await app.query('SELECT estado, descricao, hash_sha256 FROM vestigio WHERE id = ?', [id]);
     assert.deepEqual(linha, { estado: 'Coletado', descricao: 'Pistola calibre .40', hash_sha256: HASH_A });
+  });
+
+  test('011: os atributos do tipo são imutáveis depois do cadastro (RN03), inclusive para apagá-los; vestígio sem atributos segue editável nas colunas mutáveis', async () => {
+    const id = await criarVestigio();
+    const atributos = JSON.stringify({ calibre: '.40', numeroSerie: 'SINT-0001' });
+    const [[semAtributos]] = await app.query('SELECT atributos FROM vestigio WHERE id = ?', [id]);
+    assert.equal(semAtributos.atributos, null);
+    await assert.rejects(app.query('UPDATE vestigio SET atributos = ? WHERE id = ?', [atributos, id]),
+      rejeitadoCom(ERRNO_SIGNAL, /RN03: coluna imutável em vestigio/), 'nem preencher depois do cadastro');
+
+    const processoId = await criarProcesso();
+    const [inserido] = await app.query(
+      `INSERT INTO vestigio (processo_id, tipo_vestigio_id, rotulo_evidencia, rotulo_conjunto, descricao, hash_sha256, atributos)
+       VALUES (?, 1, ?, 'RC-2026-001', 'Pistola', ?, ?)`, [processoId, `RE-${crypto.randomUUID()}`.slice(0, 40), HASH_A, atributos]);
+    const [[gravado]] = await app.query('SELECT atributos FROM vestigio WHERE id = ?', [inserido.insertId]);
+    assert.deepEqual(gravado.atributos, { calibre: '.40', numeroSerie: 'SINT-0001' }, 'o driver devolve a coluna JSON como objeto');
+    for (const novo of [JSON.stringify({ calibre: '.40', numeroSerie: 'SINT-9999' }), null]) {
+      await assert.rejects(app.query('UPDATE vestigio SET atributos = ? WHERE id = ?', [novo, inserido.insertId]),
+        rejeitadoCom(ERRNO_SIGNAL, /RN03: coluna imutável em vestigio/));
+    }
+    await app.query('UPDATE vestigio SET atributos = ? WHERE id = ?', [JSON.stringify({ numeroSerie: 'SINT-0001', calibre: '.40' }), inserido.insertId]); // mesmo valor: não é alteração
+    await app.query("UPDATE vestigio SET estado = 'Coletado', etapa_atual = 2 WHERE id = ?", [inserido.insertId]);
   });
 
   test('o CHECK rejeita estado fora dos 9 estados do domínio', async () => {
@@ -335,7 +358,8 @@ describe('banco MySQL (RN03, esquema, auditoria)', { skip: !habilitado && 'defin
       armazem: { tamanho: async () => 10 },
     });
     const entrada = (lacre) => {
-      const base = { processoId: '1', tipo: 'Aparelho celular', descricao: 'Smartphone preto.', lacre, localColeta: 'Rua A, 1', dataHoraColeta: '2026-10-01T10:00:00.000Z', anexo: null };
+      const base = { processoId: '1', tipo: 'Aparelho celular', descricao: 'Smartphone preto.', lacre, localColeta: 'Rua A, 1', dataHoraColeta: '2026-10-01T10:00:00.000Z', anexo: null,
+        atributos: { tipoAparelho: 'Smartphone', marca: 'Marca sintética', imei1: 'IMEI-SINTETICO-01' } };
       return { ...base, hashVestigio: calcularHashDoVestigio(base) };
     };
 

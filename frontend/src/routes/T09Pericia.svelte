@@ -14,6 +14,7 @@
   import DataTable from '../lib/ui/DataTable.svelte';
   import StatusBadge from '../lib/ui/StatusBadge.svelte';
   import SimuladoBadge from '../lib/ui/SimuladoBadge.svelte';
+  import AtributosDoVestigio from '../lib/ui/AtributosDoVestigio.svelte';
   import HashDisplay from '../lib/ui/HashDisplay.svelte';
   import Timeline from '../lib/ui/Timeline.svelte';
   import Icon from '../lib/ui/Icon.svelte';
@@ -191,6 +192,9 @@
   </PageHeader>
 
   <div class="space-y-4">
+    {#if vestigio.atributos}
+      <Card titulo="Características do vestígio"><AtributosDoVestigio tipo={vestigio.tipo} atributos={vestigio.atributos} /></Card>
+    {/if}
     <Card titulo="Andamento da perícia">
       <ol class="divide-y divide-border border border-border text-sm" aria-label="Etapas da perícia">
         {#each ETAPAS as etapa, i (etapa.titulo)}

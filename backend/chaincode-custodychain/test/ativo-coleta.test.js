@@ -74,6 +74,21 @@ test('anexo é opcional: sem anexoSha256 o ativo não carrega o campo', async ()
   assert.ok(!('anexoSha256' in JSON.parse(await contrato.LerAtivo(ctx, ASSET_REF))));
 });
 
+test('atributosHash é opcional: gravado no ativo quando enviado, ausente quando não; texto em claro é CC_PAYLOAD_INVALIDO', async () => {
+  const HASH_ATRIBUTOS = 'c'.repeat(64);
+  const { contrato, ctx, titular } = await cenario();
+  for (const ruim of ['Taurus G2C, série ABC123', '123456789012345', 'C'.repeat(63), 'C'.repeat(64), 42]) {
+    await rejeitaCom(registrar(contrato, ctx, coleta(titular, { payload: payloadDeColeta({ atributosHash: ruim }) })), 'CC_PAYLOAD_INVALIDO');
+  }
+  await registrar(contrato, ctx, coleta(titular, { payload: payloadDeColeta({ atributosHash: HASH_ATRIBUTOS }) }));
+  assert.equal(JSON.parse(await contrato.LerAtivo(ctx, ASSET_REF)).atributosHash, HASH_ATRIBUTOS);
+
+  // Retrocompatível: coleta sem o campo (cadastros anteriores) continua válida e o ativo não o carrega.
+  const sem = await cenario();
+  await registrar(sem.contrato, sem.ctx, coleta(sem.titular));
+  assert.ok(!('atributosHash' in JSON.parse(await sem.contrato.LerAtivo(sem.ctx, ASSET_REF))));
+});
+
 test('a Central de Custódia (VC CUSTODIA, DID custodian) também registra coleta', async () => {
   const { contrato, ctx, titular } = await cenario({ perfil: 'CUSTODIA', metodoDid: 'did:legal:custodian' });
   await registrar(contrato, ctx, coleta(titular));

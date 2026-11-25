@@ -15,9 +15,12 @@ const METODO_DID_POR_PERFIL = Object.freeze({
 });
 
 const PROCESSOS_SINTETICOS = ['Caso Ipê', 'Caso Jatobá', 'Caso Buriti'];
+// Os 7 tipos da migration 006, o legado 'Arma' e os demais do catálogo de atributos (migrations 003 e 011).
 const TIPOS_DE_VESTIGIO = [
   ['Aparelho celular', 'APARELHO_CELULAR'], ['Computador', 'COMPUTADOR'], ['Mídia de armazenamento', 'MIDIA_ARMAZENAMENTO'],
   ['Documento', 'DOCUMENTO'], ['Material biológico', 'MATERIAL_BIOLOGICO'], ['Arma', 'ARMA'], ['Outro', 'OUTRO'],
+  ['Arma de fogo', 'BALISTICO'], ['Veículo automotor', 'VEICULO'], ['Substância entorpecente', 'DROGA'],
+  ['Munição, estojo ou projétil', 'MUNICAO'], ['Arma branca', 'ARMA_BRANCA'], ['Valores', 'VALORES'],
 ];
 
 /** Mesma comparação do LIKE do MySQL (collation sem distinção de caixa nem de acento) para o texto "contém". */
@@ -203,7 +206,7 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
       return linhasDeVestigio.find((v) => v.processoId === String(processoId))?.rotuloRC ?? null;
     },
     async inserir({
-      processoId, tipoId, rotuloRE, rotuloRC, descricao, hashVestigio, assetRef, criadorId, estado, localColeta = null, dataHoraColeta = null,
+      processoId, tipoId, rotuloRE, rotuloRC, descricao, hashVestigio, assetRef, criadorId, estado, localColeta = null, dataHoraColeta = null, atributos = null,
     }) {
       if (falhas.rotuloDuplicado > 0) {
         falhas.rotuloDuplicado -= 1;
@@ -215,7 +218,7 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
       linhasDeVestigio.push({
         id, processoId: String(processoId), tipoId: String(tipoId), rotuloRE, rotuloRC, descricao, hashGravado: hashVestigio, assetRef,
         criadorId: String(criadorId), custodianteId: null, estado, etapa: 1, fase: 'EXTERNA', ancoragem: 'PENDENTE', criadoEm: agora(), lacres: [], anexos: [],
-        localColeta, dataHoraColeta,
+        localColeta, dataHoraColeta, atributos: atributos ? structuredClone(atributos) : null,
       });
       return id;
     },
@@ -309,7 +312,7 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
       id: v.id, rotuloRE: v.rotuloRE, rotuloRC: v.rotuloRC, processoId: v.processoId,
       tipo: tipos.find((t) => t.id === v.tipoId).descricao, categoria: tipos.find((t) => t.id === v.tipoId).categoria,
       pseudonimo: processos.find((p) => p.id === v.processoId).pseudonimo, descricao: v.descricao, lacre: v.lacres[0].numero,
-      lacreSituacao: v.lacres[0].situacao, ...lacreVigenteDe(v), localColeta: v.localColeta ?? null, dataHoraColeta: v.dataHoraColeta ?? null, estado: v.estado, etapa: v.etapa, fase: v.fase, ancoragem: v.ancoragem, assetRef: v.assetRef, hashGravado: v.hashGravado, criadorId: v.criadorId,
+      lacreSituacao: v.lacres[0].situacao, ...lacreVigenteDe(v), localColeta: v.localColeta ?? null, dataHoraColeta: v.dataHoraColeta ?? null, estado: v.estado, etapa: v.etapa, fase: v.fase, ancoragem: v.ancoragem, assetRef: v.assetRef, atributos: v.atributos ? structuredClone(v.atributos) : null, hashGravado: v.hashGravado, criadorId: v.criadorId,
       custodianteId: v.custodianteId, criadoEm: v.criadoEm, responsavelId: responsavel?.id ?? null,
       responsavelNome: responsavel?.nome ?? null, responsavelDid: responsavel?.did ?? null,
       anexo: anexo ? { nome: anexo.nomeArquivo, tamanho: anexo.tamanhoBytes, sha256: anexo.hashSha256 } : null,

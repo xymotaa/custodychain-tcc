@@ -31,6 +31,7 @@ const MENSAGEM_DA_DIVERGENCIA = Object.freeze({
   CHAVE_DO_SIGNATARIO_AUSENTE: 'a chave de um signatário não consta no DID',
   ASSINATURA_INVALIDA: 'a assinatura de uma operação não confere com a chave do DID',
   ESTADO_DO_ATIVO: 'o estado do ativo não corresponde à última operação',
+  ATRIBUTOS_DIVERGENTES: 'os atributos do tipo do pacote não geram o hash registrado no ledger',
 });
 
 function lerArgumentos(argv) {
