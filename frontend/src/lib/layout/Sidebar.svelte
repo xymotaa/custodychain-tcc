@@ -64,8 +64,8 @@
         title={compacta ? item.rotulo : undefined}
         onclick={() => gavetaAberta.set(false)}
         class={[
-          'flex h-9 items-center gap-2.5 whitespace-nowrap border-l-[3px] pl-[10px] pr-3 text-sm no-underline hover:no-underline',
-          ativo(item.caminho) ? 'border-primary bg-primary/10 font-semibold text-primary' : 'border-transparent text-text hover:bg-surface-2',
+          'flex h-9 items-center gap-2.5 whitespace-nowrap border-l-[3px] pl-[10px] pr-3 text-sm no-underline outline-none hover:no-underline focus-visible:bg-surface-2 focus-visible:outline-none',
+          ativo(item.caminho) ? 'border-primary font-semibold text-primary' : 'border-transparent text-text hover:bg-surface-2',
         ]}
       >
         <Icon nome={item.icone} tamanho={16} />
