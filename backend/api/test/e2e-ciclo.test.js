@@ -189,7 +189,7 @@ describe('E2E ciclo de custódia (wallet + gateway + chaincode + MySQL reais)', 
   test('C) a recusa volta ao estado anterior (RN19)', async () => {
     const c = await cadastrar('C');
     await evento('coletor', c.id, { tipo: 'transferir', destinoId: usuarios.central.id }, 'EmTransporte');
-    await evento('central', c.id, { tipo: 'recusar', justificativa: JUSTIFICATIVA }, 'Coletado');
+    await evento('central', c.id, { tipo: 'recusar', motivos: ['FAV_ILEGIVEL'], detalhamento: JUSTIFICATIVA }, 'Coletado');
     assert.equal((await ler('coletor', c.id)).responsavelId, usuarios.coletor.id);
   });
 

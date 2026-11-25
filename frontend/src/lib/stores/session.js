@@ -12,8 +12,8 @@ export const perfilAtual = derived(sessao, ($sessao) => $sessao?.perfil ?? null)
 export const trocaDeSenhaPendente = derived(sessao, ($sessao) => $sessao?.deveTrocarSenha === true);
 
 export function definirSessao(usuario) {
-  const { id, nome, login, perfil, cargo, deveTrocarSenha } = usuario;
-  const dados = { id, nome, login, perfil, ...(cargo ? { cargo } : {}), ...(deveTrocarSenha === undefined ? {} : { deveTrocarSenha }) };
+  const { id, nome, login, perfil, cargo, instituicao, matricula, deveTrocarSenha } = usuario;
+  const dados = { id, nome, login, perfil, ...(cargo ? { cargo } : {}), ...(instituicao ? { instituicao } : {}), ...(matricula ? { matricula } : {}), ...(deveTrocarSenha === undefined ? {} : { deveTrocarSenha }) };
   gravar(CHAVE, dados);
   sessao.set(dados);
 }

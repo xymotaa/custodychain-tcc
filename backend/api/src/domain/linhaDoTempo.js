@@ -5,6 +5,7 @@
 
 const { EVENTOS, nomeDoEvento } = require('./tiposDeOperacao');
 const { ESTADOS_DO_VESTIGIO } = require('./estadosDoVestigio');
+const { ROTULO_DO_MOTIVO_DE_RECUSA } = require('./recusa');
 
 const DESCRICOES = Object.freeze({
   [EVENTOS.VESTIGIO_COLETA_REGISTRAR]: () => ({
@@ -18,7 +19,12 @@ const DESCRICOES = Object.freeze({
     tipo: 'receber', de: c.de, para: c.para, detalhes: { origemId: c.origemId, lacreConferido: c.lacreConfere, ...(c.chegada ? { transporte: c.chegada } : {}) },
   }),
   [EVENTOS.VESTIGIO_REMESSA_RECUSAR]: (c) => ({
-    tipo: 'recusar', de: c.de, para: c.para, detalhes: { origemId: c.origemId, justificativa: c.motivo },
+    // Recusas novas trazem motivos enumerados (mostrados pelo rótulo) e o detalhamento; as antigas, só o texto (`motivo`).
+    tipo: 'recusar', de: c.de, para: c.para, detalhes: {
+      origemId: c.origemId,
+      ...(c.motivos ? { motivos: c.motivos.map((codigo) => ROTULO_DO_MOTIVO_DE_RECUSA[codigo] ?? codigo) } : {}),
+      justificativa: c.detalhamento ?? c.motivo ?? null,
+    },
   }),
   // R1: iniciar a perícia rompe o lacre (a justificativa é texto do MySQL; ao ledger vai só o hash).
   [EVENTOS.VESTIGIO_PERICIA_INICIAR]: (c) => ({

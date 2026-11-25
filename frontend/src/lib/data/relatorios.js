@@ -27,6 +27,7 @@ export function montarComprovante({ vestigio, processo, eventos, integridade, la
       atributos: vestigio.atributos ?? null,
       estado: vestigio.estado,
       processo: processo.pseudonimo,
+      procedimentoTipo: vestigio.procedimentoTipo ?? processo.tipo ?? null,
       hashVestigio: integridade.hashRegistrado ?? integridade.hashRecalculado,
       anexoSha256: vestigio.anexo?.sha256 ?? null,
       localColeta: vestigio.localColeta ?? null,

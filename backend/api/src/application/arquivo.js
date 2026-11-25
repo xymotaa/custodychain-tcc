@@ -7,7 +7,7 @@
 
 const { requisicaoInvalida } = require('../domain/erros');
 const { exigirPermissao } = require('../domain/permissoes');
-const { PADRAO_SHA256 } = require('./precondicoes');
+const { PADRAO_SHA256, escopoDeLeitura, registrarConsultaExterna } = require('./precondicoes');
 
 const LIMITE_PADRAO = 20;
 const LIMITE_MAXIMO = 100;
@@ -47,8 +47,8 @@ function inteiroPositivo(valor, padrao, maximo, nome) {
   return numero;
 }
 
-function criarCasosDeUsoDoArquivo({ unidade }) {
-  async function consultar({ ator, filtros = {} }) {
+function criarCasosDeUsoDoArquivo({ unidade, agora = () => new Date() }) {
+  async function consultar({ ator, filtros = {}, origem = {} }) {
     exigirPermissao(ator, 'consultarArquivo');
     const hash = textoDeFiltro(filtros.hash, 'hash')?.toLowerCase() ?? null;
     if (hash !== null && !PADRAO_SHA256.test(hash)) throw requisicaoInvalida('O hash deve ter 64 caracteres hexadecimais (SHA-256).');
@@ -58,7 +58,9 @@ function criarCasosDeUsoDoArquivo({ unidade }) {
     const pagina = inteiroPositivo(filtros.pagina, 1, 100_000, 'pagina');
     const limite = inteiroPositivo(filtros.limite, LIMITE_PADRAO, LIMITE_MAXIMO, 'limite');
 
+    await registrarConsultaExterna(unidade, ator, { entidade: 'arquivo', permitida: true, origem });
     const { itens, total } = await unidade.vestigios.buscarNoArquivo({
+      escopo: escopoDeLeitura(ator, agora),
       hash, categoria, processo: textoDeFiltro(filtros.processo, 'processo'), responsavel: textoDeFiltro(filtros.responsavel, 'responsavel'),
       limite, deslocamento: (pagina - 1) * limite,
     });

@@ -41,7 +41,7 @@
   };
   const rotas = [{ caminho: CAMINHO_LOGIN, publica: true, componente: T01Login }, ...ROTAS.map((r) => ({ ...r, componente: TELAS[r.caminho] }))];
 
-  const decisao = $derived(resolver(rotas, $caminhoAtual, Boolean($sessao), (rota) => permiteRota(rota, $sessao.perfil)));
+  const decisao = $derived(resolver(rotas, $caminhoAtual, Boolean($sessao), (rota) => permiteRota(rota, $sessao)));
 
   // Modo api: confirma no servidor a sessão guardada no navegador (uma vez, ao carregar). No modo mock não faz nada.
   onMount(() => {

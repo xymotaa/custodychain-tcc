@@ -9,7 +9,7 @@
 
   let { onreiniciar } = $props();
 
-  const itens = $derived($sessao ? menuDoPerfil($sessao.perfil) : []);
+  const itens = $derived($sessao ? menuDoPerfil($sessao) : []);
   // No celular a barra é sempre "cheia" (gaveta); só o desktop usa o modo de ícones.
   const compacta = $derived($menuRecolhido && !$ehMovel);
   const escondida = $derived($ehMovel && !$gavetaAberta);

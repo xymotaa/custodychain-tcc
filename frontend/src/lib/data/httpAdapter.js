@@ -118,10 +118,36 @@ export async function listarUsuarios() {
 }
 
 /** Cria o usuário (RN07: só o administrador) e espera o ledger confirmar DID, ativação e VC de permissão. */
-export async function criarUsuario({ nome, login: nomeLogin, senha, perfil, cargo }) {
-  const { usuario, operacoes } = await chamar('POST', '/usuarios', { nome: nome?.trim(), login: nomeLogin?.trim(), senha, perfil, ...(cargo ? { cargo } : {}) });
+export async function criarUsuario({ nome, login: nomeLogin, senha, perfil, cargo, instituicao, matricula }) {
+  const { usuario, operacoes } = await chamar('POST', '/usuarios', {
+    nome: nome?.trim(), login: nomeLogin?.trim(), senha, perfil, ...(cargo ? { cargo } : {}),
+    ...(instituicao ? { instituicao } : {}), ...(matricula?.trim() ? { matricula: matricula.trim() } : {}),
+  });
   for (const { operationId } of operacoes) await aguardarOperacao(operationId);
   return { ...usuario, situacao: 'ATIVO' };
+}
+
+/** Vínculos não revogados do usuário (vigentes e vencidos); só o administrador (T-10). */
+export async function listarVinculos(usuarioId) {
+  return (await chamar('GET', `/usuarios/${encodeURIComponent(usuarioId)}/vinculos`)).vinculos;
+}
+
+/**
+ * Concede o vínculo do usuário a um procedimento (só o administrador). O documento (portaria, ofício, procuração...) é
+ * enviado antes, pelo sha256, como o anexo da destinação; o servidor recalcula o hash. `validaAte` é opcional (UTC, futuro).
+ */
+export async function concederVinculo({ usuarioId, processoId, documento, arquivoDocumento, validaAte }) {
+  if (!arquivoDocumento) throw new Error('O arquivo do documento não está disponível para envio. Selecione-o novamente.');
+  await chamar('PUT', `/anexos/${encodeURIComponent(documento.sha256)}`, await arquivoDocumento.arrayBuffer(), { binario: true });
+  const { vinculo } = await chamar('POST', `/usuarios/${encodeURIComponent(usuarioId)}/vinculos`, {
+    processoId, documento, ...(validaAte ? { validaAte } : {}),
+  });
+  return vinculo;
+}
+
+/** Revoga o vínculo (nada é apagado: o histórico fica na trilha de auditoria). */
+export async function revogarVinculo({ usuarioId, vinculoId }) {
+  return (await chamar('POST', `/usuarios/${encodeURIComponent(usuarioId)}/vinculos/${encodeURIComponent(vinculoId)}/revogar`, {})).vinculo;
 }
 
 /** RN17: revoga a VC de permissão do usuário (só o administrador). O usuário continua autenticado, mas não assina mais. */

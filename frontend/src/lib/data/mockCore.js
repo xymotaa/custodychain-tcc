@@ -5,10 +5,11 @@
 // Sem DOM, armazenamento ou sessão: quem chama fornece ator e instante.
 import { ESTADOS, transitar, estadoAposRecusa, estadoAposRecebimento } from '../domain/estados.js';
 import {
-  dadosAncoraveis, gerarRotulos, exigirAprovadorDistinto, lacresConferem, TIPOS_DE_DESTINACAO, CATEGORIA_DO_TIPO,
+  dadosAncoraveis, gerarRotulos, exigirAprovadorDistinto, lacresConferem, TIPOS_DE_DESTINACAO, CATEGORIA_DO_TIPO, MOTIVOS_DE_RECUSA,
+  TIPO_DE_DESTINACAO_QUE_EXIGE_OBSERVACAO, ROTULO_DO_MOTIVO_DE_RECUSA, LIMITE_DO_DETALHAMENTO_DA_RECUSA,
 } from '../domain/vestigio.js';
 import { sha256DeObjeto, sha256Hex } from '../crypto/hash.js';
-import { pode, CARGOS } from '../policy.js';
+import { pode, podeUsuario, sujeitoAVinculo, decisaoDeDestinacao } from '../policy.js';
 import { errosDaSaida, saidaNormalizada, errosDaChegada, chegadaNormalizada } from '../domain/transporte.js';
 import { normalizarAtributos, camposDoTipo } from '../domain/atributos.js';
 
@@ -60,12 +61,36 @@ function exigir(condicao, mensagem) {
 }
 
 function exigirAcao(ator, acao) {
-  exigir(pode(ator.perfil, acao), 'Seu perfil não tem permissão para esta ação.');
+  exigir(podeUsuario(ator, acao), 'Seu perfil não tem permissão para esta ação.');
 }
 
-/** Só o cargo de juiz decide a destinação (a API aplica a mesma regra). */
-function exigirJuiz(ator) {
-  exigir(ator.cargo === CARGOS.JUIZ, 'Somente o juiz pode aprovar ou recusar a destinação.');
+const NAO_ENCONTRADO = 'Vestígio não encontrado.';
+
+/** Vínculo vigente (não revogado e não vencido) do usuário ao procedimento. O mock não grava o log RN-T10 (só a API real). */
+export function temVinculoVigente(base, usuarioId, processoId, em) {
+  return (base.db.vinculos ?? []).some((v) => v.usuarioId === usuarioId && v.processoId === processoId && !v.revogadoEm
+    && (!v.validaAte || Date.parse(v.validaAte) > Date.parse(em)));
+}
+
+/** Quem é sujeito a vínculo só enxerga o procedimento vinculado; os demais perfis enxergam todos. */
+export const processoVisivel = (base, ator, processoId, em) => !sujeitoAVinculo(ator) || temVinculoVigente(base, ator.id, processoId, em);
+
+export const tipoDoProcedimento = (base, processoId) => base.db.processos.find((p) => p.id === processoId)?.tipo ?? null;
+
+/** O vestígio com `procedimentoTipo`, como a API o devolve. */
+export const comProcedimento = (base, vestigio) => ({ ...vestigio, procedimentoTipo: tipoDoProcedimento(base, vestigio.processoId) });
+
+/** Vestígio visível ao ator; fora do vínculo a resposta é a mesma do inexistente (como a API). */
+export function obterVisivel(base, vestigioId, ator, em) {
+  const vestigio = base.db.vestigios.find((v) => v.id === vestigioId);
+  exigir(vestigio && processoVisivel(base, ator, vestigio.processoId, em), NAO_ENCONTRADO);
+  return vestigio;
+}
+
+/** Trava final de quem decide a destinação, por cargo e tipo do procedimento (a API aplica a mesma regra). */
+function exigirCargoQueDecide(base, vestigio, ator) {
+  const decisao = decisaoDeDestinacao(ator, tipoDoProcedimento(base, vestigio.processoId), vestigio.destinacao?.tipo);
+  exigir(decisao.permitido, decisao.mensagem);
 }
 
 function exigirTexto(valor, campo) {
@@ -80,7 +105,7 @@ function exigirLacreLivre(base, numero) {
 
 function obter(base, vestigioId) {
   const vestigio = base.db.vestigios.find((v) => v.id === vestigioId);
-  exigir(vestigio, 'Vestígio não encontrado.');
+  exigir(vestigio, NAO_ENCONTRADO);
   return vestigio;
 }
 
@@ -103,7 +128,7 @@ async function anexarEvento(base, vestigio, { tipo, de, para, ator, detalhes = {
 export async function criarVestigio(base, entrada, ator, em) {
   exigirAcao(ator, 'cadastrar');
   const { processoId, tipo, descricao, lacre, localColeta, dataHoraColeta, anexo = null, hashVestigio } = entrada;
-  exigir(base.db.processos.some((p) => p.id === processoId), 'Selecione um processo válido.');
+  exigir(base.db.processos.some((p) => p.id === processoId) && processoVisivel(base, ator, processoId, em), 'Selecione um processo válido.');
   exigirTexto(tipo, 'o tipo do vestígio');
   exigirTexto(descricao, 'a descrição');
   exigirTexto(lacre, 'o número do lacre');
@@ -115,7 +140,7 @@ export async function criarVestigio(base, entrada, ator, em) {
   const rotulos = gerarRotulos(base.db.vestigios, processoId, new Date(em).getFullYear());
   const vestigio = {
     id: `v-${String(base.db.vestigios.length + 1).padStart(3, '0')}`,
-    ...rotulos, processoId, tipo: tipo.trim(), descricao: descricao.trim(), lacre: lacre.trim(), lacreVigente: lacre.trim(), lacreRompido: false, anexo, atributos,
+    ...rotulos, processoId, tipo: tipo.trim(), descricao: descricao.trim(), lacre: lacre.trim().toUpperCase(), lacreVigente: lacre.trim().toUpperCase(), lacreRompido: false, anexo, atributos,
     localColeta: localColeta.trim(), dataHoraColeta: new Date(dataHoraColeta).toISOString(),
     estado: ESTADOS.RECONHECIDO, responsavelId: ator.id, transferencia: null,
     criadoPor: ator.id, criadoEm: em, simulado: true,
@@ -163,10 +188,17 @@ const comandos = {
     return { novoEstado, responsavelId: ator.id, transferencia: null, detalhes };
   },
 
-  async [TIPOS_EVENTO.RECUSAR](base, vestigio, ator, { justificativa }) {
+  // T-04: recusa com ao menos um motivo da lista e detalhamento livre opcional (a API grava o hash de { motivos, detalhamento }).
+  async [TIPOS_EVENTO.RECUSAR](base, vestigio, ator, { motivos, detalhamento }) {
     const { transferencia } = exigirTransferenciaParaMim(vestigio, ator);
-    exigir(typeof justificativa === 'string' && justificativa.trim().length >= JUSTIFICATIVA_MINIMA, `Informe uma justificativa com pelo menos ${JUSTIFICATIVA_MINIMA} caracteres.`);
-    return { novoEstado: estadoAposRecusa(transferencia.estadoAnterior), responsavelId: transferencia.origemId, transferencia: null, detalhes: { justificativa: justificativa.trim(), origemId: transferencia.origemId } };
+    exigir(Array.isArray(motivos) && motivos.length > 0 && motivos.every((m) => MOTIVOS_DE_RECUSA.includes(m)), 'Informe ao menos um motivo da recusa, entre os motivos oferecidos.');
+    exigir(detalhamento === undefined || detalhamento === null || (typeof detalhamento === 'string' && detalhamento.length <= LIMITE_DO_DETALHAMENTO_DA_RECUSA),
+      `O detalhamento da recusa deve ter até ${LIMITE_DO_DETALHAMENTO_DA_RECUSA} caracteres.`);
+    const unicos = [...new Set(motivos)].sort();
+    return {
+      novoEstado: estadoAposRecusa(transferencia.estadoAnterior), responsavelId: transferencia.origemId, transferencia: null,
+      detalhes: { motivos: unicos.map((m) => ROTULO_DO_MOTIVO_DE_RECUSA[m]), justificativa: detalhamento?.trim() || null, origemId: transferencia.origemId },
+    };
   },
 
   // R1: iniciar a perícia ROMPE o lacre; a justificativa (mín. 10 caracteres) fica na linha do tempo.
@@ -186,7 +218,7 @@ const comandos = {
     exigir(vestigio.estado === ESTADOS.PERICIADO && vestigio.lacreRompido, 'A reselagem exige o vestígio Periciado com o lacre rompido.');
     exigirTexto(novoLacre, 'o número do novo lacre');
     exigirLacreLivre(base, novoLacre);
-    return { novoEstado: vestigio.estado, lacreVigente: novoLacre.trim(), lacreRompido: false, detalhes: { lacreRompido: false } };
+    return { novoEstado: vestigio.estado, lacreVigente: novoLacre.trim().toUpperCase(), lacreRompido: false, detalhes: { lacreRompido: false } };
   },
 
   // RN05: a primeira emissão leva EmPericia a Periciado; uma nova versão (vestígio já Periciado) acrescenta outra versão
@@ -209,38 +241,47 @@ const comandos = {
     return { novoEstado: transitar(vestigio.estado, ESTADOS.ARMAZENADO), detalhes: {} };
   },
 
-  // D3, etapa 1: a Central solicita anexando a decisão judicial (o mock guarda só nome, tamanho e hash, como a API).
-  async [TIPOS_EVENTO.SOLICITAR_DESTINACAO](base, vestigio, ator, { tipoDestinacao, anexo, observacao }) {
+  // D3, etapa 1: a Central solicita anexando a decisão judicial (o mock guarda só nome, tamanho e hash, como a API) e os dados do
+  // encerramento (documento, local; observação obrigatória em "outros"). O responsável é quem solicita; a data é a da aprovação.
+  async [TIPOS_EVENTO.SOLICITAR_DESTINACAO](base, vestigio, ator, {
+    tipoDestinacao, anexo, observacao, numeroDocumentoEncerramento, localDestinacao,
+  }) {
     exigirAcao(ator, 'solicitarDestinacao');
     exigirResponsavel(vestigio, ator);
     transitar(vestigio.estado, ESTADOS.DESCARTADO);
     exigir(!vestigio.destinacao, 'Já existe uma solicitação de destinação aguardando resposta.');
-    exigir(TIPOS_DE_DESTINACAO.includes(tipoDestinacao), 'Escolha descarte ou restituição.');
+    exigir(tipoDestinacao !== 'GUARDA_CONTRAPROVA', 'A guarda da contraprova está disponível na etapa 2.');
+    exigir(TIPOS_DE_DESTINACAO.includes(tipoDestinacao), 'Escolha o tipo de destinação.');
     exigir(anexo?.sha256 && anexo.nome, 'Anexe a decisão judicial.');
+    exigirTexto(numeroDocumentoEncerramento, 'o número do documento de encerramento');
+    exigirTexto(localDestinacao, 'o local da destinação');
+    exigir(tipoDestinacao !== TIPO_DE_DESTINACAO_QUE_EXIGE_OBSERVACAO || observacao?.trim(), 'Descreva a destinação em "outros" na observação.');
     const destinacao = {
       id: `d-${base.db.vestigios.indexOf(vestigio) + 1}-${(base.db.eventos[vestigio.id]?.length ?? 0) + 1}`,
       tipo: tipoDestinacao, situacao: 'SOLICITADA', observacao: observacao?.trim() || null, solicitanteId: ator.id,
       anexo: { nome: anexo.nome, tamanho: anexo.tamanho, sha256: anexo.sha256 },
+      numeroDocumentoEncerramento: numeroDocumentoEncerramento.trim(), localDestinacao: localDestinacao.trim(), executadaEm: null,
+      responsavel: { nome: ator.nome, perfil: ator.perfil, matricula: ator.matricula ?? null },
     };
     return { novoEstado: vestigio.estado, destinacao, detalhes: { tipoDestinacao, anexoSha256: anexo.sha256 } };
   },
 
   // D3, etapa 2: um ator DISTINTO do solicitante (RN16), com a permissão `autorizar destinação`, aprova. O vestígio físico
   // vai a Descartado; o registro digital permanece (RN11).
-  async [TIPOS_EVENTO.APROVAR_DESTINACAO](base, vestigio, ator) {
+  async [TIPOS_EVENTO.APROVAR_DESTINACAO](base, vestigio, ator, _parametros, em) {
     exigirAcao(ator, 'autorizarDestinacao');
-    exigirJuiz(ator);
+    exigirCargoQueDecide(base, vestigio, ator);
     const destinacao = exigirSolicitacaoAguardando(vestigio);
     exigirAprovadorDistinto(destinacao.solicitanteId, ator.id);
     return {
-      novoEstado: transitar(vestigio.estado, ESTADOS.DESCARTADO), destinacao: { ...destinacao, situacao: 'APROVADA' },
+      novoEstado: transitar(vestigio.estado, ESTADOS.DESCARTADO), destinacao: { ...destinacao, situacao: 'APROVADA', executadaEm: em },
       detalhes: { tipoDestinacao: destinacao.tipo, anexoSha256: destinacao.anexo.sha256 },
     };
   },
 
   async [TIPOS_EVENTO.RECUSAR_DESTINACAO](base, vestigio, ator, { justificativa }) {
     exigirAcao(ator, 'autorizarDestinacao');
-    exigirJuiz(ator);
+    exigirCargoQueDecide(base, vestigio, ator);
     const destinacao = exigirSolicitacaoAguardando(vestigio);
     exigirAprovadorDistinto(destinacao.solicitanteId, ator.id);
     exigir(typeof justificativa === 'string' && justificativa.trim().length >= JUSTIFICATIVA_MINIMA, `Informe uma justificativa com pelo menos ${JUSTIFICATIVA_MINIMA} caracteres.`);
@@ -274,7 +315,7 @@ function exigirResponsavel(vestigio, ator) {
 }
 
 export async function aplicarEvento(base, { vestigioId, tipo, ...parametros }, ator, em) {
-  const vestigio = obter(base, vestigioId);
+  const vestigio = obterVisivel(base, vestigioId, ator, em);
   const comando = comandos[tipo];
   exigir(comando, `Evento desconhecido: ${tipo}`);
   const de = vestigio.estado;
@@ -325,7 +366,7 @@ const incluiTexto = (texto, trecho) => String(texto ?? '').toLowerCase().include
 export async function consultarArquivo(base, filtros, ator) {
   exigirAcao(ator, 'consultarArquivo');
   const { hash = '', processo = '', responsavel = '', categoria = '', pagina = 1, limite = 20 } = filtros ?? {};
-  const armazenados = base.db.vestigios.filter((v) => v.estado === ESTADOS.ARMAZENADO);
+  const armazenados = base.db.vestigios.filter((v) => v.estado === ESTADOS.ARMAZENADO && processoVisivel(base, ator, v.processoId, new Date().toISOString()));
   const itens = [];
   for (const v of armazenados) {
     const nomeDoProcesso = base.db.processos.find((p) => p.id === v.processoId)?.pseudonimo ?? '';
@@ -352,7 +393,7 @@ export async function consultarArquivo(base, filtros, ator) {
 /** DP-7: versões do laudo (a mais nova é a vigente). O mock guarda o texto como a API (só quem verifica o lê). */
 export function listarLaudosDoVestigio(base, vestigioId, ator) {
   exigirAcao(ator, 'verificar');
-  obter(base, vestigioId);
+  obterVisivel(base, vestigioId, ator, new Date().toISOString());
   const laudos = base.db.laudos?.[vestigioId] ?? [];
   return laudos.map((l, i) => ({ ...l, vigente: i === laudos.length - 1 }));
 }
@@ -360,7 +401,7 @@ export function listarLaudosDoVestigio(base, vestigioId, ator) {
 /** T-08: as partes cruas de um comprovante, lidas da base (a composição é de relatorios.js, igual à do modo api). */
 export async function reunirPartesDoComprovante(base, vestigioId, ator) {
   exigirAcao(ator, 'gerarRelatorio');
-  const vestigio = obter(base, vestigioId);
+  const vestigio = obterVisivel(base, vestigioId, ator, new Date().toISOString());
   return {
     vestigio,
     processo: base.db.processos.find((p) => p.id === vestigio.processoId),

@@ -25,7 +25,12 @@ const anexoDaDecisao = { nome: 'decisao-judicial.pdf', tamanho: DECISAO.length, 
 const enviarArquivo = (api, cookie, conteudo = DECISAO) => api.chamar('PUT', `/api/anexos/${crypto.createHash('sha256').update(conteudo).digest('hex')}`, {
   bruto: conteudo, tipo: 'application/octet-stream', cookie,
 });
-const pedirSolicitacao = (extras = {}) => ({ tipo: 'solicitarDestinacao', tipoDestinacao: 'DESCARTE', anexo: anexoDaDecisao, observacao: OBSERVACAO, ...extras });
+const NUMERO_DO_DOCUMENTO = 'TERMO-DESC-2026/15';
+const LOCAL_DA_DESTINACAO = 'Pátio de descarte da Central, doca 2';
+const pedirSolicitacao = (extras = {}) => ({
+  tipo: 'solicitarDestinacao', tipoDestinacao: 'DESCARTE', anexo: anexoDaDecisao, observacao: OBSERVACAO,
+  numeroDocumentoEncerramento: NUMERO_DO_DOCUMENTO, localDestinacao: LOCAL_DA_DESTINACAO, ...extras,
+});
 
 /** Coletado -> Recebido -> Armazenado (Central). */
 async function armazenar({ api, elenco }) {
@@ -116,7 +121,7 @@ test('RN15/RNF17: nenhum texto de caso (observação, motivo, nome do arquivo) n
     const vestigioId = await armazenar({ api, elenco });
     await solicitar({ api, elenco }, vestigioId);
     await executar(api, cookies.externo, vestigioId, { tipo: 'recusarDestinacao', justificativa: MOTIVO_DA_RECUSA });
-    await solicitar({ api, elenco }, vestigioId, { tipoDestinacao: 'RESTITUICAO' });
+    await solicitar({ api, elenco }, vestigioId, { tipoDestinacao: 'DEVOLUCAO_INTERESSADO' });
     await executar(api, cookies.externo, vestigioId, { tipo: 'aprovarDestinacao' });
 
     const todo = [...api.ledger.ctx.estado.values()].map((valor) => valor.toString()).join('\n');
@@ -125,7 +130,7 @@ test('RN15/RNF17: nenhum texto de caso (observação, motivo, nome do arquivo) n
     }
     assert.ok(todo.includes(SHA_DA_DECISAO), 'só o hash da decisão vai ao ledger');
     const tipos = JSON.parse(await api.ledger.avaliar('LerAtivo', api.banco.vestigios.linhas[0].assetRef));
-    assert.equal(tipos.destinacao.tipo, 'RESTITUICAO');
+    assert.equal(tipos.destinacao.tipo, 'DEVOLUCAO_INTERESSADO');
   });
 });
 
@@ -147,9 +152,9 @@ test('D3: a recusa limpa a pendência sem mudar o estado, guarda o texto só no 
     const jaRespondida = await enviar(api, cookies.externo, vestigioId, { tipo: 'aprovarDestinacao' });
     assert.deepEqual([jaRespondida.status, jaRespondida.corpo.codigo], [409, 'DESTINACAO_INEXISTENTE']);
 
-    await solicitar({ api, elenco }, vestigioId, { tipoDestinacao: 'RESTITUICAO' });
+    await solicitar({ api, elenco }, vestigioId, { tipoDestinacao: 'DEVOLUCAO_INTERESSADO' });
     await executar(api, cookies.externo, vestigioId, { tipo: 'aprovarDestinacao' });
-    assert.equal((await ler(api, cookies.central, vestigioId)).destinacao.tipo, 'RESTITUICAO');
+    assert.equal((await ler(api, cookies.central, vestigioId)).destinacao.tipo, 'DEVOLUCAO_INTERESSADO');
     assert.equal(api.banco.custodia.descartes.length, 2, 'a primeira solicitação continua registrada (RN11)');
     await verificar(api, cookies, vestigioId, 'restituído');
   });

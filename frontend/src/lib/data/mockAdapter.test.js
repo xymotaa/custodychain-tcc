@@ -33,15 +33,18 @@ test('login com credenciais erradas falha com mensagem genérica', async () => {
   await assert.rejects(api.login({ login: 'naoexiste', senha: SENHA_DEMO }), /Usuário ou senha inválidos/);
 });
 
-test('seeds trazem 6 vestígios, todos simulados, com 5 perfis distintos', async () => {
+test('seeds trazem 7 vestígios, todos simulados, com 5 perfis distintos e 8 usuários', async () => {
+  await entrar('admin');
   const vestigios = await api.listarVestigios();
-  assert.equal(vestigios.length, 6);
+  assert.equal(vestigios.length, 7);
+  assert.equal((await api.listarUsuarios()).length, 8);
   assert.ok(vestigios.every((v) => v.simulado === true));
   assert.equal(new Set((await api.listarUsuarios()).map((u) => u.perfil)).size, 5);
   assert.ok((await api.listarUsuarios()).every((u) => !('senha' in u)));
 });
 
 test('cadastro gera evento #1, rótulos únicos e hash válido', async () => {
+  await entrar('coletor');
   const antes = (await api.listarVestigios()).length;
   const novo = await cadastrarComoColetor();
   const todos = await api.listarVestigios();
@@ -117,8 +120,12 @@ test('RN19: recusa exige justificativa e devolve ao estado e responsável anteri
   const v = await cadastrarComoColetor();
   await api.registrarEvento({ vestigioId: v.id, tipo: 'transferir', destinoId: 'u-central' });
   await entrar('central');
-  await assert.rejects(api.registrarEvento({ vestigioId: v.id, tipo: 'recusar', justificativa: '  ' }), /justificativa/);
-  await api.registrarEvento({ vestigioId: v.id, tipo: 'recusar', justificativa: 'Embalagem violada na chegada.' });
+  await assert.rejects(api.registrarEvento({ vestigioId: v.id, tipo: 'recusar', motivos: [] }), /ao menos um motivo/);
+  await assert.rejects(api.registrarEvento({ vestigioId: v.id, tipo: 'recusar', motivos: ['INVENTADO'] }), /ao menos um motivo/);
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'recusar', motivos: ['FAV_ILEGIVEL', 'VESTIGIO_SEM_FAV', 'FAV_ILEGIVEL'], detalhamento: 'Embalagem violada na chegada.' });
+  const recusa = (await api.linhaDoTempo(v.id)).at(-1);
+  assert.deepEqual(recusa.detalhes.motivos, ['FAV ilegível', 'Vestígio sem FAV'], 'motivos ordenados, sem repetição, pelo rótulo');
+  assert.equal(recusa.detalhes.justificativa, 'Embalagem violada na chegada.');
   const depois = await api.obterVestigio(v.id);
   assert.equal(depois.estado, E.COLETADO);
   assert.equal(depois.responsavelId, 'u-coletor');
@@ -133,7 +140,7 @@ test('D2: a Central transfere o vestígio já Recebido ao Perito e a recusa devo
   await api.registrarEvento({ vestigioId: v.id, tipo: 'transferir', destinoId: 'u-perito' });
   assert.equal((await api.obterVestigio(v.id)).transferencia.estadoAnterior, E.RECEBIDO);
   await entrar('perito');
-  await api.registrarEvento({ vestigioId: v.id, tipo: 'recusar', justificativa: 'Sem requisição de perícia.' });
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'recusar', motivos: ['REQUISICAO_SEM_AUTORIDADE'] });
   const depois = await api.obterVestigio(v.id);
   assert.equal(depois.estado, E.RECEBIDO);
   assert.equal(depois.responsavelId, 'u-central');
@@ -175,8 +182,12 @@ test('só o perito emite laudo', async () => {
 });
 
 const ANEXO_DA_DECISAO = { nome: 'decisao.pdf', tamanho: 12, sha256: 'd'.repeat(64) };
-const pedido = (armazenado, extras = {}) => ({ vestigioId: armazenado.id, tipo: 'solicitarDestinacao', tipoDestinacao: 'DESCARTE', anexo: ANEXO_DA_DECISAO, ...extras });
-const armazenadoDaCentral = async () => (await api.listarVestigios()).find((v) => v.estado === E.ARMAZENADO);
+const pedido = (armazenado, extras = {}) => ({
+  vestigioId: armazenado.id, tipo: 'solicitarDestinacao', tipoDestinacao: 'DESCARTE', anexo: ANEXO_DA_DECISAO,
+  numeroDocumentoEncerramento: 'TERMO-1/2026', localDestinacao: 'Pátio da Central', ...extras,
+});
+// Um armazenado de PROCESSO (o inquérito do seed já tem uma solicitação aberta): o Juiz decide qualquer tipo.
+const armazenadoDaCentral = async () => (await api.listarVestigios()).find((v) => v.estado === E.ARMAZENADO && v.procedimentoTipo === 'PROCESSO');
 
 test('D3: a Central solicita com a decisão judicial e Admin ou Externo aprovam; o vestígio permanece registrado (RN11)', async () => {
   await entrar('central');
@@ -185,6 +196,8 @@ test('D3: a Central solicita com a decisão judicial e Admin ou Externo aprovam;
   let atual = await api.obterVestigio(armazenado.id);
   assert.equal(atual.estado, E.ARMAZENADO, 'solicitar não muda o estado');
   assert.deepEqual([atual.destinacao.situacao, atual.destinacao.tipo, atual.destinacao.solicitanteId, atual.destinacao.anexo], ['SOLICITADA', 'DESCARTE', 'u-central', ANEXO_DA_DECISAO]);
+  assert.deepEqual([atual.destinacao.numeroDocumentoEncerramento, atual.destinacao.localDestinacao, atual.destinacao.executadaEm], ['TERMO-1/2026', 'Pátio da Central', null]);
+  assert.deepEqual(atual.destinacao.responsavel, { nome: 'Carlos da Central', perfil: 'central', matricula: null });
   await assert.rejects(api.registrarEvento({ vestigioId: armazenado.id, tipo: 'aprovarDestinacao' }), /permissão/);
   await assert.rejects(api.registrarEvento(pedido(armazenado)), /aguardando resposta/);
 
@@ -192,6 +205,7 @@ test('D3: a Central solicita com a decisão judicial e Admin ou Externo aprovam;
   await api.registrarEvento({ vestigioId: armazenado.id, tipo: 'aprovarDestinacao' });
   atual = await api.obterVestigio(armazenado.id);
   assert.deepEqual([atual.estado, atual.destinacao.situacao], [E.DESCARTADO, 'APROVADA']);
+  assert.ok(atual.destinacao.executadaEm, 'a data do encerramento é a da aprovação');
   assert.ok((await api.listarVestigios()).some((v) => v.id === armazenado.id), 'vestígio permanece registrado');
   const linha = await api.linhaDoTempo(armazenado.id);
   assert.deepEqual(linha.slice(-2).map((e) => [e.tipo, e.para]), [['solicitarDestinacao', E.ARMAZENADO], ['aprovarDestinacao', E.DESCARTADO]]);
@@ -206,8 +220,12 @@ test('D3: quem não tem a permissão não solicita nem aprova; recusa limpa a pe
   await assert.rejects(api.registrarEvento({ vestigioId: armazenado.id, tipo: 'aprovarDestinacao' }), /permissão/);
 
   await entrar('central');
-  await assert.rejects(api.registrarEvento(pedido(armazenado, { tipoDestinacao: 'INCINERAR' })), /descarte ou restituição/);
+  await assert.rejects(api.registrarEvento(pedido(armazenado, { tipoDestinacao: 'INCINERAR' })), /tipo de destinação/);
   await assert.rejects(api.registrarEvento(pedido(armazenado, { anexo: null })), /decisão judicial/);
+  await assert.rejects(api.registrarEvento(pedido(armazenado, { tipoDestinacao: 'GUARDA_CONTRAPROVA' })), /etapa 2/);
+  await assert.rejects(api.registrarEvento(pedido(armazenado, { numeroDocumentoEncerramento: ' ' })), /documento de encerramento/);
+  await assert.rejects(api.registrarEvento(pedido(armazenado, { localDestinacao: '' })), /local da destinação/);
+  await assert.rejects(api.registrarEvento(pedido(armazenado, { tipoDestinacao: 'OUTROS' })), /observação/);
   await api.registrarEvento(pedido(armazenado));
   await entrar('admin');
   await assert.rejects(api.registrarEvento({ vestigioId: armazenado.id, tipo: 'recusarDestinacao', justificativa: 'A decisão não cita este material.' }), /permissão/);
@@ -219,15 +237,24 @@ test('D3: quem não tem a permissão não solicita nem aprova; recusa limpa a pe
   await assert.rejects(api.registrarEvento({ vestigioId: armazenado.id, tipo: 'aprovarDestinacao' }), /aguardando resposta/);
 
   await entrar('central');
-  await api.registrarEvento(pedido(armazenado, { tipoDestinacao: 'RESTITUICAO' }));
-  assert.equal((await api.obterVestigio(armazenado.id)).destinacao.tipo, 'RESTITUICAO');
+  await api.registrarEvento(pedido(armazenado, { tipoDestinacao: 'DEVOLUCAO_INTERESSADO' }));
+  assert.equal((await api.obterVestigio(armazenado.id)).destinacao.tipo, 'DEVOLUCAO_INTERESSADO');
+  await entrar('central');
+  await api.registrarEvento({ vestigioId: armazenado.id, tipo: 'recusarDestinacao', justificativa: 'x'.repeat(12) }).then(
+    () => assert.fail('a Central não responde'), (erro) => assert.match(erro.message, /permissão/));
 });
 
 test('D3/RN16: quem solicitou não responde à própria solicitação, mesmo com a permissão (regra do núcleo do mock)', async () => {
   const { aplicarEvento } = await import('./mockCore.js');
   await entrar('central');
   const armazenado = await armazenadoDaCentral();
-  const baseEmMemoria = { db: { vestigios: [{ ...armazenado, destinacao: { situacao: 'SOLICITADA', solicitanteId: 'u-externo', tipo: 'DESCARTE', anexo: ANEXO_DA_DECISAO } }], eventos: {}, usuarios: [], processos: [] }, ledger: { [armazenado.id]: { eventos: [] } } };
+  const baseEmMemoria = {
+    db: {
+      vestigios: [{ ...armazenado, destinacao: { situacao: 'SOLICITADA', solicitanteId: 'u-externo', tipo: 'DESCARTE', anexo: ANEXO_DA_DECISAO } }], eventos: {}, usuarios: [],
+      processos: [{ id: armazenado.processoId, pseudonimo: 'x', tipo: 'PROCESSO' }], vinculos: [{ usuarioId: 'u-externo', processoId: armazenado.processoId, validaAte: null, revogadoEm: null }],
+    },
+    ledger: { [armazenado.id]: { eventos: [] } },
+  };
   const externo = { id: 'u-externo', nome: 'Elisa', perfil: 'externo', cargo: 'JUIZ' };
   await assert.rejects(aplicarEvento(baseEmMemoria, { vestigioId: armazenado.id, tipo: 'aprovarDestinacao' }, externo, '2026-10-10T10:00:00.000Z'), /RN16/);
 });
@@ -263,6 +290,7 @@ test('simular adulteração do banco torna a verificação Divergente; o hash re
 });
 
 test('seeds têm todas as linhas do tempo íntegras', async () => {
+  await entrar('admin');
   for (const v of await api.listarVestigios()) {
     assert.equal((await api.verificarIntegridade(v.id)).integro, true, v.id);
   }
@@ -271,7 +299,7 @@ test('seeds têm todas as linhas do tempo íntegras', async () => {
 test('reiniciar demonstração restaura os seeds', async () => {
   await cadastrarComoColetor();
   await api.reiniciarDemonstracao();
-  assert.equal((await api.listarVestigios()).length, 6);
+  assert.equal((await api.listarVestigios()).length, 7);
 });
 
 test('admin cria usuário; outros perfis não', async () => {
@@ -360,20 +388,88 @@ test('T-08 (mock): comprovante e relatório do processo, só com pseudônimo, co
   await assert.rejects(api.comprovanteDoVestigio(primeiro.id), /permissão/);
 });
 
-test('B2: o seed externo é juiz; outro cargo externo consulta mas não aprova nem recusa; cargo é exigido só do Externo', async () => {
+test('B2: o seed externo é juiz; MP e defesa consultam mas não aprovam nem recusam; cargo é exigido do Externo e opcional ao Coletor', async () => {
   await entrar('central');
   const armazenado = await armazenadoDaCentral();
   await api.registrarEvento(pedido(armazenado));
   await entrar('admin');
-  await api.criarUsuario({ nome: 'Dra. Advogada', login: 'adv', senha: 'x', perfil: 'externo', cargo: 'ADVOGADO' });
+  await api.criarUsuario({ nome: 'Dra. Advogada', login: 'adv', senha: 'x', perfil: 'externo', cargo: 'ADVOGADO', instituicao: 'OAB' });
   await assert.rejects(api.criarUsuario({ nome: 'Sem Cargo', login: 'sc', senha: 'x', perfil: 'externo' }), /cargo/);
   await assert.rejects(api.criarUsuario({ nome: 'Perito Y', login: 'py', senha: 'x', perfil: 'perito', cargo: 'JUIZ' }), /cargo/);
+  await assert.rejects(api.criarUsuario({ nome: 'Juiz Z', login: 'jz', senha: 'x', perfil: 'externo', cargo: 'JUIZ', instituicao: 'OAB' }), /instituição só se aplica à defesa/);
+  await assert.rejects(api.criarUsuario({ nome: 'Coletor D', login: 'cd', senha: 'x', perfil: 'coletor', cargo: 'JUIZ' }), /Cargo inválido/);
+  await api.criarUsuario({ nome: 'Delegada Nova', login: 'dn', senha: 'x', perfil: 'coletor', cargo: 'DELEGADO', matricula: ' 123 ' });
   assert.equal((await api.listarUsuarios()).find((u) => u.login === 'externo').cargo, 'JUIZ');
-  assert.equal((await api.login({ login: 'adv', senha: 'x' })).cargo, 'ADVOGADO');
-  for (const comando of [{ tipo: 'aprovarDestinacao' }, { tipo: 'recusarDestinacao', justificativa: 'A decisão não cita este material.' }]) {
-    await assert.rejects(api.registrarEvento({ vestigioId: armazenado.id, ...comando }), /Somente o juiz/);
+  assert.equal((await api.listarUsuarios()).find((u) => u.login === 'dn').matricula, '123');
+  const defesa = await api.login({ login: 'adv', senha: 'x' });
+  assert.deepEqual([defesa.cargo, defesa.instituicao], ['ADVOGADO', 'OAB']);
+  // Sem vínculo a defesa recém-criada não vê nada; com ele, vê mas não decide.
+  assert.deepEqual(await api.listarVestigios(), []);
+  for (const login of ['mp', 'defesa']) {
+    await entrar(login);
+    for (const comando of [{ tipo: 'aprovarDestinacao' }, { tipo: 'recusarDestinacao', justificativa: 'A decisão não cita este material.' }]) {
+      const alvo = (await api.listarVestigios()).find((v) => v.procedimentoTipo === 'PROCESSO' && v.estado === E.ARMAZENADO);
+      if (alvo) await assert.rejects(api.registrarEvento({ vestigioId: alvo.id, ...comando }), /Somente o magistrado/);
+    }
   }
+  await entrar('admin');
   assert.equal((await api.obterVestigio(armazenado.id)).destinacao.situacao, 'SOLICITADA');
+});
+
+test('vínculos (mock): o Externo e o Delegado só veem o que está vinculado; quem não é sujeito vê tudo; 404 igual ao inexistente', async () => {
+  await entrar('admin');
+  const todos = await api.listarVestigios();
+  const processosDe = (lista) => [...new Set(lista.map((v) => v.processoId))].sort();
+  await entrar('defesa');
+  assert.deepEqual(processosDe(await api.listarVestigios()), ['proc-ipe'], 'a defesa só tem o Caso Ipê');
+  assert.deepEqual((await api.listarProcessos()).map((p) => p.id), ['proc-ipe']);
+  const foraDoVinculo = todos.find((v) => v.processoId === 'proc-jatoba');
+  await assert.rejects(api.obterVestigio(foraDoVinculo.id), /Vestígio não encontrado\./);
+  await assert.rejects(api.obterVestigio('v-999'), /Vestígio não encontrado\./);
+  await assert.rejects(api.linhaDoTempo(foraDoVinculo.id), /Vestígio não encontrado\./);
+  await assert.rejects(api.verificarIntegridade(foraDoVinculo.id), /Vestígio não encontrado\./);
+  assert.equal((await api.consultarArquivo({})).itens.every((v) => v.processoId === 'proc-ipe'), true);
+  await entrar('delegado');
+  assert.deepEqual(processosDe(await api.listarVestigios()), ['proc-aroeira']);
+  await entrar('externo');
+  assert.deepEqual(processosDe(await api.listarVestigios()), ['proc-aroeira', 'proc-buriti', 'proc-ipe', 'proc-jatoba']);
+  for (const login of ['coletor', 'central', 'perito']) {
+    await entrar(login);
+    assert.equal((await api.listarVestigios()).length, 7, login);
+  }
+  await entrar('delegado');
+  const dados = { processoId: 'proc-ipe', tipo: 'Outro', descricao: 'fora do vínculo', lacre: 'LAC-FORA', ...COLETA, anexo: null };
+  await assert.rejects(api.cadastrarVestigio({ ...dados, hashVestigio: await sha256DeObjeto(dadosAncoraveis(dados)) }), /Selecione um processo válido/);
+});
+
+test('vínculos (mock): só o administrador concede e revoga; exige documento; vencido é substituído; revogado some da lista', async () => {
+  const documento = { tipo: 'PORTARIA', numero: '9/2026', nome: 'portaria.pdf', tamanho: 10, sha256: 'a'.repeat(64) };
+  await entrar('externo');
+  await assert.rejects(api.concederVinculo({ usuarioId: 'u-defesa', processoId: 'proc-jatoba', documento }), /permissão/);
+  await entrar('admin');
+  await assert.rejects(api.concederVinculo({ usuarioId: 'u-central', processoId: 'proc-jatoba', documento }), /externo ou o delegado/);
+  await assert.rejects(api.concederVinculo({ usuarioId: 'u-defesa', processoId: 'proc-jatoba', documento: null }), /documento/);
+  await assert.rejects(api.concederVinculo({ usuarioId: 'u-defesa', processoId: 'proc-ipe', documento }), /já tem vínculo vigente/);
+  await assert.rejects(api.concederVinculo({ usuarioId: 'u-defesa', processoId: 'proc-jatoba', documento, validaAte: '2020-01-01T00:00:00.000Z' }), /no futuro/);
+  const concedido = await api.concederVinculo({ usuarioId: 'u-defesa', processoId: 'proc-jatoba', documento, validaAte: '2999-01-01T00:00:00.000Z' });
+  assert.deepEqual([concedido.pseudonimo, concedido.situacao, concedido.procedimentoTipo, concedido.concedidoPorNome], ['Caso Jatobá', 'VIGENTE', 'PROCESSO', 'Ana Administradora']);
+  await entrar('defesa');
+  assert.equal((await api.listarProcessos()).some((p) => p.id === 'proc-jatoba'), true);
+  await entrar('admin');
+  await api.revogarVinculo({ usuarioId: 'u-defesa', vinculoId: concedido.id });
+  await assert.rejects(api.revogarVinculo({ usuarioId: 'u-defesa', vinculoId: concedido.id }), /já foi revogado/);
+  await assert.rejects(api.revogarVinculo({ usuarioId: 'u-defesa', vinculoId: 'vn-999' }), /não encontrado/);
+  assert.deepEqual((await api.listarVinculos('u-defesa')).map((v) => v.processoId), ['proc-ipe']);
+  await entrar('defesa');
+  assert.equal((await api.listarProcessos()).some((p) => p.id === 'proc-jatoba'), false);
+});
+
+test('destinação (mock): o delegado decide só a devolução ao interessado no inquérito vinculado; o seed já deixa uma pendente para ele', async () => {
+  await entrar('delegado');
+  const pendente = (await api.listarVestigios()).find((v) => v.destinacao?.situacao === 'SOLICITADA');
+  assert.deepEqual([pendente.procedimentoTipo, pendente.destinacao.tipo], ['INQUERITO', 'DEVOLUCAO_INTERESSADO']);
+  await api.registrarEvento({ vestigioId: pendente.id, tipo: 'aprovarDestinacao' });
+  assert.equal((await api.obterVestigio(pendente.id)).estado, E.DESCARTADO);
 });
 
 async function emTransito(transporte) {
@@ -432,6 +528,7 @@ test('atributos por tipo (mock): cadastro grava os valores normalizados e a veri
 });
 
 test('atributos por tipo (mock): obrigatório ausente, campo desconhecido e valor inválido são recusados sem gravar', async () => {
+  await entrar('coletor');
   const antes = (await api.listarVestigios()).length;
   await assert.rejects(cadastrarArma({ atributos: { tipoArma: 'Pistola' } }), /Atributos do vestígio inválidos\. Calibre: Campo obrigatório\. Número de série: Campo obrigatório\./);
   await assert.rejects(cadastrarArma({ atributos: { ...ATRIBUTOS_DA_ARMA, cor: 'preta' } }), /cor: Campo não aceito/);

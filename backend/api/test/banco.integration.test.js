@@ -16,6 +16,7 @@ const { calcularHashDoRegistro } = require('../src/infra/auditoria');
 const { definirContratoDoLedger } = require('../suporte-teste/contratoDoLedger');
 const { definirContratoDeVestigios } = require('../suporte-teste/contratoDeVestigios');
 const { definirContratoDeCustodia } = require('../suporte-teste/contratoDeCustodia');
+const { definirContratoDeVinculos } = require('../suporte-teste/contratoDeVinculos');
 const { criarCasosDeUsoDeVestigios } = require('../src/application/vestigios');
 const { calcularHashDoVestigio } = require('../src/domain/hashVestigio');
 const adulteracao = require('../scripts/adulteracao');
@@ -74,7 +75,8 @@ describe('banco MySQL (RN03, esquema, auditoria)', { skip: !habilitado && 'defin
     assert.deepEqual(aplicadas.map((l) => l.versao),
       ['001_esquema.sql', '002_protecao_rn03.sql', '003_seed_dominio.sql', '004_revisao_rn16_perfil.sql',
         '005_outbox_e_rotacao_de_chave.sql', '006_cadastro_de_vestigio.sql', '007_ciclo_de_custodia.sql', '008_destinacao_final.sql',
-        '009_cargo_do_externo.sql', '010_dados_de_transporte.sql', '011_atributos_do_vestigio.sql']);
+        '009_cargo_do_externo.sql', '010_dados_de_transporte.sql', '011_atributos_do_vestigio.sql', '012_vinculo_e_procedimento.sql',
+        '013_destinacao_e_recusa.sql']);
     assert.deepEqual(await aplicarMigrations(ddl), []);
 
     const [perfis] = await app.query('SELECT codigo FROM perfil ORDER BY id');
@@ -282,6 +284,68 @@ describe('banco MySQL (RN03, esquema, auditoria)', { skip: !habilitado && 'defin
     await assert.rejects(app.query('DELETE FROM descarte WHERE id = ?', [d.insertId]), rejeitadoCom(ERRNO_PRIVILEGIO));
   });
 
+  test('vinculo_processo (migration 012): nada se apaga, só a revogação (vigente 1 -> NULL) evolui, uma vez; um vigente por usuário e procedimento', async () => {
+    const titular = await criarInterveniente();
+    const admin = await criarInterveniente();
+    const processoId = await criarProcesso();
+    const inserir = () => app.query(
+      `INSERT INTO vinculo_processo (interveniente_id, processo_id, documento_tipo, documento_nome, documento_sha256, documento_tamanho, concedido_por_id)
+       VALUES (?, ?, 'PORTARIA', 'portaria.pdf', ?, 10, ?)`, [titular, processoId, HASH_A, admin]);
+    const [v] = await inserir();
+    await assert.rejects(inserir(), (erro) => erro.code === 'ER_DUP_ENTRY' && /uq_vinculo_vigente/.test(erro.message));
+    await assert.rejects(app.query("UPDATE vinculo_processo SET documento_nome = 'outro.pdf' WHERE id = ?", [v.insertId]), rejeitadoCom(ERRNO_SIGNAL));
+    await assert.rejects(app.query('UPDATE vinculo_processo SET valida_ate = UTC_TIMESTAMP(6) WHERE id = ?', [v.insertId]), rejeitadoCom(ERRNO_SIGNAL));
+    await assert.rejects(app.query('UPDATE vinculo_processo SET vigente = NULL WHERE id = ?', [v.insertId]), (erro) => erro.errno === 3819, 'revogar exige quem e quando (CHECK)');
+    await app.query('UPDATE vinculo_processo SET vigente = NULL, revogado_por_id = ?, revogado_em = UTC_TIMESTAMP(6) WHERE id = ?', [admin, v.insertId]);
+    await assert.rejects(app.query('UPDATE vinculo_processo SET revogado_em = UTC_TIMESTAMP(6) WHERE id = ?', [v.insertId]), rejeitadoCom(ERRNO_SIGNAL), 'revogado não se altera');
+    await assert.rejects(app.query('UPDATE vinculo_processo SET vigente = 1, revogado_por_id = NULL, revogado_em = NULL WHERE id = ?', [v.insertId]), rejeitadoCom(ERRNO_SIGNAL));
+    await inserir(); // depois de revogado cabe um novo vigente
+    await assert.rejects(ddl.query('DELETE FROM vinculo_processo WHERE id = ?', [v.insertId]), rejeitadoCom(ERRNO_SIGNAL));
+    await assert.rejects(app.query('DELETE FROM vinculo_processo WHERE id = ?', [v.insertId]), rejeitadoCom(ERRNO_PRIVILEGIO));
+    await assert.rejects(app.query("INSERT INTO vinculo_processo (interveniente_id, processo_id, documento_tipo, documento_nome, documento_sha256, documento_tamanho, concedido_por_id) VALUES (?, ?, 'RECIBO', 'x', ?, 1, ?)", [titular, processoId, HASH_A, admin]), (erro) => erro.errno === 3819);
+  });
+
+  test('processo.tipo (012): INQUERITO ou PROCESSO, imutável; interveniente.cargo DELEGADO e instituição só OAB/DPE, imutáveis depois de preenchidos', async () => {
+    const [[aroeira]] = await app.query("SELECT id, tipo FROM processo WHERE numero = 'SINTETICO-IPL-0001'");
+    assert.equal(aroeira.tipo, 'INQUERITO');
+    const processoId = await criarProcesso();
+    assert.equal((await app.query('SELECT tipo FROM processo WHERE id = ?', [processoId]))[0][0].tipo, 'PROCESSO');
+    await assert.rejects(app.query("UPDATE processo SET tipo = 'INQUERITO' WHERE id = ?", [processoId]), rejeitadoCom(ERRNO_SIGNAL));
+    await assert.rejects(app.query("INSERT INTO processo (numero, tipo) VALUES (?, 'OUTRO')", [`P-${crypto.randomUUID()}`]), (erro) => erro.errno === 3819);
+    await assert.rejects(app.query('UPDATE processo SET numero = ? WHERE id = ?', ['mudou', processoId]), rejeitadoCom(ERRNO_SIGNAL), 'a proteção anterior continua');
+
+    const id = await criarInterveniente();
+    await app.query("UPDATE interveniente SET cargo = 'DELEGADO' WHERE id = ?", [id]);
+    await assert.rejects(app.query("UPDATE interveniente SET cargo = 'JUIZ' WHERE id = ?", [id]), rejeitadoCom(ERRNO_SIGNAL));
+    await assert.rejects(app.query("UPDATE interveniente SET cargo = 'ESTAGIARIO' WHERE id = ?", [await criarInterveniente()]), (erro) => erro.errno === 3819);
+    const outro = await criarInterveniente();
+    await assert.rejects(app.query("UPDATE interveniente SET instituicao = 'CRM' WHERE id = ?", [outro]), (erro) => erro.errno === 3819);
+    await app.query("UPDATE interveniente SET instituicao = 'DPE' WHERE id = ?", [outro]);
+    await assert.rejects(app.query("UPDATE interveniente SET instituicao = 'OAB' WHERE id = ?", [outro]), rejeitadoCom(ERRNO_SIGNAL));
+  });
+
+  test('descarte e movimentacao (013): tipos da Res. 478, dados de encerramento imutáveis e motivos de recusa preenchidos uma vez', async () => {
+    const solicitante = await criarInterveniente();
+    const vestigioId = await criarVestigio();
+    const [a] = await app.query("INSERT INTO anexo (vestigio_id, tipo, nome_arquivo, hash_sha256) VALUES (?, 'AUTORIZACAO', 'decisao.pdf', ?)", [vestigioId, HASH_A]);
+    const novo = (tipo) => app.query(
+      `INSERT INTO descarte (vestigio_id, tipo, autorizacao_anexo_id, solicitado_por_id, solicitacao_operation_id, numero_documento_encerramento, local_destinacao)
+       VALUES (?, ?, ?, ?, ?, 'TERMO-1', 'Pátio da Central')`, [vestigioId, tipo, a.insertId, solicitante, `urn:uuid:${crypto.randomUUID()}`]);
+    for (const tipo of ['TRANSFERENCIA_DEFINITIVA', 'DESCARTE', 'ANALISE_DESTRUTIVA', 'DEVOLUCAO_INTERESSADO', 'OUTROS', 'RESTITUICAO']) await novo(tipo);
+    await assert.rejects(novo('GUARDA_CONTRAPROVA'), (erro) => erro.errno === 3819, 'etapa 2');
+    const [[d]] = await app.query("SELECT id FROM descarte WHERE tipo = 'OUTROS' AND vestigio_id = ?", [vestigioId]);
+    await assert.rejects(app.query("UPDATE descarte SET local_destinacao = 'Outro lugar' WHERE id = ?", [d.id]), rejeitadoCom(ERRNO_SIGNAL));
+    await assert.rejects(app.query("UPDATE descarte SET numero_documento_encerramento = 'TERMO-2' WHERE id = ?", [d.id]), rejeitadoCom(ERRNO_SIGNAL));
+    await app.query("UPDATE descarte SET situacao = 'SOLICITADA' WHERE id = ?", [d.id]); // a proteção da 008 continua permitindo o desfecho
+
+    const destino = await criarInterveniente();
+    const [m] = await app.query(
+      "INSERT INTO movimentacao (vestigio_id, tipo, etapa, origem_id, destino_id, criado_por_id) VALUES (?, 'REMESSA', 6, ?, ?, ?)", [vestigioId, solicitante, destino, solicitante]);
+    await app.query("UPDATE movimentacao SET motivos_recusa = ? WHERE id = ?", [JSON.stringify(['FAV_ILEGIVEL']), m.insertId]);
+    await assert.rejects(app.query("UPDATE movimentacao SET motivos_recusa = ? WHERE id = ?", [JSON.stringify(['VESTIGIO_SEM_FAV']), m.insertId]), rejeitadoCom(ERRNO_SIGNAL));
+    await assert.rejects(app.query("UPDATE movimentacao SET motorista = 'Outro' WHERE id = ?", [m.insertId]), rejeitadoCom(ERRNO_SIGNAL), 'a proteção da 010 continua');
+  });
+
   test('REPLACE e INSERT ... ON DUPLICATE KEY UPDATE não contornam a proteção', async () => {
     await assert.rejects(app.query(
       "REPLACE INTO perfil (id, codigo, nome, metodo_did) VALUES (1, 'ADMIN', 'x', 'did:legal:admin')"),
@@ -343,6 +407,7 @@ describe('banco MySQL (RN03, esquema, auditoria)', { skip: !habilitado && 'defin
 
     definirContratoDeVestigios({ test, criarAmbiente: async () => ({ unidade: unidade() }) });
     definirContratoDeCustodia({ test, criarAmbiente: async () => ({ unidade: unidade() }) });
+    definirContratoDeVinculos({ test, criarAmbiente: async () => ({ unidade: unidade() }) });
 
     const prepararColetor = async (banco) => {
       const sufixo = crypto.randomUUID().replaceAll('-', '');

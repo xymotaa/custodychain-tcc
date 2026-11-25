@@ -15,7 +15,7 @@ const { hashDosAtributos } = require('../domain/atributos');
 const { hashCanonico } = require('../../../shared/c14n.cjs');
 const { ESTADOS_DO_VESTIGIO } = require('../domain/estadosDoVestigio');
 const { ErroDeServico } = require('../infra/clienteDeServico');
-const { exigirVestigio } = require('./precondicoes');
+const { exigirVestigioVisivel, registrarConsultaExterna, atorEnxergaProcedimento } = require('./precondicoes');
 
 const FORMATO_DO_PACOTE = 'custodychain-pacote-v1';
 
@@ -54,7 +54,7 @@ async function noLedger(consulta) {
   }
 }
 
-function criarCasosDoVerificador({ unidade, gateway, armazem }) {
+function criarCasosDoVerificador({ unidade, gateway, armazem, agora = () => new Date() }) {
   async function conferirOperacao(operacao, itemDoIndice) {
     const gravada = lerOperacaoGravada(operacao.envelopeJson);
     if (!gravada) return [DIVERGENCIAS.ENVELOPE_ILEGIVEL];
@@ -234,20 +234,23 @@ function criarCasosDoVerificador({ unidade, gateway, armazem }) {
     return { ativo, divergencias, eventos };
   }
 
-  async function verificarIntegridade({ ator, id }) {
+  async function verificarIntegridade({ ator, id, origem = {} }) {
     exigirPermissao(ator, 'verificar');
     // Vestígio e operações vêm de UM snapshot (mesma transação): lidos separadamente, uma TX2 confirmada entre as
     // duas leituras pareceria ANCORAGEM_INCONSISTENTE (falso Divergente) quando é só ancoragem em andamento.
     const lido = /^[1-9][0-9]{0,17}$/.test(String(id))
       ? await unidade.executar(async (repos) => {
         const encontrado = await repos.vestigios.buscarPorId(id);
-        return encontrado && {
+        // O vínculo é conferido no MESMO snapshot, antes de qualquer chamada ao ledger (o 404 não acorda o gateway).
+        const visivel = encontrado && await atorEnxergaProcedimento(repos, ator, encontrado.processoId, agora);
+        await registrarConsultaExterna(repos, ator, { entidade: 'vestigio', registroId: id, permitida: Boolean(visivel), origem });
+        return visivel ? {
           vestigio: encontrado,
           registros: await repos.ledger.listarDoVestigio(encontrado.id),
           laudo: await repos.custodia.buscarLaudoVigente(encontrado.id),
-        };
+        } : null;
       })
-      : null;
+      : await registrarConsultaExterna(unidade, ator, { entidade: 'vestigio', permitida: false, origem }).then(() => null);
     if (!lido) throw naoEncontrado('VESTIGIO_NAO_ENCONTRADO', 'Vestígio não encontrado.');
     const { vestigio } = lido;
 
@@ -284,7 +287,8 @@ function criarCasosDoVerificador({ unidade, gateway, armazem }) {
    */
   async function emitirPacoteDeVerificacao({ ator, id, origem = {} }) {
     exigirPermissao(ator, 'verificar');
-    const vestigio = await exigirVestigio(unidade, id);
+    // Fora do vínculo é 404 ANTES da auditoria do pacote; o pacote emitido grava só PACOTE_VERIFICACAO_EMITIDO.
+    const vestigio = await exigirVestigioVisivel(unidade, ator, id, { agora, origem, registrarPermitida: false });
     await unidade.auditoria.registrar({
       ...origem, intervenienteId: ator.id, acao: 'PACOTE_VERIFICACAO_EMITIDO', entidade: 'vestigio', registroId: vestigio.id,
     });

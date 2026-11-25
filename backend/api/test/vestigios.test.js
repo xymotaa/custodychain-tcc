@@ -82,7 +82,8 @@ test('permissões: só Central e Coletor cadastram; os demais perfis e quem não
       const resposta = await cadastrar(api, cookies[perfil]);
       assert.equal(resposta.status, 403, perfil);
       assert.equal(resposta.corpo.codigo, 'ACESSO_NEGADO');
-      assert.equal((await enviarAnexo(api, cookies[perfil], Buffer.from('x'))).status, 403, perfil);
+      // O administrador envia documentos de vínculo ao mesmo armazém (gerirVinculos); perito e externo não enviam anexos.
+      assert.equal((await enviarAnexo(api, cookies[perfil], Buffer.from('x'))).status, perfil === 'administrador' ? 201 : 403, perfil);
     }
     assert.equal((await cadastrar(api, undefined)).status, 401);
     assert.equal((await cadastrar(api, cookies.coletor)).status, 202);
@@ -93,7 +94,7 @@ test('permissões: só Central e Coletor cadastram; os demais perfis e quem não
     // Leituras: qualquer autenticado; integridade só para quem pode verificar.
     for (const perfil of ['coletor', 'perito', 'externo']) {
       assert.equal((await api.chamar('GET', '/api/vestigios', { cookie: cookies[perfil] })).status, 200, perfil);
-      assert.equal((await api.chamar('GET', '/api/processos', { cookie: cookies[perfil] })).corpo.processos.length, 3);
+      assert.equal((await api.chamar('GET', '/api/processos', { cookie: cookies[perfil] })).corpo.processos.length, 4);
     }
     assert.equal((await api.chamar('GET', '/api/vestigios/1/integridade', { cookie: cookies.coletor })).status, 403);
     assert.equal((await api.chamar('GET', '/api/vestigios/1/integridade', { cookie: cookies.externo })).status, 200);

@@ -42,12 +42,12 @@ function criarRepositorioDeCustodia(executor) {
       );
     },
 
-    /** TX2 da recusa (RN19). O texto da justificativa fica só aqui, no MySQL; ao ledger vai o hash. */
-    async projetarRemessaRecusada({ id, recusadaPorId, motivo, em }) {
+    /** TX2 da recusa (RN19). Os motivos (códigos) e o detalhamento ficam só aqui, no MySQL; ao ledger vai o hash. */
+    async projetarRemessaRecusada({ id, recusadaPorId, motivo = null, motivos = null, em }) {
       await executor.query(
-        `UPDATE movimentacao SET situacao = 'RECUSADA', aprovado_por_id = ?, motivo_recusa = ?, data_hora_chegada = ?
+        `UPDATE movimentacao SET situacao = 'RECUSADA', aprovado_por_id = ?, motivo_recusa = ?, motivos_recusa = ?, data_hora_chegada = ?
           WHERE id = ? AND situacao = 'PENDENTE'`,
-        [recusadaPorId, motivo, em, id],
+        [recusadaPorId, motivo, motivos ? JSON.stringify(motivos) : null, em, id],
       );
     },
 
@@ -74,12 +74,14 @@ function criarRepositorioDeCustodia(executor) {
     // ---------------------------------------------------------------- destinação final (D3, tabela descarte)
 
     /** TX1 da solicitação: a decisão judicial (anexo AUTORIZACAO) e a observação ficam só no MySQL; nasce PENDENTE. */
-    async inserirDestinacao({ vestigioId, tipo, autorizacaoAnexoId, solicitadoPorId, observacao, solicitacaoOperationId }) {
+    async inserirDestinacao({
+      vestigioId, tipo, autorizacaoAnexoId, solicitadoPorId, observacao, solicitacaoOperationId, numeroDocumentoEncerramento = null, localDestinacao = null,
+    }) {
       const [resultado] = await executor.query(
         `INSERT INTO descarte (vestigio_id, tipo, did_magistrado, autorizacao_anexo_id, solicitado_por_id, observacao,
-           situacao, solicitacao_operation_id)
-         VALUES (?, ?, NULL, ?, ?, ?, 'PENDENTE', ?)`,
-        [vestigioId, tipo, autorizacaoAnexoId, solicitadoPorId, observacao, solicitacaoOperationId],
+           situacao, solicitacao_operation_id, numero_documento_encerramento, local_destinacao)
+         VALUES (?, ?, NULL, ?, ?, ?, 'PENDENTE', ?, ?, ?)`,
+        [vestigioId, tipo, autorizacaoAnexoId, solicitadoPorId, observacao, solicitacaoOperationId, numeroDocumentoEncerramento, localDestinacao],
       );
       return String(resultado.insertId);
     },

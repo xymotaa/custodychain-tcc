@@ -22,6 +22,7 @@
   import { TIPOS_DE_VESTIGIO, camposDoTipo, validarEntradasDoFormulario } from '../lib/domain/atributos.js';
   import { sha256DeObjeto, sha256DeArquivo } from '../lib/crypto/hash.js';
   import { formatarTamanho, instanteLocalAgora, paraIsoUtc } from '../lib/format.js';
+  import { ROTULO_PROCEDIMENTO } from '../lib/policy.js';
 
   const TIPOS = TIPOS_DE_VESTIGIO.map(({ descricao }) => ({ valor: descricao, rotulo: descricao }));
   const OPCOES_SIM_NAO = [{ valor: 'sim', rotulo: 'Sim' }, { valor: 'nao', rotulo: 'Não' }];
@@ -47,7 +48,8 @@
   let enviando = $state(false);
   let registrado = $state(null); // { vestigio, eventos }
 
-  const opcoesProcesso = $derived((processos.dados ?? []).map((p) => ({ valor: p.id, rotulo: p.pseudonimo })));
+  // O tipo do procedimento (inquérito ou processo) aparece junto do pseudônimo.
+  const opcoesProcesso = $derived((processos.dados ?? []).map((p) => ({ valor: p.id, rotulo: p.tipo ? `${p.pseudonimo} (${ROTULO_PROCEDIMENTO[p.tipo]})` : p.pseudonimo })));
   const camposDoTipoEscolhido = $derived(camposDoTipo(tipo));
   const camposPreenchidos = $derived(processoId && tipo && descricao.trim() && lacre.trim() && localColeta.trim() && dataHoraColetaUtc);
 
@@ -178,7 +180,7 @@
         <Select rotulo="Processo" opcoes={opcoesProcesso} bind:value={processoId} erro={erros.processoId} obrigatorio />
         <Select rotulo="Tipo de vestígio" opcoes={TIPOS} bind:value={tipo} onchange={(evento) => reiniciarAtributos(evento.currentTarget.value)} erro={erros.tipo} obrigatorio />
         <Textarea rotulo="Descrição" bind:value={descricao} erro={erros.descricao} ajuda="Descreva o estado e as características visíveis." obrigatorio />
-        <Input rotulo="Número do lacre" bind:value={lacre} erro={erros.lacre} placeholder="Ex.: LAC-2001" autocomplete="off" obrigatorio />
+        <Input rotulo="Número do lacre" maiusculas bind:value={lacre} erro={erros.lacre} placeholder="Ex.: LAC-2001" autocomplete="off" obrigatorio />
         <Input rotulo="Local da coleta" bind:value={localColeta} erro={erros.localColeta} maxlength="200" placeholder="Ex.: Sala 3, Delegacia Central" autocomplete="off" obrigatorio />
         <Input rotulo="Data e hora da coleta" type="datetime-local" bind:value={dataHoraColeta} max={instanteLocalAgora()} erro={erros.dataHoraColeta} ajuda="Horário local deste navegador; é registrado em UTC." obrigatorio />
         <FileInput rotulo="Anexo (opcional)" ajuda={ehSimulado ? 'O arquivo não sai do navegador: apenas o hash dele é registrado.' : 'O arquivo é guardado no servidor; no ledger vai apenas o hash dele.'} onselecionar={selecionarAnexo} />

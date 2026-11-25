@@ -96,7 +96,7 @@ test('o histórico (AOP) lista solicitação e aprovação em ordem de seq, sem 
   assert.equal((await c.ativo()).seq, historico.length);
 });
 
-test('perfil sem permissão: só a Central solicita e só Admin ou Externo respondem', async () => {
+test('perfil sem permissão: só a Central solicita e só Externo e Coletor (Delegado) respondem', async () => {
   const c = await cenarioDeDestinacao();
   const { coletor, perito, externo, central } = c.pessoas;
   await chegarAArmazenado(c);
@@ -106,8 +106,51 @@ test('perfil sem permissão: só a Central solicita e só Admin ou Externo respo
   const solicitacao = await solicitar(c);
   await rejeitaCom(aprovar(c, central, solicitacao), 'CC_NAO_AUTORIZADO');
   await rejeitaCom(aprovar(c, perito, solicitacao), 'CC_NAO_AUTORIZADO');
-  await rejeitaCom(recusar(c, coletor, solicitacao), 'CC_NAO_AUTORIZADO');
+  await rejeitaCom(recusar(c, perito, solicitacao), 'CC_NAO_AUTORIZADO');
   assert.equal((await c.ativo()).estado, 'Armazenado');
+});
+
+test('o COLETOR (Delegado, cargo é regra da API) aprova e recusa: o perfil está no teto de quem autoriza', async () => {
+  const c = await cenarioDeDestinacao();
+  const { coletor } = c.pessoas;
+  await chegarAArmazenado(c);
+  const primeira = await solicitar(c);
+  await recusar(c, coletor, primeira);
+  assert.ok(!('destinacaoPendente' in await c.ativo()));
+  const segunda = await solicitar(c, c.pessoas.central, { tipo: 'DEVOLUCAO_INTERESSADO' });
+  await aprovar(c, coletor, segunda);
+  const ativo = await c.ativo();
+  assert.equal(ativo.estado, 'Descartado');
+  assert.equal(ativo.destinacao.aprovadorDid, coletor.did);
+});
+
+test('RN16 vale para o COLETOR: se ele foi o solicitante gravado, não responde à própria solicitação', async () => {
+  const c = await cenarioDeDestinacao();
+  await chegarAArmazenado(c);
+  const solicitacao = await solicitar(c);
+  const chave = `ASSET:${ASSET_REF}`;
+  const ativo = JSON.parse(c.ctx.estado.get(chave).toString());
+  ativo.destinacaoPendente.solicitanteDid = c.pessoas.coletor.did;
+  c.ctx.estado.set(chave, Buffer.from(JSON.stringify(ativo)));
+  await rejeitaCom(aprovar(c, c.pessoas.coletor, solicitacao), 'CC_RN16_MESMO_ATOR');
+  await rejeitaCom(recusar(c, c.pessoas.coletor, solicitacao), 'CC_RN16_MESMO_ATOR');
+});
+
+test('os tipos da Res. 478 são aceitos, o desconhecido (e GUARDA_CONTRAPROVA, da etapa 2) é CC_PAYLOAD_INVALIDO', async () => {
+  for (const tipo of ['DESCARTE', 'TRANSFERENCIA_DEFINITIVA', 'ANALISE_DESTRUTIVA', 'DEVOLUCAO_INTERESSADO', 'OUTROS']) {
+    const c = await cenarioDeDestinacao();
+    await chegarAArmazenado(c);
+    const solicitacao = await solicitar(c, c.pessoas.central, { tipo });
+    await aprovar(c, c.pessoas.externo, solicitacao);
+    assert.equal((await c.ativo()).destinacao.tipo, tipo);
+  }
+  const c = await cenarioDeDestinacao();
+  await chegarAArmazenado(c);
+  for (const tipo of ['GUARDA_CONTRAPROVA', 'INCINERAR']) {
+    const payload = { assetRef: ASSET_REF, tipo, autorizacaoAnexoSha256: HASH_DECISAO, credencialId: c.pessoas.central.credencialId };
+    const assinada = operacaoAssinada(c.pessoas.central, { operationId: c.novoId(), operation: 'DESTINACAO_SOLICITAR', payload });
+    await rejeitaCom(c.contrato.RegistrarOperacaoAssinadaV1(c.ctx, JSON.stringify(assinada)), 'CC_PAYLOAD_INVALIDO');
+  }
 });
 
 test('só o custodiante atual solicita', async () => {

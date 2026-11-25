@@ -23,9 +23,9 @@
   import { emTransitoPara } from '../lib/policy.js';
   import { formatarDataHora, instanteLocalAgora, paraIsoUtc } from '../lib/format.js';
   import { chegadaNormalizada, errosDaChegada, LIMITE_INTERCORRENCIA } from '../lib/domain/transporte.js';
+  import { MOTIVOS_DE_RECUSA, ROTULO_DO_MOTIVO_DE_RECUSA, LIMITE_DO_DETALHAMENTO_DA_RECUSA } from '../lib/domain/vestigio.js';
   import { sessao } from '../lib/stores/session.js';
 
-  const JUSTIFICATIVA_MINIMA = 10;
   const carga = criarCarga(carregarVestigiosComContexto);
 
   const colunas = [
@@ -47,7 +47,8 @@
   let houveIntercorrencia = $state('nao');
   let descricaoIntercorrencia = $state('');
   let errosDoTransporte = $state({});
-  let justificativa = $state('');
+  let motivosEscolhidos = $state([]); // códigos de MOTIVOS_DE_RECUSA; ao menos um é obrigatório
+  let detalhamento = $state('');
   let erro = $state('');
   let enviando = $state(false);
   let resultado = $state(null); // último desfecho, mantido visível após a ação
@@ -56,7 +57,8 @@
 
   function abrir(modo, vestigio) {
     dialogo = { modo, vestigio };
-    lacreInformado = justificativa = erro = descricaoIntercorrencia = '';
+    lacreInformado = detalhamento = erro = descricaoIntercorrencia = '';
+    motivosEscolhidos = [];
     chegadaEm = instanteLocalAgora();
     condicoesAdequadas = 'sim';
     houveIntercorrencia = 'nao';
@@ -69,6 +71,10 @@
     chegadaEm: paraIsoUtc(chegadaEm), condicoesAdequadas: condicoesAdequadas === 'sim',
     houveIntercorrencia: houveIntercorrencia === 'sim', descricaoIntercorrencia,
   });
+
+  const alternarMotivo = (motivo) => {
+    motivosEscolhidos = motivosEscolhidos.includes(motivo) ? motivosEscolhidos.filter((m) => m !== motivo) : [...motivosEscolhidos, motivo];
+  };
 
   async function registrar(comando) {
     const { modo, vestigio } = dialogo;
@@ -119,15 +125,15 @@
   async function confirmar(evento) {
     evento.preventDefault();
     const { modo, vestigio } = dialogo;
-    if (modo === 'recusar' && justificativa.trim().length < JUSTIFICATIVA_MINIMA) {
-      erro = `Informe uma justificativa com pelo menos ${JUSTIFICATIVA_MINIMA} caracteres.`;
+    if (modo === 'recusar' && motivosEscolhidos.length === 0) {
+      erro = 'Marque ao menos um motivo da recusa.';
       return;
     }
     erro = '';
     enviando = true;
     try {
       if (modo === 'aceitar') await conferirEAceitar();
-      else await registrar({ vestigioId: vestigio.id, tipo: 'recusar', justificativa });
+      else await registrar({ vestigioId: vestigio.id, tipo: 'recusar', motivos: motivosEscolhidos, ...(detalhamento.trim() && { detalhamento }) });
     } catch (e) {
       erro = e.message;
     } finally {
@@ -199,7 +205,7 @@
           <div class="mt-2"><AtributosDoVestigio tipo={dialogo.vestigio.tipo} atributos={dialogo.vestigio.atributos} /></div>
         </div>
         {#if dialogo.modo === 'aceitar'}
-          <Input rotulo="Número do lacre conferido" bind:value={lacreInformado} ajuda="Digite o número lido no lacre físico. Se divergir do registrado, você será avisado antes de concluir." autocomplete="off" obrigatorio {erro} />
+          <Input rotulo="Número do lacre conferido" maiusculas bind:value={lacreInformado} ajuda="Digite o número lido no lacre físico. Se divergir do registrado, você será avisado antes de concluir." autocomplete="off" obrigatorio {erro} />
           <fieldset class="space-y-3 border-t border-border pt-3">
             <legend class="text-sm font-semibold text-text">Dados da chegada (transporte)</legend>
             <Input rotulo="Data e hora de chegada" type="datetime-local" bind:value={chegadaEm} max={instanteLocalAgora()} erro={errosDoTransporte.chegadaEm} obrigatorio />
@@ -212,7 +218,18 @@
             {/if}
           </fieldset>
         {:else}
-          <Textarea rotulo="Justificativa da recusa" bind:value={justificativa} ajuda="Obrigatória. O item volta ao estado anterior e ao responsável de origem." obrigatorio {erro} />
+          <fieldset class="space-y-2">
+            <legend class="text-sm font-medium text-text">Motivos da recusa <span class="text-danger" aria-hidden="true">*</span></legend>
+            {#each MOTIVOS_DE_RECUSA as motivo (motivo)}
+              <label class="flex items-start gap-2 text-sm text-text">
+                <input type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 accent-primary" checked={motivosEscolhidos.includes(motivo)} onchange={() => alternarMotivo(motivo)} />
+                <span>{ROTULO_DO_MOTIVO_DE_RECUSA[motivo]}</span>
+              </label>
+            {/each}
+            <p class="text-xs text-muted">Marque ao menos um. O item volta ao estado anterior e ao responsável de origem.</p>
+            {#if erro}<p role="alert" class="text-sm font-medium text-danger">{erro}</p>{/if}
+          </fieldset>
+          <Textarea rotulo="Detalhamento (opcional)" bind:value={detalhamento} linhas={3} maxlength={LIMITE_DO_DETALHAMENTO_DA_RECUSA} ajuda="Texto livre; fica só no banco de dados, nunca no ledger." />
         {/if}
       </form>
     {/if}

@@ -28,6 +28,7 @@ const { ErroDeServico } = require('../infra/clienteDeServico');
 const { comWallet, comoServicoIndisponivel } = require('./errosDeServico');
 
 const LIMITE_NOME = 120;
+const LIMITE_MATRICULA = 30;
 const ERRNO_DUPLICADO = 'ER_DUP_ENTRY';
 const PADRAO_ID_DE_USUARIO = /^[1-9][0-9]{0,17}$/;
 
@@ -40,6 +41,8 @@ const paraUsuarioListado = (usuario) => ({
   nome: usuario.nome,
   perfil: perfilParaFrontend(usuario.perfilCodigo),
   ...(usuario.cargo ? { cargo: usuario.cargo } : {}),
+  ...(usuario.instituicao ? { instituicao: usuario.instituicao } : {}),
+  ...(usuario.matricula ? { matricula: usuario.matricula } : {}),
   situacao: usuario.situacao,
   simulado: false,
 });
@@ -61,7 +64,7 @@ function criarCasosDeUsoDeUsuarios({
     return (await unidade.intervenientes.listar()).map(paraUsuarioListado);
   }
 
-  function validarEntrada({ login, nome, perfil, cargo, senha }) {
+  function validarEntrada({ login, nome, perfil, cargo, instituicao, matricula, senha }) {
     exigirLoginNovo(login);
     exigirSenhaNova(senha);
     if (typeof nome !== 'string' || nome.trim().length === 0 || nome.length > LIMITE_NOME) {
@@ -69,19 +72,26 @@ function criarCasosDeUsoDeUsuarios({
     }
     const perfilCodigo = perfilParaBanco(perfil);
     if (!perfilCodigo) throw requisicaoInvalida('Perfil inválido.');
-    const { cargo: cargoValido, erro } = cargoParaPerfil(perfilCodigo, cargo);
+    const { cargo: cargoValido, instituicao: instituicaoValida, erro } = cargoParaPerfil(perfilCodigo, cargo, instituicao);
     if (erro) throw requisicaoInvalida(erro);
-    return { perfilCodigo, nome: nome.trim(), cargo: cargoValido };
+    const matriculaInformada = matricula !== undefined && matricula !== null && matricula !== '';
+    if (matriculaInformada && (typeof matricula !== 'string' || matricula.trim().length === 0 || matricula.length > LIMITE_MATRICULA)) {
+      throw requisicaoInvalida(`A matrícula deve ter até ${LIMITE_MATRICULA} caracteres.`);
+    }
+    return {
+      perfilCodigo, nome: nome.trim(), cargo: cargoValido, instituicao: instituicaoValida, matricula: matriculaInformada ? matricula.trim() : null,
+    };
   }
 
   /** Usuário novo (DID aleatório: nunca derivado do login, RN15/RNF17) ou GERADO a retomar. */
-  async function definirAlvo({ login, perfilCodigo, cargo, senha }) {
+  async function definirAlvo({ login, perfilCodigo, cargo, instituicao, senha }) {
     const existente = await unidade.intervenientes.buscarPorLogin(login);
     if (!existente) {
       const metodoDid = await unidade.intervenientes.buscarMetodoDid(perfilCodigo);
       return { existente: null, metodoDid, did: `${metodoDid}:${gerarSufixoDeDid()}` };
     }
-    if (existente.situacao !== 'GERADO' || existente.perfilCodigo !== perfilCodigo || (existente.cargo ?? null) !== cargo) throw LOGIN_EM_USO();
+    if (existente.situacao !== 'GERADO' || existente.perfilCodigo !== perfilCodigo || (existente.cargo ?? null) !== cargo
+      || (existente.instituicao ?? null) !== instituicao) throw LOGIN_EM_USO();
     if (!(await conferirSenha(senha, existente.senhaHash))) {
       throw conflito('RETOMADA_SENHA_DIVERGENTE', 'Este usuário está com a ativação pendente. Para retomar, informe a mesma senha inicial.');
     }
@@ -161,7 +171,7 @@ function criarCasosDeUsoDeUsuarios({
   }
 
   /** TX1: reserva o usuário, projeta o já confirmado, grava as operações PENDENTES e audita. */
-  async function gravarNaOutbox({ ator, origem, alvo, identidade, plano, etapas, nome, login, senhaHash, perfilCodigo, cargo }) {
+  async function gravarNaOutbox({ ator, origem, alvo, identidade, plano, etapas, nome, login, senhaHash, perfilCodigo, cargo, instituicao, matricula }) {
     return unidade.executar(async (tx) => {
       let id;
       if (alvo.existente) {
@@ -169,7 +179,7 @@ function criarCasosDeUsoDeUsuarios({
         await tx.intervenientes.travarPorId(id);
       } else {
         try {
-          id = await tx.intervenientes.criarGerado({ perfilCodigo, login, nome, did: alvo.did, senhaHash, cargo });
+          id = await tx.intervenientes.criarGerado({ perfilCodigo, login, nome, did: alvo.did, senhaHash, cargo, instituicao, matricula });
         } catch (erro) {
           if (erro?.code === ERRNO_DUPLICADO) throw LOGIN_EM_USO();
           throw erro;
@@ -203,10 +213,10 @@ function criarCasosDeUsoDeUsuarios({
     });
   }
 
-  async function criarUsuario({ ator, login, nome, perfil, cargo, senha, origem = {} }) {
+  async function criarUsuario({ ator, login, nome, perfil, cargo, instituicao, matricula, senha, origem = {} }) {
     exigirAdministrador(ator);
-    const entrada = validarEntrada({ login, nome, perfil, cargo, senha });
-    const alvo = await definirAlvo({ login, perfilCodigo: entrada.perfilCodigo, cargo: entrada.cargo, senha });
+    const entrada = validarEntrada({ login, nome, perfil, cargo, instituicao, matricula, senha });
+    const alvo = await definirAlvo({ login, perfilCodigo: entrada.perfilCodigo, cargo: entrada.cargo, instituicao: entrada.instituicao, senha });
     const identidade = await obterOuCriarIdentidadeNaWallet(ator, { did: alvo.did, senha, retomada: Boolean(alvo.existente) });
     const documento = alvo.existente ? await consultarDidNoLedger(alvo.did) : null;
     const plano = planejar(documento, identidade);
@@ -214,11 +224,13 @@ function criarCasosDeUsoDeUsuarios({
     const senhaHash = alvo.existente ? null : await gerarHashDeSenha(senha);
 
     const { id, operacoes } = await gravarNaOutbox({
-      ator, origem, alvo, identidade, plano, etapas, login, nome: entrada.nome, senhaHash, perfilCodigo: entrada.perfilCodigo, cargo: entrada.cargo,
+      ator, origem, alvo, identidade, plano, etapas, login, nome: entrada.nome, senhaHash, perfilCodigo: entrada.perfilCodigo,
+      cargo: entrada.cargo, instituicao: entrada.instituicao, matricula: entrada.matricula,
     });
     acordarWorker();
     return {
-      usuario: { id, login, nome: entrada.nome, perfil, ...(entrada.cargo ? { cargo: entrada.cargo } : {}), situacao: 'GERADO', simulado: false },
+      usuario: { id, login, nome: entrada.nome, perfil, ...(entrada.cargo ? { cargo: entrada.cargo } : {}),
+        ...(entrada.instituicao ? { instituicao: entrada.instituicao } : {}), ...(entrada.matricula ? { matricula: entrada.matricula } : {}), situacao: 'GERADO', simulado: false },
       operacoes,
     };
   }

@@ -60,8 +60,30 @@ export function lacresConferem(esperado, informado) {
   return esperado.trim().toUpperCase() === informado.trim().toUpperCase();
 }
 
-/** Tipos de destinação final do vestígio físico (tabela descarte). O registro digital é perpétuo (RN11). */
-export const TIPOS_DE_DESTINACAO = Object.freeze(['DESCARTE', 'RESTITUICAO']);
+/**
+ * Tipos de destinação final do vestígio físico (Res. 478 do CNJ; tabela descarte), aceitos em solicitações NOVAS. O registro
+ * digital é perpétuo (RN11). GUARDA_CONTRAPROVA fica para a etapa 2.
+ */
+export const TIPOS_DE_DESTINACAO = Object.freeze(['TRANSFERENCIA_DEFINITIVA', 'DESCARTE', 'ANALISE_DESTRUTIVA', 'DEVOLUCAO_INTERESSADO', 'OUTROS']);
+/** Tipo anterior: só aparece em registros antigos; solicitações novas não o oferecem. */
+export const TIPO_DE_DESTINACAO_ANTERIOR = 'RESTITUICAO';
+/** Os tipos que o ledger conhece (a API e o chaincode comparam com esta lista). */
+export const TIPOS_DE_DESTINACAO_DO_LEDGER = Object.freeze([...TIPOS_DE_DESTINACAO, TIPO_DE_DESTINACAO_ANTERIOR]);
+export const TIPO_DE_DESTINACAO_QUE_EXIGE_OBSERVACAO = 'OUTROS';
+
+/** Motivos de recusa de uma remessa (T-04), com o rótulo mostrado (os códigos são os da API). */
+export const ROTULO_DO_MOTIVO_DE_RECUSA = Object.freeze({
+  VESTIGIO_INCOMPATIVEL: 'Vestígio incompatível com o documento de remessa',
+  SEM_NUMERO_BOP_TOMBO: 'Sem número de BOP ou tombo',
+  REQUISICAO_SEM_AUTORIDADE: 'Requisição sem autoridade requisitante',
+  REQUISICAO_NAO_ASSINADA: 'Requisição não assinada',
+  ENTREGADOR_SEM_MATRICULA: 'Entregador sem matrícula',
+  FAV_ILEGIVEL: 'FAV ilegível',
+  VESTIGIO_SEM_FAV: 'Vestígio sem FAV',
+  CHEGADA_FORA_DO_HORARIO: 'Chegada fora do horário',
+});
+export const MOTIVOS_DE_RECUSA = Object.freeze(Object.keys(ROTULO_DO_MOTIVO_DE_RECUSA));
+export const LIMITE_DO_DETALHAMENTO_DA_RECUSA = 2000;
 
 /** Código de categoria de cada tipo do formulário (o mesmo de tipo_vestigio.categoria no banco; o mock usa a tabela). */
 export const CATEGORIA_DO_TIPO = Object.freeze(Object.fromEntries(TIPOS_DE_VESTIGIO.map(({ descricao, categoria }) => [descricao, categoria])));

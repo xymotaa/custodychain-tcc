@@ -41,7 +41,10 @@ function criarProjetoresDeCustodia(agora) {
     // RN19: volta ao estado anterior e a custódia retorna a quem criou a remessa.
     [EVENTOS.VESTIGIO_REMESSA_RECUSAR]: async (tx, operacao) => {
       const comando = lerComando(operacao);
-      await tx.custodia.projetarRemessaRecusada({ id: comando.movimentacaoId, recusadaPorId: comando.autorId, motivo: comando.motivo, em: agora() });
+      await tx.custodia.projetarRemessaRecusada({
+        id: comando.movimentacaoId, recusadaPorId: comando.autorId, motivo: comando.detalhamento ?? comando.motivo ?? null,
+        motivos: comando.motivos ?? null, em: agora(),
+      });
       await mudarEstado(tx, comando, comando.origemId);
       await auditar(tx, 'REMESSA_RECUSADA', comando);
     },

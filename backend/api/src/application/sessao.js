@@ -32,6 +32,8 @@ function paraUsuarioPublico(usuario) {
     nome: usuario.nome,
     perfil: perfilParaFrontend(usuario.perfilCodigo),
     ...(usuario.cargo ? { cargo: usuario.cargo } : {}),
+    ...(usuario.instituicao ? { instituicao: usuario.instituicao } : {}),
+    ...(usuario.matricula ? { matricula: usuario.matricula } : {}),
     deveTrocarSenha: usuario.deveTrocarSenha,
   };
 }

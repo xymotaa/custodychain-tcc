@@ -22,7 +22,10 @@ const { TIPOS_DE_OPERACAO, EVENTOS, eventoNumerado } = require('../domain/tiposD
 const { descreverEvento } = require('../domain/linhaDoTempo');
 const { hashCanonico } = require('../../../shared/c14n.cjs');
 const { comWallet } = require('./errosDeServico');
-const { exigirVestigio, exigirCredencialVigente, exigirAnexoEnviado, exigirDescricaoDeAnexo, PADRAO_ID } = require('./precondicoes');
+const {
+  exigirVestigioVisivel, exigirCredencialVigente, exigirAnexoEnviado, exigirDescricaoDeAnexo, registrarConsultaExterna, escopoDeLeitura,
+  atorEnxergaProcedimento, PADRAO_ID,
+} = require('./precondicoes');
 
 const LIMITE_DESCRICAO = 5000;
 const LIMITE_LACRE = 40;
@@ -49,6 +52,9 @@ const emTransito = ({ estado, remessaPendente }) => (estado === ESTADOS_DO_VESTI
 const destinacaoDaApi = (destinacao) => (destinacao ? {
   id: destinacao.id, tipo: destinacao.tipo, situacao: destinacao.situacao, observacao: destinacao.observacao,
   solicitanteId: destinacao.solicitanteId, anexo: destinacao.anexo, executadaEm: destinacao.executadaEm?.toISOString() ?? null,
+  numeroDocumentoEncerramento: destinacao.numeroDocumentoEncerramento, localDestinacao: destinacao.localDestinacao,
+  // Responsável pelo encerramento = quem solicitou (Central); data e hora = `executadaEm`, quando o ledger confirma a aprovação.
+  responsavel: { nome: destinacao.solicitanteNome, perfil: destinacao.solicitantePerfil, matricula: destinacao.solicitanteMatricula },
 } : null);
 
 const paraVestigioDaApi = (vestigio) => ({
@@ -56,6 +62,7 @@ const paraVestigioDaApi = (vestigio) => ({
   rotuloRE: vestigio.rotuloRE,
   rotuloRC: vestigio.rotuloRC,
   processoId: vestigio.processoId,
+  procedimentoTipo: vestigio.procedimentoTipo,
   tipo: vestigio.tipo,
   descricao: vestigio.descricao,
   lacre: vestigio.lacre,
@@ -108,15 +115,21 @@ function criarCasosDeUsoDeVestigios({
 }) {
   const naWallet = (ator, chamada) => comWallet(chamada, { aoPerderSessao: () => aoPerderSessao(ator) });
 
-  const listarProcessos = () => unidade.vestigios.listarProcessos();
+  const visibilidade = (origem) => ({ agora, origem });
 
-  async function listarVestigios() {
-    return (await unidade.vestigios.listar()).map(paraVestigioDaApi);
+  async function listarProcessos({ ator, origem = {} } = {}) {
+    await registrarConsultaExterna(unidade, ator, { entidade: 'processos', permitida: true, origem });
+    return unidade.vestigios.listarProcessos({ escopo: escopoDeLeitura(ator, agora) });
+  }
+
+  async function listarVestigios({ ator, origem = {} } = {}) {
+    await registrarConsultaExterna(unidade, ator, { entidade: 'vestigios', permitida: true, origem });
+    return (await unidade.vestigios.listar({ escopo: escopoDeLeitura(ator, agora) })).map(paraVestigioDaApi);
   }
 
   /** DP-7: o laudo vigente (versão, hash e instante); o texto só sai em `listarLaudos`. */
-  async function obterVestigio({ id }) {
-    const vestigio = await exigirVestigio(unidade, id);
+  async function obterVestigio({ ator, id, origem = {} }) {
+    const vestigio = await exigirVestigioVisivel(unidade, ator, id, visibilidade(origem));
     const vigente = await unidade.custodia.buscarLaudoVigente(vestigio.id);
     return {
       ...paraVestigioDaApi(vestigio),
@@ -125,9 +138,10 @@ function criarCasosDeUsoDeVestigios({
   }
 
   /** DP-7: todas as versões confirmadas pelo ledger (RN05: nenhuma é sobrescrita), da mais antiga à mais nova. */
-  async function listarLaudos({ ator, id }) {
+  async function listarLaudos({ ator, id, origem = {} }) {
     exigirPermissao(ator, 'verificar');
-    const vestigio = await exigirVestigio(unidade, id);
+    // PONTO DE EXTENSÃO (RN-T05): a regra futura de quem lê o texto do laudo entra aqui, depois da visibilidade do vestígio.
+    const vestigio = await exigirVestigioVisivel(unidade, ator, id, visibilidade(origem));
     const confirmados = await unidade.custodia.listarLaudosConfirmados(vestigio.id);
     return confirmados.map((laudo, indice) => ({
       versao: laudo.versao, hashLaudo: laudo.hashLaudo, conteudo: laudo.conteudo,
@@ -136,8 +150,8 @@ function criarCasosDeUsoDeVestigios({
   }
 
   /** Linha do tempo a partir do MySQL; cada item diz se o ledger já confirmou (RF15/RF53). */
-  async function linhaDoTempo({ id }) {
-    const vestigio = await exigirVestigio(unidade, id);
+  async function linhaDoTempo({ ator, id, origem = {} }) {
+    const vestigio = await exigirVestigioVisivel(unidade, ator, id, visibilidade(origem));
     const operacoes = (await unidade.ledger.listarDoVestigio(vestigio.id)).filter((operacao) => operacao.estado !== 'FALHA');
     const autores = new Map();
     const autorDe = async (intervenienteId) => {
@@ -217,7 +231,8 @@ function criarCasosDeUsoDeVestigios({
       throw new ErroAplicacao(422, 'HASH_DIVERGENTE', 'O hash informado não corresponde aos dados do vestígio.');
     }
     const processo = await unidade.vestigios.buscarProcessoPorId(dados.processoId);
-    if (!processo) throw requisicaoInvalida('Selecione um processo válido.');
+    // Procedimento fora do vínculo tem a mesma resposta do inexistente: o Delegado não descobre procedimentos alheios.
+    if (!processo || !await atorEnxergaProcedimento(unidade, ator, processo.id, agora)) throw requisicaoInvalida('Selecione um processo válido.');
     const tipo = await unidade.vestigios.buscarTipoPorDescricao(dados.tipo);
     if (!tipo) throw requisicaoInvalida('Tipo de vestígio desconhecido.');
     dados.atributos = normalizarAtributos(tipo.categoria, dados.atributos);

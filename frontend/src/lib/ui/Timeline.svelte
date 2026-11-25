@@ -13,6 +13,7 @@
   // Cor e ícone do nó vêm do estado de destino, os mesmos da etiqueta de estado. Falha de integridade ou lacre divergente força o vermelho.
   const corDe = (estado) => (VISUAL_ESTADO[estado]?.classe ?? '').split(' ').find((c) => c.startsWith('text-')) ?? 'text-muted';
   const DETALHES = [
+    ['motivos', 'Motivos da recusa'],
     ['justificativa', 'Justificativa'],
     ['lacreEsperado', 'Lacre registrado'],
     ['lacreInformado', 'Lacre conferido'],
@@ -22,7 +23,7 @@
 </script>
 
 <ol class="relative space-y-5">
-  {#each eventos as evento (evento.seq)}
+  {#each eventos as evento, indice (evento.seq)}
     {@const ok = okDoEvento(evento.seq)}
     {@const comprometido = evento.detalhes?.lacreConferido === false}
     {@const falha = ok === false || comprometido}
@@ -30,7 +31,7 @@
     <li class="relative grid grid-cols-[auto_1fr] gap-x-3 sm:grid-cols-[7.5rem_auto_1fr]">
       <time class="hidden pt-0.5 text-right text-xs leading-snug text-muted sm:block" datetime={evento.em}>{formatarDataHora(evento.em)}</time>
       <div class="relative flex justify-center">
-        <span class="absolute bottom-[-1.25rem] top-7 w-px bg-border" aria-hidden="true"></span>
+        {#if indice < eventos.length - 1}<span class="absolute bottom-[-1.25rem] top-7 w-px bg-border" aria-hidden="true"></span>{/if}
         <span class={['relative z-10 grid h-7 w-7 place-items-center rounded-full border-2 border-current bg-surface', cor]}>
           <Icon nome={falha ? 'alert' : (VISUAL_ESTADO[evento.para]?.icone ?? 'check')} tamanho={14} />
         </span>
@@ -48,7 +49,7 @@
           <StatusBadge estado={evento.para} />
         </div>
         {#each DETALHES as [campo, rotulo]}
-          {#if evento.detalhes?.[campo]}<p class="mt-2 break-words rounded bg-surface-2 px-2 py-1 text-sm text-text"><span class="text-muted">{rotulo}:</span> {evento.detalhes[campo]}</p>{/if}
+          {#if evento.detalhes?.[campo]}<p class="mt-2 break-words rounded bg-surface-2 px-2 py-1 text-sm text-text"><span class="text-muted">{rotulo}:</span> {Array.isArray(evento.detalhes[campo]) ? evento.detalhes[campo].join('; ') : evento.detalhes[campo]}</p>{/if}
         {/each}
         {#if evento.detalhes?.transporte}
           <dl class="mt-2 grid grid-cols-1 gap-x-4 gap-y-0.5 rounded bg-surface-2 px-2 py-1 text-sm sm:grid-cols-2" aria-label="Dados de transporte">

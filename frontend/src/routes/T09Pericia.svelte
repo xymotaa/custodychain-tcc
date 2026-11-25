@@ -267,7 +267,7 @@
         <Textarea rotulo="Justificativa do rompimento do lacre" bind:value={texto} obrigatorio erro={erroForm} ajuda="Mínimo de 10 caracteres." />
       {:else if acaoAberta === 'resselar'}
         <p class="text-sm text-muted">Registre o número do novo lacre aplicado depois da perícia. A Central conferirá este número ao receber o vestígio.</p>
-        <Input rotulo="Número do novo lacre" bind:value={texto} obrigatorio erro={erroForm} autocomplete="off" placeholder="Ex.: LAC-3001" />
+        <Input rotulo="Número do novo lacre" maiusculas bind:value={texto} obrigatorio erro={erroForm} autocomplete="off" placeholder="Ex.: LAC-3001" />
       {:else if acaoAberta === 'emitirLaudo'}
         <p class="text-sm text-muted">O laudo fica registrado com o seu hash. Uma nova versão não apaga a anterior.</p>
         <Textarea rotulo="Conclusão do laudo" bind:value={texto} obrigatorio erro={erroForm} />

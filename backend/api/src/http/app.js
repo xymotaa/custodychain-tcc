@@ -52,7 +52,7 @@ function exigirJsonNasEscritas(req, res, next) {
  */
 function criarApp({
   casosDeUsoDeSessao, casosDeUsoDeUsuarios, casosDeUsoDeTrocaDeSenha, casosDeUsoDeOperacoes,
-  casosDeUsoDeVestigios, casosDeUsoDeCustodia, casosDoArquivo, casosDeUsoDeAnexos, casosDoVerificador, limiteDeAnexoBytes = LIMITE_PADRAO_DE_ANEXO_BYTES,
+  casosDeUsoDeVestigios, casosDeUsoDeCustodia, casosDoArquivo, casosDeUsoDeAnexos, casosDoVerificador, casosDeUsoDeVinculos, limiteDeAnexoBytes = LIMITE_PADRAO_DE_ANEXO_BYTES,
   cookieSeguro = false, registrarErro = console.error,
 }) {
   const app = express();
@@ -131,9 +131,9 @@ function criarApp({
     }));
 
     app.post('/api/usuarios', autenticada(), rota(async (req, res) => {
-      const { login, nome, perfil, cargo, senha } = corpoDaRequisicao(req);
+      const { login, nome, perfil, cargo, instituicao, matricula, senha } = corpoDaRequisicao(req);
       const { ator, origem } = req.contexto;
-      res.status(202).json(await casosDeUsoDeUsuarios.criarUsuario({ ator, login, nome, perfil, cargo, senha, origem }));
+      res.status(202).json(await casosDeUsoDeUsuarios.criarUsuario({ ator, login, nome, perfil, cargo, instituicao, matricula, senha, origem }));
     }));
 
     app.post('/api/usuarios/:id/revogar-permissao', autenticada(), rota(async (req, res) => {
@@ -148,6 +148,23 @@ function criarApp({
     }));
   }
 
+  if (casosDeUsoDeVinculos) {
+    // Vínculo do usuário (externo ou delegado) ao procedimento: só o administrador (gerirVinculos).
+    app.get('/api/usuarios/:id/vinculos', autenticada(), rota(async (req, res) => {
+      res.json({ vinculos: await casosDeUsoDeVinculos.listar({ ator: req.contexto.ator, usuarioId: req.params.id }) });
+    }));
+
+    app.post('/api/usuarios/:id/vinculos', autenticada(), rota(async (req, res) => {
+      const { ator, origem } = req.contexto;
+      res.status(201).json({ vinculo: await casosDeUsoDeVinculos.conceder({ ator, usuarioId: req.params.id, entrada: corpoDaRequisicao(req), origem }) });
+    }));
+
+    app.post('/api/usuarios/:id/vinculos/:vinculoId/revogar', autenticada(), rota(async (req, res) => {
+      const { ator, origem } = req.contexto;
+      res.json({ vinculo: await casosDeUsoDeVinculos.revogar({ ator, usuarioId: req.params.id, vinculoId: req.params.vinculoId, origem }) });
+    }));
+  }
+
   if (casosDeUsoDeOperacoes) {
     // Leitura do próprio resultado: o usuário com troca de senha pendente precisa acompanhar a rotação.
     app.get('/api/operacoes/:operationId', autenticada({ aceitaSenhaProvisoria: true }), rota(async (req, res) => {
@@ -157,25 +174,29 @@ function criarApp({
 
   if (casosDeUsoDeVestigios) {
     // Leituras: qualquer usuário autenticado (o painel e as listas dependem delas, como no mock).
-    app.get('/api/processos', autenticada(), rota(async (_req, res) => {
-      res.json({ processos: await casosDeUsoDeVestigios.listarProcessos() });
+    // Quem é sujeito a vínculo (externo, delegado) só recebe o que está vinculado; cada leitura sua entra na trilha (RN-T10).
+    app.get('/api/processos', autenticada(), rota(async (req, res) => {
+      const { ator, origem } = req.contexto;
+      res.json({ processos: await casosDeUsoDeVestigios.listarProcessos({ ator, origem }) });
     }));
 
-    app.get('/api/vestigios', autenticada(), rota(async (_req, res) => {
-      res.json({ vestigios: await casosDeUsoDeVestigios.listarVestigios() });
+    app.get('/api/vestigios', autenticada(), rota(async (req, res) => {
+      const { ator, origem } = req.contexto;
+      res.json({ vestigios: await casosDeUsoDeVestigios.listarVestigios({ ator, origem }) });
     }));
 
     app.get('/api/vestigios/:id', autenticada(), rota(async (req, res) => {
-      res.json({ vestigio: await casosDeUsoDeVestigios.obterVestigio({ id: req.params.id }) });
+      const { ator, origem } = req.contexto;
+      res.json({ vestigio: await casosDeUsoDeVestigios.obterVestigio({ ator, id: req.params.id, origem }) });
     }));
 
     // DP-7: o texto do laudo só sai para os perfis de verificar (o Coletor não lê).
     app.get('/api/vestigios/:id/laudos', autenticada(), rota(async (req, res) => {
-      res.json({ laudos: await casosDeUsoDeVestigios.listarLaudos({ ator: req.contexto.ator, id: req.params.id }) });
+      res.json({ laudos: await casosDeUsoDeVestigios.listarLaudos({ ator: req.contexto.ator, id: req.params.id, origem: req.contexto.origem }) });
     }));
 
     app.get('/api/vestigios/:id/linha-do-tempo', autenticada(), rota(async (req, res) => {
-      res.json({ eventos: await casosDeUsoDeVestigios.linhaDoTempo({ id: req.params.id }) });
+      res.json({ eventos: await casosDeUsoDeVestigios.linhaDoTempo({ ator: req.contexto.ator, id: req.params.id, origem: req.contexto.origem }) });
     }));
 
     app.post('/api/vestigios', autenticada(), rota(async (req, res) => {
@@ -206,7 +227,7 @@ function criarApp({
   if (casosDoArquivo) {
     // Pesquisa paginada; os filtros chegam como query string e são validados no caso de uso.
     app.get('/api/arquivo', autenticada(), rota(async (req, res) => {
-      res.json(await casosDoArquivo.consultar({ ator: req.contexto.ator, filtros: req.query }));
+      res.json(await casosDoArquivo.consultar({ ator: req.contexto.ator, filtros: req.query, origem: req.contexto.origem }));
     }));
   }
 
@@ -217,7 +238,7 @@ function criarApp({
     }));
 
     app.get('/api/vestigios/:id/integridade', autenticada(), rota(async (req, res) => {
-      res.json(await casosDoVerificador.verificarIntegridade({ ator: req.contexto.ator, id: req.params.id }));
+      res.json(await casosDoVerificador.verificarIntegridade({ ator: req.contexto.ator, id: req.params.id, origem: req.contexto.origem }));
     }));
   }
 

@@ -21,10 +21,29 @@ const comPilha = async (opcoes, corpo) => {
   try { await corpo(pilha); } finally { await pilha.fechar(); }
 };
 
+const PROCESSOS_DO_VINCULO_PADRAO = ['1', '2', '3', '4'];
+const DOCUMENTO_DE_TESTE = Object.freeze({ tipo: 'PORTARIA', numero: '1/2026', nome: 'portaria.pdf', tamanho: 10, sha256: 'c'.repeat(64) });
+
+/**
+ * Concede, direto no banco em memória, o vínculo vigente do usuário aos procedimentos. Quem é sujeito a vínculo (Juiz, Delegado)
+ * não enxerga nada sem ele; os testes do ciclo de custódia só querem o usuário operando, então vinculam por aqui. Os testes
+ * das ROTAS de vínculo (vinculos.test.js) usam a API.
+ */
+async function vincularDiretamente(api, usuarioId, processos = PROCESSOS_DO_VINCULO_PADRAO) {
+  for (const processoId of processos) {
+    await api.banco.unidade.vinculos.inserir({
+      intervenienteId: usuarioId, processoId, documento: DOCUMENTO_DE_TESTE, concedidoPorId: api.admin.id, concedidoEm: new Date(api.relogio.agora),
+    });
+  }
+}
+
 /** Cria o usuário pelo admin, troca a senha provisória e devolve o cookie já liberado. */
-async function usuarioPronto(api, cookieAdmin, login, perfil, nome = 'Fulano de Tal', cargo = perfil === 'externo' ? 'JUIZ' : undefined) {
-  const criado = await api.chamar('POST', '/api/usuarios', { corpo: { nome, senha: SENHA_INICIAL, login, perfil, cargo }, cookie: cookieAdmin });
+async function usuarioPronto(
+  api, cookieAdmin, login, perfil, nome = 'Fulano de Tal', cargo = perfil === 'externo' ? 'JUIZ' : undefined, { vincular = true, instituicao } = {},
+) {
+  const criado = await api.chamar('POST', '/api/usuarios', { corpo: { nome, senha: SENHA_INICIAL, login, perfil, cargo, instituicao }, cookie: cookieAdmin });
   assert.equal(criado.status, 202, JSON.stringify(criado.corpo));
+  if (vincular && (perfil === 'externo' || cargo === 'DELEGADO')) await vincularDiretamente(api, criado.corpo.usuario.id);
   await api.drenar();
   const cookie = await api.cookieDeEntrada(login, SENHA_INICIAL);
   const troca = await api.chamar('POST', '/api/sessao/senha', { corpo: { senhaAtual: SENHA_INICIAL, novaSenha: NOVA_SENHA }, cookie });
@@ -48,5 +67,5 @@ const cadastrar = (api, cookie, entrada = entradaDe()) => api.chamar('POST', '/a
 const ativoNoLedger = async (api, assetRef) => JSON.parse(await api.ledger.avaliar('LerAtivo', assetRef));
 
 module.exports = {
-  SENHA_INICIAL, NOVA_SENHA, ATRIBUTOS_DO_CELULAR, DESCRICAO, LACRE, LOCAL_DA_COLETA, DATA_HORA_DA_COLETA, comPilha, usuarioPronto, cenario, entradaDe, cadastrar, ativoNoLedger,
+  vincularDiretamente, DOCUMENTO_DE_TESTE, PROCESSOS_DO_VINCULO_PADRAO, SENHA_INICIAL, NOVA_SENHA, ATRIBUTOS_DO_CELULAR, DESCRICAO, LACRE, LOCAL_DA_COLETA, DATA_HORA_DA_COLETA, comPilha, usuarioPronto, cenario, entradaDe, cadastrar, ativoNoLedger,
 };

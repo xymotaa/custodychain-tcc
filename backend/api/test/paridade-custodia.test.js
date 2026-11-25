@@ -9,7 +9,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { TRANSICOES, ESTADOS_DO_VESTIGIO, ETAPA_E_FASE_POR_ESTADO, estadoAposRecebimento } = require('../src/domain/estadosDoVestigio');
-const { ACOES_POR_PERFIL } = require('../src/domain/permissoes');
+const { ACOES_POR_PERFIL, ACOES_POR_CARGO } = require('../src/domain/permissoes');
+const { TIPOS_DE_DESTINACAO, TIPO_DE_DESTINACAO_ANTERIOR, TIPOS_QUE_O_DELEGADO_DETERMINA, podeDecidirDestinacao } = require('../src/domain/destinacao');
+const { MOTIVOS_DE_RECUSA, ROTULO_DO_MOTIVO_DE_RECUSA } = require('../src/domain/recusa');
+const { CARGOS, ROTULO_DO_CARGO, INSTITUICOES } = require('../src/domain/cargos');
 const { hashDosVestigios, hashDoLaudo, lacresConferem } = require('../src/domain/laudo');
 const politica = require('../../chaincode-custodychain/lib/politicaDeCustodia');
 const { EVENTOS } = require('../src/domain/tiposDeOperacao');
@@ -85,11 +88,51 @@ test('toda ação de permissions.js existe em policy.js com os mesmos perfis, e 
   }
 });
 
-test('D3: a destinação é solicitada pela Central e aprovada somente por quem a matriz do documento v3.0 autoriza (Admin e Externo)', () => {
+test('D3: a Central solicita; o teto de quem autoriza é EXTERNO e COLETOR (Delegado) na API, no frontend e no chaincode; o ADMIN não decide', () => {
   assert.deepEqual(ACOES_POR_PERFIL.solicitarDestinacao, ['CUSTODIA']);
-  assert.deepEqual([...ACOES_POR_PERFIL.autorizarDestinacao].sort(), ['EXTERNO']);
-  assert.deepEqual([...politica.OPERACOES.DESTINACAO_APROVAR.perfis].sort(), ['EXTERNO']);
-  assert.deepEqual([...politica.OPERACOES.DESTINACAO_RECUSAR.perfis].sort(), ['EXTERNO']);
+  assert.deepEqual([...ACOES_POR_PERFIL.autorizarDestinacao].sort(), ['COLETOR', 'EXTERNO']);
+  assert.deepEqual([...politica.OPERACOES.DESTINACAO_APROVAR.perfis].sort(), ['COLETOR', 'EXTERNO']);
+  assert.deepEqual([...politica.OPERACOES.DESTINACAO_RECUSAR.perfis].sort(), ['COLETOR', 'EXTERNO']);
+  assert.deepEqual([...politica.PERFIS_QUE_AUTORIZAM_DESTINACAO].sort(), ['COLETOR', 'EXTERNO']);
+  assert.ok(!ACOES_POR_PERFIL.autorizarDestinacao.includes('ADMIN'));
+});
+
+test('paridade da API com o frontend: ações por cargo, rótulos e tipos que o delegado determina', async () => {
+  const front = await import('../../../frontend/src/lib/policy.js');
+  assert.deepEqual(ACOES_POR_CARGO, front.ACOES_POR_CARGO);
+  assert.deepEqual(TIPOS_QUE_O_DELEGADO_DETERMINA, front.TIPOS_QUE_O_DELEGADO_DETERMINA);
+  assert.deepEqual(CARGOS, front.CARGOS);
+  assert.deepEqual(ROTULO_DO_CARGO, front.ROTULO_CARGO);
+  assert.deepEqual(INSTITUICOES, front.INSTITUICOES);
+  // A decisão por cargo x procedimento x tipo é a mesma nas duas pontas, para todas as combinações.
+  for (const cargo of [...Object.values(CARGOS), undefined]) {
+    for (const procedimentoTipo of ['INQUERITO', 'PROCESSO']) {
+      for (const tipoDestinacao of [...TIPOS_DE_DESTINACAO, TIPO_DE_DESTINACAO_ANTERIOR]) {
+        assert.deepEqual(
+          podeDecidirDestinacao({ cargo, procedimentoTipo, tipoDestinacao }),
+          front.decisaoDeDestinacao({ cargo }, procedimentoTipo, tipoDestinacao), `${cargo} ${procedimentoTipo} ${tipoDestinacao}`,
+        );
+      }
+    }
+  }
+});
+
+test('paridade: tipos de destinação (API, frontend e chaincode) e motivos de recusa (API e frontend)', async () => {
+  const dominio = await import('../../../frontend/src/lib/domain/vestigio.js');
+  assert.deepEqual([...TIPOS_DE_DESTINACAO], [...dominio.TIPOS_DE_DESTINACAO]);
+  assert.equal(TIPO_DE_DESTINACAO_ANTERIOR, dominio.TIPO_DE_DESTINACAO_ANTERIOR);
+  assert.deepEqual([...politica.TIPOS_DE_DESTINACAO].sort(), [...TIPOS_DE_DESTINACAO, TIPO_DE_DESTINACAO_ANTERIOR].sort());
+  assert.deepEqual([...dominio.TIPOS_DE_DESTINACAO_DO_LEDGER].sort(), [...politica.TIPOS_DE_DESTINACAO].sort());
+  assert.deepEqual([...MOTIVOS_DE_RECUSA], [...dominio.MOTIVOS_DE_RECUSA]);
+  assert.deepEqual(ROTULO_DO_MOTIVO_DE_RECUSA, dominio.ROTULO_DO_MOTIVO_DE_RECUSA);
+  const { ROTULO_DESTINACAO } = await import('../../../frontend/src/lib/format.js');
+  assert.deepEqual(Object.keys(ROTULO_DESTINACAO).sort(), [...politica.TIPOS_DE_DESTINACAO].sort(), 'todo tipo do ledger tem rótulo na tela');
+});
+
+test('paridade: os tipos de documento do vínculo são os mesmos na API e no frontend', async () => {
+  const { TIPOS_DE_DOCUMENTO } = require('../src/application/vinculos');
+  const { TIPOS_DE_DOCUMENTO_DO_VINCULO } = await import('../../../frontend/src/lib/domain/vinculo.js');
+  assert.deepEqual([...TIPOS_DE_DOCUMENTO], [...TIPOS_DE_DOCUMENTO_DO_VINCULO]);
 });
 
 test('os códigos CC_* novos do chaincode estão no contrato de erros que o gateway e a outbox leem', () => {

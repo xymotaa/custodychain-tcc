@@ -24,8 +24,12 @@ export const ROTULO_EVENTO = Object.freeze({
 });
 
 export const ROTULO_DESTINACAO = Object.freeze({
+  TRANSFERENCIA_DEFINITIVA: 'Transferência definitiva',
   DESCARTE: 'Descarte',
-  RESTITUICAO: 'Restituição',
+  ANALISE_DESTRUTIVA: 'Análise destrutiva',
+  DEVOLUCAO_INTERESSADO: 'Devolução ao interessado',
+  OUTROS: 'Outros',
+  RESTITUICAO: 'Devolução ao interessado (anterior)',
 });
 
 export const rotuloEvento = (tipo) => ROTULO_EVENTO[tipo] ?? tipo;

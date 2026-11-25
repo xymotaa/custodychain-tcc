@@ -21,6 +21,8 @@
   import { relatorioDoProcesso, comprovanteDoVestigio } from '../lib/data/index.js';
   import { carregarVestigiosComContexto } from '../lib/data/consultas.js';
   import { rotuloEvento, formatarUtc, linhasDoTransporte, RESULTADO_DA_VERIFICACAO } from '../lib/format.js';
+  import { sujeitoAVinculo, ROTULO_PROCEDIMENTO } from '../lib/policy.js';
+  import { sessao } from '../lib/stores/session.js';
 
   let { params = {} } = $props();
 
@@ -105,7 +107,7 @@
         <dl class="grid gap-3 text-sm sm:grid-cols-3">
           <div><dt class="text-xs text-muted">Rótulo de evidência (RE)</dt><dd class="font-mono">{vestigio.rotuloRE}</dd></div>
           <div><dt class="text-xs text-muted">Rótulo de conjunto (RC)</dt><dd class="font-mono">{vestigio.rotuloRC}</dd></div>
-          <div><dt class="text-xs text-muted">Processo (pseudônimo)</dt><dd>{vestigio.processo}</dd></div>
+          <div><dt class="text-xs text-muted">Processo (pseudônimo)</dt><dd>{vestigio.processo}{#if vestigio.procedimentoTipo} <span class="text-muted">({ROTULO_PROCEDIMENTO[vestigio.procedimentoTipo]})</span>{/if}</dd></div>
           <div><dt class="text-xs text-muted">Tipo</dt><dd>{vestigio.tipo}</dd></div>
           <div><dt class="text-xs text-muted">Estado atual</dt><dd><StatusBadge estado={vestigio.estado} /></dd></div>
           {#if vestigio.dataHoraColeta}<div><dt class="text-xs text-muted">Coleta</dt><dd>{formatarUtc(vestigio.dataHoraColeta)}</dd></div>{/if}
@@ -180,6 +182,8 @@
     <Card><Skeleton linhas={4} /></Card>
   {:else if contexto.status === 'erro'}
     <Card><ErrorState mensagem={contexto.erro} ontentar={contexto.recarregar} /></Card>
+  {:else if sujeitoAVinculo($sessao) && contexto.dados.processos.length === 0}
+    <Card><EmptyState icone="lock" titulo="Nenhum procedimento vinculado" descricao="Solicite o vínculo ao administrador para gerar relatórios." /></Card>
   {:else}
     {@const { vestigios, processos, pseudonimoDe } = contexto.dados}
     {@const visiveis = processoId ? vestigios.filter((v) => v.processoId === processoId) : vestigios}
@@ -187,7 +191,7 @@
       <Card titulo="Relatório por processo" classe="nao-imprimir">
         <form onsubmit={gerarRelatorio} class="flex flex-wrap items-start gap-3" novalidate>
           <div class="min-w-64 flex-1">
-            <Select rotulo="Processo" opcoes={processos.map((p) => ({ valor: p.id, rotulo: p.pseudonimo }))} bind:value={processoId} erro={erroProcesso} obrigatorio />
+            <Select rotulo="Processo" opcoes={processos.map((p) => ({ valor: p.id, rotulo: p.tipo ? `${p.pseudonimo} (${ROTULO_PROCEDIMENTO[p.tipo]})` : p.pseudonimo }))} bind:value={processoId} erro={erroProcesso} obrigatorio />
           </div>
           <div class="mt-6"><Button tipo="submit" carregando={gerando} icone="clipboard-check">Gerar relatório</Button></div>
         </form>

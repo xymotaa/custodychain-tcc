@@ -20,6 +20,7 @@ const { criarCasosDeUsoDeCustodia } = require('./application/custodia');
 const { criarCasosDeUsoDeAnexos } = require('./application/anexos');
 const { criarCasosDeUsoDoArquivo } = require('./application/arquivo');
 const { criarCasosDoVerificador } = require('./application/verificador');
+const { criarCasosDeVinculos } = require('./application/vinculos');
 const { criarProjetores, criarProjetoresDeFalha } = require('./application/projetores');
 const { criarProcessadorDaOutbox, criarWorkerDaOutbox } = require('./application/outbox');
 const { criarApp } = require('./http/app');
@@ -74,6 +75,7 @@ function comporAplicacao({ config, pool, registrarErro = (linha) => console.erro
     casosDoArquivo: criarCasosDeUsoDoArquivo({ unidade }),
     casosDeUsoDeAnexos: criarCasosDeUsoDeAnexos({ armazem }),
     casosDoVerificador: criarCasosDoVerificador({ unidade, gateway, armazem }),
+    casosDeUsoDeVinculos: criarCasosDeVinculos({ unidade, armazem }),
     limiteDeAnexoBytes: config.anexos.limiteBytes,
     cookieSeguro: config.cookieSeguro,
     registrarErro,

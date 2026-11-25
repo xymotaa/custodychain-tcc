@@ -11,11 +11,12 @@
   import ErrorState from '../lib/ui/ErrorState.svelte';
   import EmptyState from '../lib/ui/EmptyState.svelte';
   import DataTable from '../lib/ui/DataTable.svelte';
+  import VinculosDoUsuario from '../lib/ui/VinculosDoUsuario.svelte';
   import SimuladoBadge from '../lib/ui/SimuladoBadge.svelte';
   import { criarCarga } from '../lib/ui/carga.svelte.js';
   import { avisar } from '../lib/ui/toast.js';
   import { listarUsuarios, criarUsuario, revogarPermissao, resetarSenha, suportaAdministracaoDeUsuarios } from '../lib/data/index.js';
-  import { PERFIS, ROTULO_PERFIL, CARGOS, ROTULO_CARGO } from '../lib/policy.js';
+  import { PERFIS, ROTULO_PERFIL, ROTULO_CARGO, ROTULO_INSTITUICAO, INSTITUICOES, CARGOS, CARGOS_POR_PERFIL, sujeitoAVinculo } from '../lib/policy.js';
   import { sessao } from '../lib/stores/session.js';
 
   const carga = criarCarga(listarUsuarios);
@@ -26,7 +27,7 @@
     { chave: 'cargo', rotulo: 'Cargo' },
   ];
   const opcoesPerfil = Object.values(PERFIS).map((p) => ({ valor: p, rotulo: ROTULO_PERFIL[p] }));
-  const opcoesCargo = Object.values(CARGOS).map((c) => ({ valor: c, rotulo: ROTULO_CARGO[c] }));
+  const opcoesInstituicao = Object.values(INSTITUICOES).map((i) => ({ valor: i, rotulo: ROTULO_INSTITUICAO[i] }));
 
   let aberto = $state(false);
   let nome = $state('');
@@ -34,10 +35,14 @@
   let senha = $state('');
   let perfil = $state('');
   let cargo = $state('');
+  let instituicao = $state('');
+  let matricula = $state('');
   let erro = $state('');
   let enviando = $state(false);
 
   // Ações administrativas (só no modo api): revogar a VC de permissão (RN17) e redefinir a senha (D1).
+  let alvoDosVinculos = $state(null);
+  let vinculosAberto = $state(false);
   let alvoDaRevogacao = $state(null);
   let revogarAberto = $state(false);
   let revogando = $state(false);
@@ -81,8 +86,21 @@
     }
   }
 
+  // Cargos que o perfil escolhido admite: Externo (obrigatório) e Coletor (Delegado, opcional); os demais perfis não têm cargo.
+  const regraDoPerfil = $derived(CARGOS_POR_PERFIL[perfil] ?? null);
+  const opcoesCargo = $derived((regraDoPerfil?.cargos ?? []).map((c) => ({ valor: c, rotulo: ROTULO_CARGO[c] })));
+
+  // Trocar o perfil descarta o cargo e a instituição escolhidos para o anterior.
+  $effect(() => {
+    perfil;
+    cargo = instituicao = '';
+  });
+  $effect(() => {
+    if (cargo !== CARGOS.ADVOGADO) instituicao = '';
+  });
+
   function abrir() {
-    nome = login = senha = perfil = cargo = erro = '';
+    nome = login = senha = perfil = cargo = instituicao = matricula = erro = '';
     aberto = true;
   }
 
@@ -92,13 +110,15 @@
       erro = 'Selecione o perfil.';
       return;
     }
-    if (perfil === PERFIS.EXTERNO && !cargo) {
+    if (regraDoPerfil?.obrigatorio && !cargo) {
       erro = 'Selecione o cargo do usuário externo.';
       return;
     }
     enviando = true;
     try {
-      await criarUsuario({ nome, login, senha, perfil, ...(perfil === PERFIS.EXTERNO ? { cargo } : {}) });
+      await criarUsuario({
+        nome, login, senha, perfil, ...(cargo && { cargo }), ...(instituicao && { instituicao }), ...(matricula.trim() && { matricula: matricula.trim() }),
+      });
       aberto = false;
       avisar('sucesso', 'Usuário criado. O perfil vem do cadastro e define o menu.');
       await carga.recarregar();
@@ -125,12 +145,15 @@
     <DataTable {colunas} linhas={carga.dados} rotuloTabela="Usuários" moldura={false}>
       {#snippet celula(u, coluna)}
         {#if coluna.chave === 'perfil'}{ROTULO_PERFIL[u.perfil]}
-        {:else if coluna.chave === 'cargo'}{u.cargo ? ROTULO_CARGO[u.cargo] : '—'}
+        {:else if coluna.chave === 'cargo'}{u.cargo ? ROTULO_CARGO[u.cargo] : '—'}{#if u.instituicao} <span class="text-muted">({u.instituicao})</span>{/if}
         {:else if coluna.chave === 'login'}<span class="font-mono text-xs">{u.login}</span>
         {:else if coluna.chave === 'nome'}{u.nome}{#if u.simulado !== false}<span class="ml-2"><SimuladoBadge /></span>{/if}{#if u.situacao === 'GERADO'}<span class="ml-2 text-xs text-muted">Ativação pendente</span>{/if}
         {:else}{u[coluna.chave]}{/if}
       {/snippet}
       {#snippet acoes(u)}
+        {#if sujeitoAVinculo(u)}
+          <Button tamanho="sm" variante="secundaria" onclick={() => { alvoDosVinculos = u; vinculosAberto = true; }}>Vínculos</Button>
+        {/if}
         {#if suportaAdministracaoDeUsuarios && u.situacao === 'ATIVO'}
           <Button tamanho="sm" variante="secundaria" onclick={() => { alvoDaRevogacao = u; revogarAberto = true; }}>Revogar permissão</Button>
           {#if u.id !== $sessao.id}<Button tamanho="sm" variante="secundaria" onclick={() => abrirReset(u)}>Redefinir senha</Button>{/if}
@@ -139,6 +162,8 @@
     </DataTable>
   {/if}
 </Card>
+
+{#if alvoDosVinculos}<VinculosDoUsuario bind:aberto={vinculosAberto} usuario={alvoDosVinculos} />{/if}
 
 <ConfirmDialog
   bind:aberto={revogarAberto}
@@ -168,9 +193,19 @@
     <Input rotulo="Usuário (login)" bind:value={login} autocomplete="off" obrigatorio />
     <Input rotulo="Senha" type="password" bind:value={senha} autocomplete="new-password" ajuda="Na demonstração, use apenas senhas fictícias." obrigatorio />
     <Select rotulo="Perfil" opcoes={opcoesPerfil} bind:value={perfil} obrigatorio />
-    {#if perfil === PERFIS.EXTERNO}
-      <Select rotulo="Cargo" opcoes={opcoesCargo} bind:value={cargo} ajuda="Somente o juiz aprova ou recusa destinação; os demais cargos consultam, verificam e geram relatório." obrigatorio />
+    {#if regraDoPerfil}
+      <Select
+        rotulo={regraDoPerfil.obrigatorio ? 'Cargo' : 'Cargo (opcional)'} opcoes={opcoesCargo} bind:value={cargo} obrigatorio={regraDoPerfil.obrigatorio}
+        placeholder={regraDoPerfil.obrigatorio ? 'Selecione…' : 'Agente coletor (sem cargo)'}
+        ajuda={perfil === PERFIS.EXTERNO
+          ? 'Magistrado decide a destinação; Ministério Público e Defesa consultam, verificam e geram relatório. O acesso depende dos vínculos a procedimentos.'
+          : 'O Delegado cadastra e movimenta, e decide a devolução ao interessado em inquérito. Sem cargo, é Agente coletor. O acesso do Delegado depende dos vínculos.'}
+      />
+      {#if cargo === CARGOS.ADVOGADO}
+        <Select rotulo="Instituição (opcional)" opcoes={opcoesInstituicao} bind:value={instituicao} placeholder="Não informada" />
+      {/if}
     {/if}
+    <Input rotulo="Matrícula (opcional)" bind:value={matricula} maxlength={30} autocomplete="off" />
     {#if erro}<p role="alert" class="text-sm font-medium text-danger">{erro}</p>{/if}
   </form>
   {#snippet rodape()}

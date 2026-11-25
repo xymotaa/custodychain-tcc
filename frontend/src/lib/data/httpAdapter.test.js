@@ -438,3 +438,43 @@ test('RF13/RF14: registrarEvento repassa os dados de transporte ao servidor', as
   await http.registrarEvento({ vestigioId: '1', tipo: 'transferir', destinoId: '2', transporte });
   assert.deepEqual(JSON.parse(chamadas[0].body), { tipo: 'transferir', destinoId: '2', transporte });
 });
+
+test('criarUsuario envia cargo, instituição e matrícula só quando informados', async () => {
+  falso(resposta(202, { usuario: { id: '9', login: 'defesa' }, operacoes: [] }), resposta(202, { usuario: { id: '10', login: 'pessoa' }, operacoes: [] }));
+  await http.criarUsuario({ nome: ' Davi ', login: 'defesa', senha: 'senha-longa-123', perfil: 'externo', cargo: 'ADVOGADO', instituicao: 'DPE', matricula: ' 77 ' });
+  assert.deepEqual(JSON.parse(chamadas[0].body), { nome: 'Davi', login: 'defesa', senha: 'senha-longa-123', perfil: 'externo', cargo: 'ADVOGADO', instituicao: 'DPE', matricula: '77' });
+  await http.criarUsuario({ nome: 'Pessoa', login: 'pessoa', senha: 'senha-longa-123', perfil: 'perito', matricula: '  ' });
+  assert.deepEqual(JSON.parse(chamadas[1].body), { nome: 'Pessoa', login: 'pessoa', senha: 'senha-longa-123', perfil: 'perito' });
+});
+
+test('vínculos: listar, conceder (envia o documento antes, pelo sha256) e revogar usam as rotas do administrador', async () => {
+  const vinculo = { id: '5', processoId: '1', pseudonimo: 'Caso Ipê', procedimentoTipo: 'PROCESSO', situacao: 'VIGENTE' };
+  const documento = { tipo: 'PORTARIA', numero: '1/2026', nome: 'portaria.pdf', tamanho: 3, sha256: 'a'.repeat(64) };
+  const arquivoDocumento = { arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer };
+  falso(resposta(200, { vinculos: [vinculo] }), resposta(201, { sha256: documento.sha256 }), resposta(201, { vinculo }), resposta(200, { vinculo: { id: '5', revogadoEm: 'x' } }));
+  assert.deepEqual(await http.listarVinculos('7'), [vinculo]);
+  assert.deepEqual([chamadas[0].url, chamadas[0].method], ['/api/usuarios/7/vinculos', 'GET']);
+
+  assert.deepEqual(await http.concederVinculo({ usuarioId: '7', processoId: '1', documento, arquivoDocumento, validaAte: '2999-01-01T00:00:00.000Z' }), vinculo);
+  assert.deepEqual([chamadas[1].url, chamadas[1].method], [`/api/anexos/${documento.sha256}`, 'PUT']);
+  assert.deepEqual([chamadas[2].url, chamadas[2].method], ['/api/usuarios/7/vinculos', 'POST']);
+  assert.deepEqual(JSON.parse(chamadas[2].body), { processoId: '1', documento, validaAte: '2999-01-01T00:00:00.000Z' });
+
+  assert.deepEqual(await http.revogarVinculo({ usuarioId: '7', vinculoId: '5' }), { id: '5', revogadoEm: 'x' });
+  assert.deepEqual([chamadas[3].url, chamadas[3].method], ['/api/usuarios/7/vinculos/5/revogar', 'POST']);
+});
+
+test('vínculo: sem o arquivo do documento nada é enviado; erro da API chega legível', async () => {
+  falso();
+  await assert.rejects(http.concederVinculo({ usuarioId: '7', processoId: '1', documento: { sha256: 'a'.repeat(64) } }), /arquivo do documento não está disponível/);
+  assert.equal(chamadas.length, 0);
+  falso(resposta(409, { codigo: 'VINCULO_JA_VIGENTE', mensagem: 'Este usuário já tem vínculo vigente com o procedimento.' }));
+  await assert.rejects(http.revogarVinculo({ usuarioId: '7', vinculoId: '5' }), (erro) => erro.codigo === 'VINCULO_JA_VIGENTE' && /já tem vínculo vigente/.test(erro.message));
+});
+
+test('recusa e destinação passam os campos novos sem alteração (a API valida; o adaptador não os reescreve)', async () => {
+  const pedido = { vestigioId: '3', tipo: 'recusar', motivos: ['FAV_ILEGIVEL'], detalhamento: 'borrado' };
+  falso(resposta(202, { operationId: 'op1' }), resposta(200, { estado: 'PUBLICADO' }), resposta(200, { vestigio: { estado: 'Coletado' } }));
+  assert.equal((await http.registrarEvento(pedido)).para, 'Coletado');
+  assert.deepEqual(JSON.parse(chamadas[0].body), { tipo: 'recusar', motivos: ['FAV_ILEGIVEL'], detalhamento: 'borrado' });
+});

@@ -3,13 +3,17 @@
 // Implementa o mesmo contrato de lib/data/index.js que a API real implementará.
 import { ler, gravar } from './armazenamento.js';
 import { construirSeeds } from './seeds.js';
-import { aplicarEvento, conferirLacreDaRemessa, criarVestigio, verificar, adulterarNoBanco, listarLaudosDoVestigio, reunirPartesDoComprovante, consultarArquivo as consultarArquivoNaBase } from './mockCore.js';
+import {
+  aplicarEvento, conferirLacreDaRemessa, criarVestigio, verificar, adulterarNoBanco, listarLaudosDoVestigio, reunirPartesDoComprovante,
+  consultarArquivo as consultarArquivoNaBase, processoVisivel, obterVisivel, comProcedimento,
+} from './mockCore.js';
 import { definirSessao, limparSessao, usuarioLogado } from '../stores/session.js';
-import { pode, PERFIS, CARGOS } from '../policy.js';
+import { pode, CARGOS_POR_PERFIL, INSTITUICOES, sujeitoAVinculo } from '../policy.js';
 import { montarComprovante, montarRelatorioDoProcesso } from './relatorios.js';
 
-// v4: a base anterior (sem os atributos por tipo de vestígio) é descartada sozinha ao abrir a demonstração.
-const CHAVE_BASE = 'cc.mock.base.v4';
+// v5: a base anterior (sem vínculos, tipo do procedimento e destinação da Res. 478) é descartada sozinha ao abrir a demonstração.
+// O mock NÃO grava o log de consultas externas (RN-T10): ele existe só na API real, e a demonstração o declara como simulado.
+const CHAVE_BASE = 'cc.mock.base.v5';
 let latenciaMs = 300; // deixa os estados de carregamento visíveis na demonstração
 
 export const configurarLatencia = (ms) => {
@@ -50,16 +54,13 @@ export async function logout() {
   limparSessao();
 }
 
-export const listarProcessos = () => comBase((b) => b.db.processos);
+// Quem é sujeito a vínculo (Externo, Delegado) só vê o que está vinculado a ele; a lista nunca dá erro, só vem vazia.
+export const listarProcessos = () => comBase((b) => b.db.processos.filter((p) => processoVisivel(b, usuarioLogado(), p.id, agora())));
 
-export const listarVestigios = () => comBase((b) => b.db.vestigios);
+export const listarVestigios = () =>
+  comBase((b) => b.db.vestigios.filter((v) => processoVisivel(b, usuarioLogado(), v.processoId, agora())).map((v) => comProcedimento(b, v)));
 
-export const obterVestigio = (id) =>
-  comBase((b) => {
-    const vestigio = b.db.vestigios.find((v) => v.id === id);
-    if (!vestigio) throw new Error('Vestígio não encontrado.');
-    return vestigio;
-  });
+export const obterVestigio = (id) => comBase((b) => comProcedimento(b, obterVisivel(b, id, usuarioLogado(), agora())));
 
 export const cadastrarVestigio = (entrada) => comBase((b) => criarVestigio(b, viaRede(entrada), usuarioLogado(), agora()));
 
@@ -80,7 +81,7 @@ export const comprovanteDoVestigio = (vestigioId) =>
 /** C4/T-08: relatório de um processo, com um resumo por vestígio. */
 export const relatorioDoProcesso = (processoId) =>
   comBase(async (b) => {
-    const processo = b.db.processos.find((p) => p.id === processoId);
+    const processo = b.db.processos.find((p) => p.id === processoId && processoVisivel(b, usuarioLogado(), p.id, agora()));
     if (!processo) throw new Error('Processo não encontrado.');
     const geradoEm = agora();
     const comprovantes = [];
@@ -90,9 +91,15 @@ export const relatorioDoProcesso = (processoId) =>
     return montarRelatorioDoProcesso({ processo, comprovantes, geradoEm, simulado: true });
   });
 
-export const linhaDoTempo = (vestigioId) => comBase((b) => b.db.eventos[vestigioId] ?? []);
+export const linhaDoTempo = (vestigioId) => comBase((b) => {
+  obterVisivel(b, vestigioId, usuarioLogado(), agora());
+  return b.db.eventos[vestigioId] ?? [];
+});
 
-export const verificarIntegridade = (vestigioId) => comBase((b) => verificar(b, vestigioId));
+export const verificarIntegridade = (vestigioId) => comBase((b) => {
+  obterVisivel(b, vestigioId, usuarioLogado(), agora());
+  return verificar(b, vestigioId);
+});
 
 /** Candidatos a destinatário: usuários que podem receber, menos quem está logado. */
 export const listarDestinatarios = () =>
@@ -102,17 +109,100 @@ export const consultarArquivo = (filtros) => comBase((b) => consultarArquivoNaBa
 
 export const listarUsuarios = () => comBase((b) => b.db.usuarios.map(semSenha));
 
-export const criarUsuario = ({ nome, login: nomeLogin, senha, perfil, cargo }) =>
+/** Mesma regra de cargos.js da API: cargo por perfil, instituição só para a defesa, matrícula opcional. */
+function exigirCargoValido({ perfil, cargo, instituicao }) {
+  const regra = CARGOS_POR_PERFIL[perfil];
+  if (!regra) {
+    if (cargo || instituicao) throw new Error('Este perfil não tem cargo.');
+    return;
+  }
+  if (!cargo) {
+    if (regra.obrigatorio) throw new Error('Informe o cargo do usuário externo (magistrado, ministério público ou defesa).');
+    if (instituicao) throw new Error('A instituição só se aplica à defesa.');
+    return;
+  }
+  if (!regra.cargos.includes(cargo)) throw new Error('Cargo inválido para o perfil.');
+  if (instituicao && cargo !== 'ADVOGADO') throw new Error('A instituição só se aplica à defesa.');
+  if (instituicao && !Object.values(INSTITUICOES).includes(instituicao)) throw new Error('Instituição inválida (OAB ou DPE).');
+}
+
+export const criarUsuario = ({ nome, login: nomeLogin, senha, perfil, cargo, instituicao, matricula }) =>
   comBase((b) => {
     const ator = usuarioLogado();
     if (!pode(ator.perfil, 'gerirUsuarios')) throw new Error('Somente o administrador gerencia usuários.');
     if (![nome, nomeLogin, senha].every((t) => t?.trim())) throw new Error('Preencha nome, login e senha.');
     if (b.db.usuarios.some((u) => u.login === nomeLogin.trim())) throw new Error('Este login já está em uso.');
-    if (perfil === PERFIS.EXTERNO && !Object.values(CARGOS).includes(cargo)) throw new Error('Informe o cargo do usuário externo.');
-    if (perfil !== PERFIS.EXTERNO && cargo) throw new Error('O cargo só existe para o perfil Órgão externo.');
-    const usuario = { id: `u-${b.db.usuarios.length + 1}-${Date.now().toString(36)}`, nome: nome.trim(), login: nomeLogin.trim(), senha, perfil, ...(cargo ? { cargo } : {}) };
+    exigirCargoValido({ perfil, cargo, instituicao });
+    const usuario = {
+      id: `u-${b.db.usuarios.length + 1}-${Date.now().toString(36)}`, nome: nome.trim(), login: nomeLogin.trim(), senha, perfil,
+      ...(cargo ? { cargo } : {}), ...(instituicao ? { instituicao } : {}), ...(matricula?.trim() ? { matricula: matricula.trim() } : {}),
+    };
     b.db.usuarios.push(usuario);
     return semSenha(usuario);
+  });
+
+// Vínculos (só o administrador). O mock guarda nome, tamanho e hash do documento, como a API; não há envio de arquivo.
+
+function exigirAdministradorDeVinculos() {
+  const ator = usuarioLogado();
+  if (!pode(ator.perfil, 'gerirVinculos')) throw new Error('Seu perfil não tem permissão para esta ação.');
+  return ator;
+}
+
+function exigirUsuarioSujeitoAVinculo(b, usuarioId) {
+  const usuario = b.db.usuarios.find((u) => u.id === usuarioId);
+  if (!usuario) throw new Error('Usuário não encontrado.');
+  if (!sujeitoAVinculo(usuario)) throw new Error('Só o usuário externo ou o delegado tem vínculo com procedimento.');
+  return usuario;
+}
+
+const paraVinculoDaTela = (b, vinculo, instante) => {
+  const processo = b.db.processos.find((p) => p.id === vinculo.processoId);
+  return {
+    id: vinculo.id, processoId: vinculo.processoId, pseudonimo: processo.pseudonimo, procedimentoTipo: processo.tipo, documento: vinculo.documento,
+    validaAte: vinculo.validaAte, situacao: vinculo.validaAte && Date.parse(vinculo.validaAte) <= Date.parse(instante) ? 'VENCIDO' : 'VIGENTE',
+    concedidoEm: vinculo.concedidoEm, concedidoPorNome: b.db.usuarios.find((u) => u.id === vinculo.concedidoPorId)?.nome ?? null,
+  };
+};
+
+export const listarVinculos = (usuarioId) =>
+  comBase((b) => {
+    exigirAdministradorDeVinculos();
+    exigirUsuarioSujeitoAVinculo(b, usuarioId);
+    return (b.db.vinculos ?? []).filter((v) => v.usuarioId === usuarioId && !v.revogadoEm).map((v) => paraVinculoDaTela(b, v, agora()));
+  });
+
+export const concederVinculo = ({ usuarioId, processoId, documento, validaAte }) =>
+  comBase((b) => {
+    const ator = exigirAdministradorDeVinculos();
+    exigirUsuarioSujeitoAVinculo(b, usuarioId);
+    if (!b.db.processos.some((p) => p.id === processoId)) throw new Error('Selecione um processo válido.');
+    if (!documento?.nome?.trim() || !documento.sha256 || !documento.tipo) throw new Error('Informe o documento do vínculo.');
+    const instante = agora();
+    if (validaAte && Date.parse(validaAte) <= Date.parse(instante)) throw new Error('A validade do vínculo deve estar no futuro.');
+    const vinculos = (b.db.vinculos ??= []);
+    const atual = vinculos.find((v) => v.usuarioId === usuarioId && v.processoId === processoId && !v.revogadoEm);
+    if (atual && !(atual.validaAte && Date.parse(atual.validaAte) <= Date.parse(instante))) {
+      throw new Error('Este usuário já tem vínculo vigente com o procedimento. Revogue-o antes de conceder outro.');
+    }
+    if (atual) atual.revogadoEm = instante; // o vencido é revogado e o novo é criado (como na API)
+    const vinculo = {
+      id: `vn-${vinculos.length + 1}`, usuarioId, processoId, validaAte: validaAte ?? null, concedidoPorId: ator.id, concedidoEm: instante, revogadoEm: null,
+      documento: { tipo: documento.tipo, numero: documento.numero?.trim() || null, nome: documento.nome, tamanho: documento.tamanho, sha256: documento.sha256 },
+    };
+    vinculos.push(vinculo);
+    return paraVinculoDaTela(b, vinculo, instante);
+  });
+
+export const revogarVinculo = ({ usuarioId, vinculoId }) =>
+  comBase((b) => {
+    exigirAdministradorDeVinculos();
+    exigirUsuarioSujeitoAVinculo(b, usuarioId);
+    const vinculo = (b.db.vinculos ?? []).find((v) => v.id === vinculoId && v.usuarioId === usuarioId);
+    if (!vinculo) throw new Error('Vínculo não encontrado.');
+    if (vinculo.revogadoEm) throw new Error('Este vínculo já foi revogado.');
+    vinculo.revogadoEm = agora();
+    return { id: vinculo.id, revogadoEm: vinculo.revogadoEm };
   });
 
 // Operações exclusivas da demonstração (não existem no contrato da API real).

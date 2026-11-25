@@ -12,7 +12,7 @@
   import { criarCarga } from '../lib/ui/carga.svelte.js';
   import { carregarVestigiosComContexto } from '../lib/data/consultas.js';
   import { ESTADOS } from '../lib/domain/estados.js';
-  import { pendenciasDoPerfil, pode } from '../lib/policy.js';
+  import { pendenciasDoUsuario, podeUsuario, sujeitoAVinculo } from '../lib/policy.js';
   import { sessao } from '../lib/stores/session.js';
   import { rotuloAncoragem } from '../lib/format.js';
 
@@ -28,9 +28,10 @@
   ];
 
   const contagem = (vestigios, estado) => vestigios.filter((v) => v.estado === estado).length;
-  const pendencias = $derived(carga.dados ? pendenciasDoPerfil($sessao.perfil, $sessao.id, carga.dados.vestigios, $sessao.cargo) : []);
+  const pendencias = $derived(carga.dados ? pendenciasDoUsuario($sessao, carga.dados.vestigios) : []);
   const comPendencia = $derived(pendencias.filter((p) => p.vestigios.length > 0));
-  const podeVerificar = $derived(pode($sessao.perfil, 'verificar'));
+  const podeVerificar = $derived(podeUsuario($sessao, 'verificar'));
+  const limitadoPorVinculo = $derived(sujeitoAVinculo($sessao));
 </script>
 
 <PageHeader titulo="Painel" />
@@ -39,9 +40,16 @@
   <Card titulo="Carregando"><Skeleton linhas={4} /></Card>
 {:else if carga.status === 'erro'}
   <Card><ErrorState mensagem={carga.erro} ontentar={carga.recarregar} /></Card>
+{:else if limitadoPorVinculo && carga.dados.processos.length === 0}
+  <Card>
+    <EmptyState icone="lock" titulo="Nenhum procedimento vinculado" descricao="Solicite o vínculo ao administrador. Você só enxerga os procedimentos aos quais está vinculado." />
+  </Card>
 {:else}
-  {@const { vestigios, nomeDe, pseudonimoDe } = carga.dados}
+  {@const { vestigios, processos, nomeDe, pseudonimoDe } = carga.dados}
   <div class="space-y-4">
+    {#if limitadoPorVinculo}
+      <p class="text-sm text-muted">Acesso limitado a {processos.length} {processos.length === 1 ? 'procedimento' : 'procedimentos'}.</p>
+    {/if}
     <Card titulo="Pendências do seu perfil" semPadding>
       {#if comPendencia.length === 0}
         <div class="p-3"><EmptyState icone="check" titulo="Nenhuma pendência" descricao="Não há itens aguardando ação do seu perfil neste momento." /></div>

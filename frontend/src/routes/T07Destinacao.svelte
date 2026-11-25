@@ -1,12 +1,14 @@
 <!-- Autoria: Lucas Barros Mota (2026) -->
-<!-- T-07 Destinação final (D3, duas etapas). A Central SOLICITA anexando a decisão judicial; Administrador ou Órgão
-     externo, sempre outra pessoa (RN16), APROVA ou RECUSA. Descartar/restituir refere-se ao vestígio FÍSICO: o registro
-     digital e os anexos permanecem (RN11). -->
+<!-- T-07 Destinação final (D3, duas etapas; tipos da Res. 478 do CNJ). A Central SOLICITA anexando a decisão judicial e os
+     dados do encerramento; o magistrado (ou, no inquérito e só na devolução ao interessado, o delegado), sempre outra pessoa
+     (RN16), APROVA ou RECUSA. MP e Defesa só consultam. A destinação refere-se ao vestígio FÍSICO: o registro digital e os
+     anexos permanecem (RN11). -->
 <script>
   import PageHeader from '../lib/ui/PageHeader.svelte';
   import Card from '../lib/ui/Card.svelte';
   import Modal from '../lib/ui/Modal.svelte';
   import Select from '../lib/ui/Select.svelte';
+  import Input from '../lib/ui/Input.svelte';
   import Textarea from '../lib/ui/Textarea.svelte';
   import FileInput from '../lib/ui/FileInput.svelte';
   import Button from '../lib/ui/Button.svelte';
@@ -22,18 +24,17 @@
   import { registrarEvento } from '../lib/data/index.js';
   import { carregarVestigiosComContexto } from '../lib/data/consultas.js';
   import { ESTADOS } from '../lib/domain/estados.js';
-  import { TIPOS_DE_DESTINACAO } from '../lib/domain/vestigio.js';
+  import { TIPOS_DE_DESTINACAO, TIPO_DE_DESTINACAO_QUE_EXIGE_OBSERVACAO } from '../lib/domain/vestigio.js';
   import { sha256DeArquivo } from '../lib/crypto/hash.js';
-  import { pode, podeResponderDestinacao } from '../lib/policy.js';
-  import { ROTULO_DESTINACAO, formatarTamanho } from '../lib/format.js';
+  import { podeUsuario, podeDecidirDestinacao, sujeitoAVinculo, ROTULO_PROCEDIMENTO, ROTULO_PERFIL } from '../lib/policy.js';
+  import { ROTULO_DESTINACAO, formatarTamanho, formatarDataHora } from '../lib/format.js';
   import { sessao } from '../lib/stores/session.js';
 
   const JUSTIFICATIVA_MINIMA = 10;
   const carga = criarCarga(carregarVestigiosComContexto);
   const opcoesTipo = TIPOS_DE_DESTINACAO.map((valor) => ({ valor, rotulo: ROTULO_DESTINACAO[valor] }));
 
-  const podeSolicitar = $derived(pode($sessao.perfil, 'solicitarDestinacao'));
-  const podeResponder = $derived(podeResponderDestinacao($sessao));
+  const podeSolicitar = $derived(podeUsuario($sessao, 'solicitarDestinacao'));
   const vestigios = $derived(carga.dados?.vestigios ?? []);
   const paraSolicitar = $derived(vestigios.filter((v) => v.estado === ESTADOS.ARMAZENADO && v.responsavelId === $sessao.id && !v.destinacao));
   const aguardando = $derived(vestigios.filter((v) => v.estado === ESTADOS.ARMAZENADO && v.destinacao?.situacao === 'SOLICITADA'));
@@ -51,10 +52,22 @@
     { chave: 'solicitante', rotulo: 'Solicitada por' },
     { chave: 'decisao', rotulo: 'Decisão judicial' },
   ];
+  // Concluídas: o documento e o local de encerramento, o responsável (quem solicitou) e a data e hora da aprovação.
+  const colunasConcluidas = [
+    { chave: 'rotuloRE', rotulo: 'Rótulo (RE)' },
+    { chave: 'destinacao', rotulo: 'Destinação' },
+    { chave: 'documento', rotulo: 'Documento de encerramento' },
+    { chave: 'local', rotulo: 'Local' },
+    { chave: 'responsavel', rotulo: 'Responsável' },
+    { chave: 'dataHora', rotulo: 'Data e hora' },
+    { chave: 'decisao', rotulo: 'Decisão judicial' },
+  ];
 
   let dialogo = $state(null); // { modo: 'solicitar' | 'aprovar' | 'recusar', vestigio }
   let aberto = $state(false);
   let tipoDestinacao = $state('');
+  let numeroDocumentoEncerramento = $state('');
+  let localDestinacao = $state('');
   let arquivo = $state(null);
   let anexo = $state(null); // { nome, tamanho, sha256 }
   let calculando = $state(false);
@@ -65,7 +78,7 @@
 
   function abrir(modo, vestigio) {
     dialogo = { modo, vestigio };
-    tipoDestinacao = observacao = justificativa = erro = '';
+    tipoDestinacao = numeroDocumentoEncerramento = localDestinacao = observacao = justificativa = erro = '';
     arquivo = anexo = null;
     aberto = true;
   }
@@ -87,9 +100,17 @@
   function montarComando() {
     const { modo, vestigio } = dialogo;
     if (modo === 'solicitar') {
-      if (!tipoDestinacao) return { erro: 'Escolha descarte ou restituição.' };
+      if (!tipoDestinacao) return { erro: 'Escolha o tipo de destinação.' };
       if (!anexo) return { erro: 'Anexe a decisão judicial.' };
-      return { comando: { vestigioId: vestigio.id, tipo: 'solicitarDestinacao', tipoDestinacao, anexo, arquivoAnexo: arquivo, ...(observacao.trim() && { observacao }) } };
+      if (!numeroDocumentoEncerramento.trim()) return { erro: 'Informe o número do documento de encerramento.' };
+      if (!localDestinacao.trim()) return { erro: 'Informe o local da destinação.' };
+      if (tipoDestinacao === TIPO_DE_DESTINACAO_QUE_EXIGE_OBSERVACAO && !observacao.trim()) return { erro: 'Descreva a destinação em "outros" na observação.' };
+      return {
+        comando: {
+          vestigioId: vestigio.id, tipo: 'solicitarDestinacao', tipoDestinacao, anexo, arquivoAnexo: arquivo,
+          numeroDocumentoEncerramento, localDestinacao, ...(observacao.trim() && { observacao }),
+        },
+      };
     }
     if (modo === 'recusar') {
       if (justificativa.trim().length < JUSTIFICATIVA_MINIMA) return { erro: `Informe uma justificativa com pelo menos ${JUSTIFICATIVA_MINIMA} caracteres.` };
@@ -109,7 +130,7 @@
     try {
       await registrarEvento(comando);
       aberto = false;
-      avisar('sucesso', { solicitar: 'Solicitação enviada. Outra pessoa autorizada precisa respondê-la.', aprovar: 'Destinação aprovada. O vestígio físico foi baixado e o registro digital permanece.', recusar: 'Solicitação recusada.' }[dialogo.modo]);
+      avisar('sucesso', { solicitar: 'Solicitação enviada. O magistrado ou o delegado autorizado precisa respondê-la.', aprovar: 'Destinação aprovada. O vestígio físico foi baixado e o registro digital permanece.', recusar: 'Solicitação recusada.' }[dialogo.modo]);
       await carga.recarregar();
     } catch (e) {
       erro = e.message;
@@ -138,7 +159,7 @@
           <DataTable colunas={colunasParaSolicitar} linhas={paraSolicitar} rotuloTabela="Vestígios armazenados" moldura={false}>
             {#snippet celula(v, coluna)}
               {#if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span>
-              {:else if coluna.chave === 'processo'}{pseudonimoDe(v.processoId)}
+              {:else if coluna.chave === 'processo'}{pseudonimoDe(v.processoId)}{#if v.procedimentoTipo} <span class="text-muted">({ROTULO_PROCEDIMENTO[v.procedimentoTipo]})</span>{/if}
               {:else if coluna.chave === 'estado'}<StatusBadge estado={v.estado} />{#if v.simulado}<span class="ml-2"><SimuladoBadge /></span>{/if}
               {:else}{v[coluna.chave]}{/if}
             {/snippet}
@@ -150,8 +171,8 @@
       </Card>
     {/if}
 
-    {#if $sessao.perfil === 'externo' && !podeResponder}
-      <p class="text-sm text-muted">Seu cargo consulta as destinações, mas somente o juiz aprova ou recusa.</p>
+    {#if sujeitoAVinculo($sessao) && !aguardando.some((v) => podeDecidirDestinacao($sessao, v))}
+      <p class="text-sm text-muted">Aprovar ou recusar cabe ao magistrado ou, no inquérito e somente na devolução ao interessado, ao delegado. Você consulta as destinações dos procedimentos vinculados a você.</p>
     {/if}
     <Card titulo="Solicitações aguardando resposta" semPadding>
       {#if aguardando.length === 0}
@@ -160,8 +181,10 @@
         <DataTable colunas={colunasDaDecisao} linhas={aguardando} rotuloTabela="Solicitações de destinação" moldura={false}>
           {#snippet celula(v, coluna)}
             {#if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span> <span class="text-muted">· {v.tipo}</span>
+              <span class="block text-xs text-muted">{pseudonimoDe(v.processoId)}{#if v.procedimentoTipo} ({ROTULO_PROCEDIMENTO[v.procedimentoTipo]}){/if}</span>
             {:else if coluna.chave === 'destinacao'}
               {ROTULO_DESTINACAO[v.destinacao.tipo]}
+              {#if v.destinacao.numeroDocumentoEncerramento}<span class="block text-xs text-muted">{v.destinacao.numeroDocumentoEncerramento} · {v.destinacao.localDestinacao}</span>{/if}
               {#if v.destinacao.observacao}<span class="block text-xs text-muted">{v.destinacao.observacao}</span>{/if}
               {#if v.simulado}<span class="mt-1 block"><SimuladoBadge /></span>{/if}
             {:else if coluna.chave === 'solicitante'}{nomeDe(v.destinacao.solicitanteId)}
@@ -171,7 +194,7 @@
             {:else}{v[coluna.chave]}{/if}
           {/snippet}
           {#snippet acoes(v)}
-            {#if podeResponder && v.destinacao.solicitanteId !== $sessao.id}
+            {#if podeDecidirDestinacao($sessao, v) && v.destinacao.solicitanteId !== $sessao.id}
               <Button tamanho="sm" icone="check" onclick={() => abrir('aprovar', v)}>Aprovar</Button>
               <Button tamanho="sm" variante="secundaria" onclick={() => abrir('recusar', v)}>Recusar</Button>
             {/if}
@@ -184,11 +207,16 @@
       {#if concluidas.length === 0}
         <div class="p-3"><EmptyState icone="ban" titulo="Nenhuma destinação concluída" /></div>
       {:else}
-        <DataTable colunas={colunasDaDecisao} linhas={concluidas} rotuloTabela="Destinações concluídas" moldura={false}>
+        <DataTable colunas={colunasConcluidas} linhas={concluidas} rotuloTabela="Destinações concluídas" moldura={false}>
           {#snippet celula(v, coluna)}
             {#if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span> <span class="text-muted">· {v.tipo}</span>
             {:else if coluna.chave === 'destinacao'}{ROTULO_DESTINACAO[v.destinacao.tipo]} <StatusBadge estado={v.estado} />{#if v.simulado}<span class="ml-2"><SimuladoBadge /></span>{/if}
-            {:else if coluna.chave === 'solicitante'}{nomeDe(v.destinacao.solicitanteId)}
+            {:else if coluna.chave === 'documento'}{v.destinacao.numeroDocumentoEncerramento ?? '—'}
+            {:else if coluna.chave === 'local'}{v.destinacao.localDestinacao ?? '—'}
+            {:else if coluna.chave === 'responsavel'}
+              {v.destinacao.responsavel?.nome ?? nomeDe(v.destinacao.solicitanteId)}
+              <span class="block text-xs text-muted">{ROTULO_PERFIL[v.destinacao.responsavel?.perfil] ?? ''}{#if v.destinacao.responsavel?.matricula} · matrícula {v.destinacao.responsavel.matricula}{/if}</span>
+            {:else if coluna.chave === 'dataHora'}{v.destinacao.executadaEm ? formatarDataHora(v.destinacao.executadaEm) : '—'}
             {:else if coluna.chave === 'decisao'}<HashDisplay hash={v.destinacao.anexo.sha256} />
             {:else}{v[coluna.chave]}{/if}
           {/snippet}
@@ -204,10 +232,17 @@
       <p class="text-sm text-muted">{dialogo.vestigio.rotuloRE} · {dialogo.vestigio.tipo}</p>
       {#if dialogo.modo === 'solicitar'}
         <Select rotulo="Destinação" opcoes={opcoesTipo} bind:value={tipoDestinacao} obrigatorio />
+        <Input rotulo="Número do documento de encerramento" bind:value={numeroDocumentoEncerramento} maxlength={60} autocomplete="off" ajuda="Termo ou ofício que encerra a destinação. Fica só no banco de dados." obrigatorio />
+        <Input rotulo="Local da destinação" bind:value={localDestinacao} maxlength={200} autocomplete="off" obrigatorio />
         <FileInput rotulo="Decisão judicial" ajuda="O arquivo fica no servidor; só o hash dele vai ao ledger." onselecionar={escolherArquivo} />
         {#if calculando}<p class="text-xs text-muted">Calculando o hash…</p>
         {:else if anexo}<HashDisplay hash={anexo.sha256} rotulo="SHA-256" />{/if}
-        <Textarea rotulo="Observação (opcional)" bind:value={observacao} ajuda="Fica só no banco de dados; nunca vai ao ledger." />
+        <Textarea
+          rotulo={tipoDestinacao === TIPO_DE_DESTINACAO_QUE_EXIGE_OBSERVACAO ? 'Observação' : 'Observação (opcional)'}
+          bind:value={observacao}
+          obrigatorio={tipoDestinacao === TIPO_DE_DESTINACAO_QUE_EXIGE_OBSERVACAO}
+          ajuda={tipoDestinacao === TIPO_DE_DESTINACAO_QUE_EXIGE_OBSERVACAO ? 'Obrigatória em "outros": descreva a destinação. Fica só no banco de dados.' : 'Fica só no banco de dados; nunca vai ao ledger.'}
+        />
       {:else if dialogo.modo === 'aprovar'}
         <p class="text-sm text-muted">
           Aprovar baixa o vestígio físico ({ROTULO_DESTINACAO[dialogo.vestigio.destinacao.tipo].toLowerCase()}). O registro digital e os anexos permanecem na cadeia.

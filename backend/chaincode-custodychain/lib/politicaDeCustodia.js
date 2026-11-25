@@ -47,7 +47,11 @@ const PADRAO_HASH_SHA256 = /^[0-9a-f]{64}$/;
 const PADRAO_IDENTIFICADOR = /^urn:uuid:[0-9a-fA-F-]{36}$/;
 const PADRAO_DID = /^did:legal:(admin|custodian|delegate|expert|judge|prosecutor|lawyer):[a-zA-Z0-9._-]{3,128}$/;
 const VERSAO_MAXIMA_DO_LAUDO = 9999;
-const TIPOS_DE_DESTINACAO = Object.freeze(['DESCARTE', 'RESTITUICAO']);
+// Tipos da Res. 478 do CNJ (todos levam o vestígio físico a Descartado). RESTITUICAO é o tipo ANTERIOR: continua válido
+// para o ledger ler ativos já destinados e para o histórico, mas a API só aceita os códigos novos em solicitações novas.
+const TIPOS_DE_DESTINACAO = Object.freeze([
+  'DESCARTE', 'RESTITUICAO', 'TRANSFERENCIA_DEFINITIVA', 'ANALISE_DESTRUTIVA', 'DEVOLUCAO_INTERESSADO', 'OUTROS',
+]);
 
 const campo = Object.freeze({
   assetRef: (v) => typeof v === 'string' && PADRAO_ASSET_REF.test(v),
@@ -59,8 +63,10 @@ const campo = Object.freeze({
   tipoDeDestinacao: (v) => TIPOS_DE_DESTINACAO.includes(v),
 });
 
-// Perfis da VC com a permissão `autorizar destinação` (matriz do documento v3.0, espelhada em policy.js).
-const PERFIS_QUE_AUTORIZAM_DESTINACAO = Object.freeze(['EXTERNO']);
+// Perfis da VC com a permissão `autorizar destinação` (espelhada em policy.js e permissoes.js). É o TETO do perfil: o
+// COLETOR entra porque o Delegado é COLETOR com cargo; quem de fato decide (juiz, ou delegado em inquérito e só em
+// certos tipos) é regra de aplicação, aplicada pela API com o cargo e o tipo do procedimento. O ledger não conhece cargo.
+const PERFIS_QUE_AUTORIZAM_DESTINACAO = Object.freeze(['EXTERNO', 'COLETOR']);
 
 // Esquema FECHADO por operação: campo fora da lista, ausente ou de formato errado é CC_PAYLOAD_INVALIDO.
 // `perfis` são os perfis da VC de permissão (a mesma matriz de frontend/src/lib/policy.js, por perfil do banco).
@@ -116,7 +122,7 @@ const OPERACOES = Object.freeze({
     obrigatorios: { assetRef: campo.assetRef, credencialId: campo.identificador },
   },
   // D3 (duas etapas): a Central SOLICITA anexando a decisão judicial (só o hash dela vai ao ledger) e um ator
-  // DISTINTO, com a permissão `autorizar destinação` (somente EXTERNO, como em frontend/src/lib/policy.js), APROVA.
+  // DISTINTO, com a permissão `autorizar destinação` (EXTERNO ou COLETOR, como em frontend/src/lib/policy.js), APROVA.
   DESTINACAO_SOLICITAR: {
     perfis: ['CUSTODIA'],
     obrigatorios: {
@@ -362,5 +368,5 @@ function aplicarOperacao({ nomeDaOperacao, payload, ativo, signerDid, operationI
 
 module.exports = {
   ESTADOS_DO_VESTIGIO, TRANSICOES, OPERACOES, NOMES_DAS_OPERACOES, operacaoConhecida, validarPayload,
-  aplicarOperacao, hashDosVestigios, estadoAposRecebimento, PADRAO_ASSET_REF, PADRAO_HASH_SHA256, PADRAO_DID,
+  TIPOS_DE_DESTINACAO, PERFIS_QUE_AUTORIZAM_DESTINACAO, aplicarOperacao, hashDosVestigios, estadoAposRecebimento, PADRAO_ASSET_REF, PADRAO_HASH_SHA256, PADRAO_DID,
 };

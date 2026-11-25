@@ -116,7 +116,7 @@ test('RN15/RNF17: nenhum texto de caso, de lacre, de justificativa ou de laudo, 
     const { cookies, id } = elenco;
     const vestigioId = await cadastrarColetado(api, cookies.coletor);
     await executar(api, cookies.coletor, vestigioId, { tipo: 'transferir', destinoId: id('central') });
-    await executar(api, cookies.central, vestigioId, { tipo: 'recusar', justificativa: JUSTIFICATIVA });
+    await executar(api, cookies.central, vestigioId, { tipo: 'recusar', motivos: ['FAV_ILEGIVEL'], detalhamento: JUSTIFICATIVA });
     await receberNaCentral({ api, elenco }, vestigioId);
     await executar(api, cookies.central, vestigioId, { tipo: 'transferir', destinoId: id('perito') });
     await executar(api, cookies.perito, vestigioId, { tipo: 'receber', lacreInformado: LACRE_ERRADO });
@@ -305,9 +305,9 @@ test('RN19: a recusa devolve o estado anterior e a custódia a quem remeteu, no 
     const assetRef = api.banco.vestigios.linhas[0].assetRef;
     await executar(api, cookies.coletor, vestigioId, { tipo: 'transferir', destinoId: id('central') });
 
-    const curta = await enviar(api, cookies.central, vestigioId, { tipo: 'recusar', justificativa: 'curta' });
+    const curta = await enviar(api, cookies.central, vestigioId, { tipo: 'recusar', motivos: [] });
     assert.equal(curta.status, 400);
-    await executar(api, cookies.central, vestigioId, { tipo: 'recusar', justificativa: JUSTIFICATIVA });
+    await executar(api, cookies.central, vestigioId, { tipo: 'recusar', motivos: ['FAV_ILEGIVEL'], detalhamento: JUSTIFICATIVA });
     let atual = await ler(api, cookies.coletor, vestigioId);
     assert.deepEqual([atual.estado, atual.responsavelId, atual.transferencia], ['Coletado', id('coletor'), null]);
     assert.deepEqual(api.banco.custodia.movimentacoes.map((m) => [m.situacao, m.motivoRecusa, m.aprovadoPorId]), [['RECUSADA', JUSTIFICATIVA, id('central')]]);
@@ -320,7 +320,7 @@ test('RN19: a recusa devolve o estado anterior e a custódia a quem remeteu, no 
     // De Recebido: o Perito recusa e o vestígio volta a Recebido, com a Central.
     await receberNaCentral({ api, elenco }, vestigioId);
     await executar(api, cookies.central, vestigioId, { tipo: 'transferir', destinoId: id('perito') });
-    await executar(api, cookies.perito, vestigioId, { tipo: 'recusar', justificativa: 'Não há requisição de perícia.' });
+    await executar(api, cookies.perito, vestigioId, { tipo: 'recusar', motivos: ['REQUISICAO_SEM_AUTORIDADE'], detalhamento: 'Não há requisição de perícia.' });
     atual = await ler(api, cookies.central, vestigioId);
     assert.deepEqual([atual.estado, atual.responsavelId], ['Recebido', id('central')]);
     assert.equal((await ativoNoLedger(api, assetRef)).estado, 'Recebido');
@@ -359,7 +359,7 @@ test('permissões por perfil: cada tipo de evento só passa para os perfis da ma
     };
     const corpos = {
       transferir: { tipo: 'transferir', destinoId: id('central') }, receber: { tipo: 'receber', lacreInformado: LACRE },
-      recusar: { tipo: 'recusar', justificativa: JUSTIFICATIVA }, iniciarPericia: { tipo: 'iniciarPericia', justificativa: JUSTIFICATIVA_DA_PERICIA },
+      recusar: { tipo: 'recusar', motivos: ['FAV_ILEGIVEL'], detalhamento: JUSTIFICATIVA }, iniciarPericia: { tipo: 'iniciarPericia', justificativa: JUSTIFICATIVA_DA_PERICIA },
       emitirLaudo: { tipo: 'emitirLaudo', conclusao: CONCLUSAO }, resselar: { tipo: 'resselar', novoLacre: LACRE_NOVO }, armazenar: { tipo: 'armazenar' },
     };
     const perfilDoBanco = { administrador: 'ADMIN', central: 'CUSTODIA', outraCentral: 'CUSTODIA', coletor: 'COLETOR', perito: 'PERITO', externo: 'EXTERNO' };
@@ -680,7 +680,7 @@ test('o corpo da requisição de eventos nunca é logado (lacre digitado, justif
     const vestigioId = await cadastrarColetado(api, cookies.coletor);
     await executar(api, cookies.coletor, vestigioId, { tipo: 'transferir', destinoId: id('central') });
     await enviar(api, cookies.central, vestigioId, { tipo: 'receber', lacreInformado: LACRE_ERRADO, extra: true });
-    await enviar(api, cookies.central, vestigioId, { tipo: 'recusar', justificativa: JUSTIFICATIVA, outro: 1 });
+    await enviar(api, cookies.central, vestigioId, { tipo: 'recusar', motivos: ['FAV_ILEGIVEL'], detalhamento: JUSTIFICATIVA, outro: 1 });
     assert.ok(!JSON.stringify(api.logsDeErro).includes(LACRE_ERRADO));
     assert.ok(!JSON.stringify(api.logsDeErro).includes(JUSTIFICATIVA));
   });

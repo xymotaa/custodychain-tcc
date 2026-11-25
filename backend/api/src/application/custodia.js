@@ -27,10 +27,14 @@ const { TIPOS_DE_OPERACAO, EVENTOS, eventoNumerado } = require('../domain/tiposD
 const { hashCanonico } = require('../../../shared/c14n.cjs');
 const { comWallet } = require('./errosDeServico');
 const { nomeSeguroDeArquivo } = require('../domain/nomeDeArquivo');
-const { podeAutorizarDestinacaoPeloCargo } = require('../domain/cargos');
+const { CARGOS } = require('../domain/cargos');
+const {
+  TIPOS_DE_DESTINACAO, TIPO_DA_ETAPA_2, podeDecidirDestinacao,
+} = require('../domain/destinacao');
+const { MOTIVOS_DE_RECUSA, LIMITE_DETALHAMENTO, motivosNormalizados, hashDaRecusa } = require('../domain/recusa');
 const { normalizarTransporteDeSaida, normalizarTransporteDeChegada, hashDoTransporte } = require('../domain/transporte');
 const {
-  exigirVestigio, exigirCredencialVigente, exigirDescricaoDeAnexo, exigirAnexoEnviado, PADRAO_ID,
+  exigirVestigio, exigirVestigioVisivel, exigirCredencialVigente, exigirDescricaoDeAnexo, exigirAnexoEnviado, PADRAO_ID,
 } = require('./precondicoes');
 
 const LIMITE_LACRE = 40;
@@ -40,7 +44,9 @@ const LIMITE_CONCLUSAO = 5000;
 const ERRNO_DUPLICADO = 'ER_DUP_ENTRY';
 const LIMITE_OBSERVACAO = 2000;
 const PERFIS_DESTINATARIOS = ['CUSTODIA', 'PERITO'];
-const TIPOS_DE_DESTINACAO = ['DESCARTE', 'RESTITUICAO'];
+const LIMITE_DOCUMENTO_DE_ENCERRAMENTO = 60;
+const LIMITE_LOCAL_DA_DESTINACAO = 200;
+const TIPO_QUE_EXIGE_OBSERVACAO = 'OUTROS';
 const TIPO_DO_ANEXO_DE_AUTORIZACAO = 'AUTORIZACAO';
 
 const sha256DoTexto = (texto) => crypto.createHash('sha256').update(texto, 'utf8').digest('hex');
@@ -101,11 +107,30 @@ function exigirRespondenteDistinto(destinacao, ator) {
   }
 }
 
-/** Só o cargo de juiz decide a destinação (camada de aplicação: o chaincode só conhece o perfil EXTERNO). */
-function exigirCargoQueAutoriza(ator) {
-  if (!podeAutorizarDestinacaoPeloCargo(ator)) {
-    throw proibido('CARGO_SEM_PERMISSAO', 'Somente o juiz pode aprovar ou recusar a destinação.');
+/**
+ * Trava final de quem decide a destinação, pelo CARGO e pelo tipo do procedimento e da destinação (camada de aplicação:
+ * o chaincode só conhece o perfil da VC). O Agente coletor sem cargo, o MP e a defesa nunca decidem.
+ */
+function exigirCargoQueAutoriza(ator, vestigio) {
+  const decisao = podeDecidirDestinacao({
+    cargo: ator.cargo, procedimentoTipo: vestigio.procedimentoTipo, tipoDestinacao: vestigio.destinacao?.tipo,
+  });
+  if (decisao.permitido) return;
+  // Quem decide (juiz, delegado) sem solicitação aguardando não tem o que decidir: o erro certo é o da ausência dela (409).
+  const cargoQueDecide = ator.cargo === CARGOS.JUIZ || ator.cargo === CARGOS.DELEGADO;
+  if (cargoQueDecide && !vestigio.destinacao) return;
+  throw proibido('CARGO_SEM_PERMISSAO', decisao.mensagem);
+}
+
+/** Recusa de remessa: ao menos um motivo da lista e detalhamento livre opcional. Devolve `{ motivos, detalhamento }` normalizados. */
+function motivosDaRecusaValidos({ motivos, detalhamento }) {
+  const validos = Array.isArray(motivos) && motivos.length > 0 && motivos.length <= MOTIVOS_DE_RECUSA.length
+    && motivos.every((motivo) => typeof motivo === 'string' && MOTIVOS_DE_RECUSA.includes(motivo));
+  if (!validos) throw requisicaoInvalida('Informe ao menos um motivo da recusa, entre os motivos oferecidos.');
+  if (detalhamento !== undefined && detalhamento !== null && (typeof detalhamento !== 'string' || detalhamento.length > LIMITE_DETALHAMENTO)) {
+    throw requisicaoInvalida(`O detalhamento da recusa deve ter até ${LIMITE_DETALHAMENTO} caracteres.`);
   }
+  return { motivos: motivosNormalizados(motivos), detalhamento: detalhamento?.trim() || null };
 }
 
 function criarCasosDeUsoDeCustodia({
@@ -176,19 +201,15 @@ function criarCasosDeUsoDeCustodia({
     },
 
     recusar: {
-      acao: 'receber', operacao: 'REMESSA_RECUSAR', evento: EVENTOS.VESTIGIO_REMESSA_RECUSAR, parametros: ['justificativa'],
+      acao: 'receber', operacao: 'REMESSA_RECUSAR', evento: EVENTOS.VESTIGIO_REMESSA_RECUSAR, parametros: ['motivos', 'detalhamento'],
       async preparar({ vestigio, ator, parametros }) {
         const remessa = exigirRemessaParaMim(vestigio, ator);
-        const { justificativa } = parametros;
-        if (!textoValido(justificativa, LIMITE_JUSTIFICATIVA) || justificativa.trim().length < JUSTIFICATIVA_MINIMA) {
-          throw requisicaoInvalida(`Informe uma justificativa com pelo menos ${JUSTIFICATIVA_MINIMA} caracteres.`);
-        }
-        const motivo = justificativa.trim();
+        const recusa = motivosDaRecusaValidos(parametros);
         return {
-          // RN19: ao ledger vai só o hash; o texto fica em movimentacao.motivo_recusa, no MySQL.
-          payload: { remessaOperationId: remessa.remessaOperationId, justificativaHash: sha256DoTexto(motivo) },
+          // RN19: ao ledger vai só o hash do JSON canônico { motivos, detalhamento }; os códigos e o texto ficam no MySQL.
+          payload: { remessaOperationId: remessa.remessaOperationId, justificativaHash: hashDaRecusa(recusa) },
           comando: {
-            autorId: ator.id, movimentacaoId: remessa.movimentacaoId, origemId: remessa.origemId, motivo,
+            autorId: ator.id, movimentacaoId: remessa.movimentacaoId, origemId: remessa.origemId, ...recusa,
             de: E.EM_TRANSPORTE, para: remessa.estadoAnterior,
           },
         };
@@ -217,7 +238,7 @@ function criarCasosDeUsoDeCustodia({
           throw transicaoInvalida('A reselagem exige o vestígio Periciado com o lacre rompido.');
         }
         if (!textoValido(parametros.novoLacre, LIMITE_LACRE)) throw requisicaoInvalida('Informe o número do novo lacre.');
-        const lacreNovo = parametros.novoLacre.trim();
+        const lacreNovo = parametros.novoLacre.trim().toUpperCase();
         return {
           // hashLacre amarra os dois números e o motivo do rompimento; os textos ficam só no MySQL (D8).
           payload: {
@@ -268,16 +289,26 @@ function criarCasosDeUsoDeCustodia({
 
     solicitarDestinacao: {
       acao: 'solicitarDestinacao', operacao: 'DESTINACAO_SOLICITAR', evento: EVENTOS.VESTIGIO_DESTINACAO_SOLICITAR,
-      parametros: ['tipoDestinacao', 'anexo', 'observacao'],
+      parametros: ['tipoDestinacao', 'anexo', 'observacao', 'numeroDocumentoEncerramento', 'localDestinacao'],
       async preparar({ vestigio, ator, parametros }) {
         exigirCustodiante(vestigio, ator);
         exigirTransicao(vestigio, E.DESCARTADO);
         if (vestigio.destinacao) throw conflito('DESTINACAO_PENDENTE', 'Já existe uma solicitação de destinação aguardando resposta.');
-        const { tipoDestinacao, anexo, observacao = null } = parametros;
-        if (!TIPOS_DE_DESTINACAO.includes(tipoDestinacao)) throw requisicaoInvalida('Escolha descarte ou restituição.');
+        const { tipoDestinacao, anexo, observacao = null, numeroDocumentoEncerramento, localDestinacao } = parametros;
+        if (tipoDestinacao === TIPO_DA_ETAPA_2) throw requisicaoInvalida('A guarda da contraprova está disponível na etapa 2.');
+        if (!TIPOS_DE_DESTINACAO.includes(tipoDestinacao)) throw requisicaoInvalida('Escolha o tipo de destinação.');
         exigirDescricaoDeAnexo(anexo);
-        if (observacao !== null && !textoValido(observacao, LIMITE_OBSERVACAO)) {
-          throw requisicaoInvalida(`A observação deve ter até ${LIMITE_OBSERVACAO} caracteres.`);
+        if (!textoValido(numeroDocumentoEncerramento, LIMITE_DOCUMENTO_DE_ENCERRAMENTO)) {
+          throw requisicaoInvalida(`Informe o número do documento de encerramento (até ${LIMITE_DOCUMENTO_DE_ENCERRAMENTO} caracteres).`);
+        }
+        if (!textoValido(localDestinacao, LIMITE_LOCAL_DA_DESTINACAO)) {
+          throw requisicaoInvalida(`Informe o local da destinação (até ${LIMITE_LOCAL_DA_DESTINACAO} caracteres).`);
+        }
+        const observacaoObrigatoria = tipoDestinacao === TIPO_QUE_EXIGE_OBSERVACAO;
+        if (observacao !== null ? !textoValido(observacao, LIMITE_OBSERVACAO) : observacaoObrigatoria) {
+          throw requisicaoInvalida(observacaoObrigatoria
+            ? `Descreva a destinação em "outros" na observação (até ${LIMITE_OBSERVACAO} caracteres).`
+            : `A observação deve ter até ${LIMITE_OBSERVACAO} caracteres.`);
         }
         await exigirAnexoEnviado(armazem, anexo);
         return {
@@ -292,6 +323,8 @@ function criarCasosDeUsoDeCustodia({
             const descarteId = await tx.custodia.inserirDestinacao({
               vestigioId: vestigio.id, tipo: tipoDestinacao, autorizacaoAnexoId: anexoId, solicitadoPorId: ator.id,
               observacao: observacao?.trim() ?? null, solicitacaoOperationId: envelope.operationId,
+              // Dados do encerramento: só no MySQL; ao ledger vai somente o código do tipo (RN15).
+              numeroDocumentoEncerramento: numeroDocumentoEncerramento.trim(), localDestinacao: localDestinacao.trim(),
             });
             return { descarteId };
           },
@@ -302,7 +335,7 @@ function criarCasosDeUsoDeCustodia({
     aprovarDestinacao: {
       acao: 'autorizarDestinacao', operacao: 'DESTINACAO_APROVAR', evento: EVENTOS.VESTIGIO_DESTINACAO_APROVAR, parametros: [],
       async preparar({ vestigio, ator }) {
-        exigirCargoQueAutoriza(ator);
+        exigirCargoQueAutoriza(ator, vestigio);
         const destinacao = exigirSolicitacaoAguardando(vestigio);
         exigirRespondenteDistinto(destinacao, ator);
         return {
@@ -319,7 +352,7 @@ function criarCasosDeUsoDeCustodia({
       acao: 'autorizarDestinacao', operacao: 'DESTINACAO_RECUSAR', evento: EVENTOS.VESTIGIO_DESTINACAO_RECUSAR,
       parametros: ['justificativa'],
       async preparar({ vestigio, ator, parametros }) {
-        exigirCargoQueAutoriza(ator);
+        exigirCargoQueAutoriza(ator, vestigio);
         const destinacao = exigirSolicitacaoAguardando(vestigio);
         exigirRespondenteDistinto(destinacao, ator);
         const { justificativa } = parametros;
@@ -391,7 +424,8 @@ function criarCasosDeUsoDeCustodia({
     exigirPermissao(ator, especificacao.acao);
     const parametros = parametrosDoTipo(especificacao, entrada);
 
-    const vestigio = await exigirVestigio(unidade, vestigioId);
+    // Quem é sujeito a vínculo (Juiz, Delegado) só age em vestígio de procedimento vinculado: fora dele é 404, igual ao inexistente.
+    const vestigio = await exigirVestigioVisivel(unidade, ator, vestigioId, { agora, origem, registrarPermitida: false });
     if (vestigio.ancoragem !== 'ANCORADO') throw conflito('VESTIGIO_NAO_ANCORADO', 'O cadastro do vestígio ainda não foi confirmado pelo ledger.');
     if (await unidade.ledger.existeOperacaoAberta(vestigio.assetRef)) {
       throw conflito('OPERACAO_EM_ANDAMENTO', 'Já existe uma operação em andamento para este vestígio. Aguarde a confirmação.');

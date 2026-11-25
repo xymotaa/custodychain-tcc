@@ -67,13 +67,17 @@ const ESCOPO_POR_PERFIL = Object.freeze({
       'AMOSTRA_FRACIONAR', 'AMOSTRA_UNIFICAR', 'AMOSTRA_CONSUMIR', 'AMOSTRA_EXAURIR',
     ],
   },
-  COLETOR: { metodoDid: 'did:legal:delegate', exigeAtivo: false, operacoes: ['COLETA_REGISTRAR', 'REMESSA_CRIAR'] },
+  // O Delegado é COLETOR com cargo: o teto do perfil inclui responder à destinação; o cargo e o tipo do procedimento são regra da API.
+  COLETOR: {
+    metodoDid: 'did:legal:delegate', exigeAtivo: false,
+    operacoes: ['COLETA_REGISTRAR', 'REMESSA_CRIAR', 'DESTINACAO_APROVAR', 'DESTINACAO_RECUSAR'],
+  },
   CUSTODIA: {
     metodoDid: 'did:legal:custodian', exigeAtivo: true,
     operacoes: ['REMESSA_CRIAR', 'REMESSA_RECEBER', 'REMESSA_RECUSAR', 'GUARDA_REGISTRAR', 'DESTINACAO_SOLICITAR'],
   },
   // RN20: "credencial de magistrado" = VC de permissão cujo titular tem o método did:legal do perfil que a matriz
-  // autoriza a aprovar a destinação: somente o EXTERNO (did:legal:judge). O ADMIN não aprova destinação.
+  // autoriza a aprovar a destinação: o EXTERNO (did:legal:judge) e o COLETOR (did:legal:delegate, o Delegado). O ADMIN não aprova destinação.
   ADMIN: { metodoDid: 'did:legal:admin', exigeAtivo: false, operacoes: [] }, // o administrador só gere perfis e audita: não pratica atos de custódia
   EXTERNO: { metodoDid: 'did:legal:judge', exigeAtivo: false, operacoes: ['DESTINACAO_APROVAR', 'DESTINACAO_RECUSAR'] },
 });

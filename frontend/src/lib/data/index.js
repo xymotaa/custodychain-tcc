@@ -4,7 +4,6 @@
 // Contrato (todas assíncronas):
 //   login({ login, senha })            -> usuário (sem senha); define a sessão
 //   logout()
-//   listarProcessos()                  -> [{ id, pseudonimo }]
 //   listarVestigios() / obterVestigio(id)
 //   cadastrarVestigio({ processoId, tipo, descricao, lacre, anexo, arquivoAnexo, hashVestigio, atributos })
 //                                      `atributos`: campos do tipo (lib/domain/atributos.js, catálogo em backend/contracts); o vestígio devolvido traz `atributos` (ou null)
@@ -23,7 +22,13 @@
 //   comprovanteDoVestigio(vestigioId)  -> { vestigio, verificacao, eventos (txId e bloco), laudoVigente, geradoEm, simulado }
 //   conferirLacre({ vestigioId, lacreInformado }) -> { confere }: consulta de leitura antes de `receber` (T-04); o número registrado nunca sai do servidor
 //   transferir aceita `transporte` { saidaEm, motorista, placa, codigoRastreamento }; receber aceita `transporte` { chegadaEm, condicoesAdequadas, houveIntercorrencia, descricaoIntercorrencia } (RF13/RF14)
-//   listarUsuarios() / criarUsuario({ nome, login, senha, perfil, cargo })   (`cargo`: JUIZ | MINISTERIO_PUBLICO | ADVOGADO, só para o Órgão externo)
+//   listarUsuarios() / criarUsuario({ nome, login, senha, perfil, cargo, instituicao, matricula })
+//                                      `cargo`: Órgão externo = JUIZ | MINISTERIO_PUBLICO | ADVOGADO (obrigatório); Agente coletor = DELEGADO (opcional);
+//                                      `instituicao` (OAB | DPE) só para ADVOGADO; `matricula` opcional
+//   listarVinculos(usuarioId) / concederVinculo({ usuarioId, processoId, documento, arquivoDocumento, validaAte }) /
+//   revogarVinculo({ usuarioId, vinculoId })   (só o administrador; quem é sujeito a vínculo só vê os procedimentos vinculados)
+//   listarProcessos()                  -> [{ id, pseudonimo, tipo }]  (tipo: INQUERITO | PROCESSO); o vestígio traz `procedimentoTipo`
+//   recusar (T-04)                     { motivos: [...], detalhamento? }; solicitarDestinacao (T-07) também leva numeroDocumentoEncerramento e localDestinacao
 // Extras só do modo api: trocarSenha({ senhaAtual, novaSenha }) (troca obrigatória no primeiro acesso) e, para o
 // administrador na T-10, revogarPermissao(usuarioId) e resetarSenha(usuarioId, senhaProvisoria).
 // Extras só do mock (ausentes no modo api): simularAdulteracao, reiniciarDemonstracao. No modo api a adulteração
@@ -35,7 +40,7 @@ export const MODO_DADOS = import.meta.env?.VITE_DATA_MODE === 'api' ? 'api' : 'm
 
 const CONTRATO = ['login', 'logout', 'listarProcessos', 'listarVestigios', 'obterVestigio', 'cadastrarVestigio',
   'registrarEvento', 'listarDestinatarios', 'consultarArquivo', 'linhaDoTempo', 'verificarIntegridade', 'listarUsuarios', 'criarUsuario',
-  'listarLaudos', 'relatorioDoProcesso', 'comprovanteDoVestigio', 'conferirLacre'];
+  'listarLaudos', 'relatorioDoProcesso', 'comprovanteDoVestigio', 'conferirLacre', 'listarVinculos', 'concederVinculo', 'revogarVinculo'];
 
 const adaptador = MODO_DADOS === 'api' ? http : mock;
 
@@ -50,7 +55,7 @@ export const ehSimulado = MODO_DADOS === 'mock';
 export const {
   login, logout, listarProcessos, listarVestigios, obterVestigio, cadastrarVestigio,
   registrarEvento, listarDestinatarios, consultarArquivo, linhaDoTempo, verificarIntegridade, listarUsuarios, criarUsuario, listarLaudos,
-  relatorioDoProcesso, comprovanteDoVestigio, conferirLacre,
+  relatorioDoProcesso, comprovanteDoVestigio, conferirLacre, listarVinculos, concederVinculo, revogarVinculo,
 } = adaptador;
 
 export const trocarSenha = adaptador.trocarSenha;
