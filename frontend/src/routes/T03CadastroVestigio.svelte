@@ -171,8 +171,8 @@
 {:else if processos.status === 'erro'}
   <Card><ErrorState mensagem={processos.erro} ontentar={processos.recarregar} /></Card>
 {:else}
-  <form onsubmit={registrar} class="grid grid-cols-1 gap-4 lg:grid-cols-5" novalidate>
-    <div class="space-y-4 lg:col-span-3">
+  <form onsubmit={registrar} class="space-y-4" novalidate>
+    <div class="space-y-4">
     <Card titulo="Dados do vestígio">
       <div class="space-y-4">
         <Select rotulo="Processo" opcoes={opcoesProcesso} bind:value={processoId} erro={erros.processoId} obrigatorio />
@@ -204,7 +204,7 @@
     {/if}
     </div>
 
-    <Card titulo="Impressão digital" classe="h-fit lg:col-span-2">
+    <Card titulo="Impressão digital">
       <div class="space-y-4">
         <div>
           <p class="mb-1.5 text-sm font-medium text-text">Hash do vestígio</p>
