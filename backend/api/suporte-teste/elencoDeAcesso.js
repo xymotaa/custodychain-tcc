@@ -1,7 +1,7 @@
 // Autoria: Lucas Barros Mota (2026)
 // Elenco dos testes de ESCOPO POR VÍNCULO e de decisão de destinação por cargo, sobre a PILHA REAL: um usuário por papel,
 // SEM vínculo nenhum (quem é sujeito a vínculo só enxerga o que o teste vincular), e atalhos para cadastrar, levar um
-// vestígio até Armazenado e pedir a destinação. Os papéis: Agente coletor (COLETOR sem cargo), Delegado (COLETOR + DELEGADO),
+// vestígio até Armazenado e determinar e executar a destinação. Os papéis: Agente coletor (COLETOR sem cargo), Delegado (COLETOR + DELEGADO),
 // Magistrado (EXTERNO + JUIZ), MP e Defesa (EXTERNO + MINISTERIO_PUBLICO / ADVOGADO com instituição DPE), Central e Perito.
 'use strict';
 
@@ -59,21 +59,28 @@ async function armazenarEm({ api, elenco }, processoId) {
 
 const enviarDecisao = (api, cookie) => api.chamar('PUT', `/api/anexos/${ANEXO_DA_DECISAO.sha256}`, { bruto: DECISAO, tipo: 'application/octet-stream', cookie });
 
-const pedidoDeDestinacao = (extras = {}) => ({
-  tipo: 'solicitarDestinacao', tipoDestinacao: 'DEVOLUCAO_INTERESSADO', anexo: ANEXO_DA_DECISAO,
-  numeroDocumentoEncerramento: 'TERMO-2026/42', localDestinacao: 'Balcão de entregas da Central', ...extras,
+const pedidoDeDeterminacao = (extras = {}) => ({
+  tipo: 'determinarDestinacao', tipoDestinacao: 'DEVOLUCAO_INTERESSADO', anexo: ANEXO_DA_DECISAO, numeroDocumentoDecisao: 'DEC-2026/42', ...extras,
 });
 
-/** A Central solicita (decisão já enviada) e a outbox confirma: o vestígio fica com a solicitação aguardando resposta. */
-async function solicitarDestinacao({ api, elenco }, vestigioId, extras = {}) {
-  assert.equal((await enviarDecisao(api, elenco.cookies.central)).status < 300, true);
-  return executar(api, elenco.cookies.central, vestigioId, pedidoDeDestinacao(extras));
+const pedidoDeEncerramento = (extras = {}) => ({
+  tipo: 'executarDestinacao', numeroDocumentoEncerramento: 'TERMO-2026/42', localDestinacao: 'Balcão de entregas da Central', ...extras,
+});
+
+/** A autoridade (por padrão o Juiz) envia a decisão e determina; a outbox confirma: a destinação fica aguardando a execução da Central. */
+async function determinarDestinacao({ api, elenco }, vestigioId, { papel = 'juiz', ...extras } = {}) {
+  assert.equal((await enviarDecisao(api, elenco.cookies[papel])).status < 300, true);
+  return executar(api, elenco.cookies[papel], vestigioId, pedidoDeDeterminacao(extras));
 }
+
+/** A Central custodiante executa a destinação determinada e a outbox confirma. */
+const executarDestinacao = ({ api, elenco }, vestigioId, extras = {}) =>
+  executar(api, elenco.cookies.central, vestigioId, pedidoDeEncerramento(extras));
 
 const eventosDeAuditoria = (api, acaoInicial) => api.banco.auditoria.eventos.filter((e) => e.acao.startsWith(acaoInicial));
 const get = (api, cookie, caminho) => api.chamar('GET', caminho, { cookie });
 
 module.exports = {
   PROCESSO_IPE, PROCESSO_JATOBA, INQUERITO_AROEIRA, ANEXO_DA_DECISAO, DECISAO, montarElencoDeAcesso, comElencoDeAcesso, cadastrarEm, armazenarEm,
-  enviarDecisao, pedidoDeDestinacao, solicitarDestinacao, eventosDeAuditoria, get, enviar, executar,
+  enviarDecisao, pedidoDeDeterminacao, pedidoDeEncerramento, determinarDestinacao, executarDestinacao, eventosDeAuditoria, get, enviar, executar,
 };

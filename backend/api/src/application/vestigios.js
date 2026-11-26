@@ -48,13 +48,30 @@ const emTransito = ({ estado, remessaPendente }) => (estado === ESTADOS_DO_VESTI
   }
   : null);
 
-/** Decisão de destinação já confirmada pelo ledger (D3). A observação é texto do MySQL; os DIDs ficam de fora. */
+/** `{ id, nome, cargo, did }` de quem determinou: o DID aparece porque o ledger também o guarda (o verificador o confere). */
+const determinanteDaApi = (determinante) => (determinante
+  ? { id: determinante.id, nome: determinante.nome, cargo: determinante.cargo, did: determinante.did } : null);
+
+/**
+ * Destinação já confirmada pelo ledger. Fluxo atual (DETERMINACAO): quem determinou, quando, o documento da decisão e, depois da
+ * execução, quem executou, a matrícula (copiada do executor), data e hora do encerramento, o recibo e o hash que o ledger guarda.
+ * Fluxo antigo (SOLICITACAO): os campos de sempre, mantidos para os registros anteriores. A observação é texto do MySQL.
+ */
 const destinacaoDaApi = (destinacao) => (destinacao ? {
-  id: destinacao.id, tipo: destinacao.tipo, situacao: destinacao.situacao, observacao: destinacao.observacao,
-  solicitanteId: destinacao.solicitanteId, anexo: destinacao.anexo, executadaEm: destinacao.executadaEm?.toISOString() ?? null,
+  id: destinacao.id, fluxo: destinacao.fluxo, tipo: destinacao.tipo, situacao: destinacao.situacao, observacao: destinacao.observacao,
+  solicitanteId: destinacao.solicitanteId, anexo: destinacao.anexo,
+  // No fluxo atual a conclusão é a data e hora do encerramento informada pela Central; no antigo, quando o ledger confirmou a aprovação.
+  executadaEm: (destinacao.dataHoraEncerramento ?? destinacao.executadaEm)?.toISOString() ?? null,
   numeroDocumentoEncerramento: destinacao.numeroDocumentoEncerramento, localDestinacao: destinacao.localDestinacao,
-  // Responsável pelo encerramento = quem solicitou (Central); data e hora = `executadaEm`, quando o ledger confirma a aprovação.
+  // Responsável pelo encerramento no fluxo antigo = quem solicitou (Central).
   responsavel: { nome: destinacao.solicitanteNome, perfil: destinacao.solicitantePerfil, matricula: destinacao.solicitanteMatricula },
+  determinante: determinanteDaApi(destinacao.determinante),
+  determinadaEm: destinacao.determinadaEm?.toISOString() ?? null,
+  numeroDocumentoDecisao: destinacao.numeroDocumentoDecisao,
+  executor: destinacao.executor ? { nome: destinacao.executor.nome, perfil: destinacao.executor.perfil, matricula: destinacao.executor.matricula } : null,
+  dataHoraEncerramento: destinacao.dataHoraEncerramento?.toISOString() ?? null,
+  recibo: destinacao.recibo,
+  encerramentoHash: destinacao.encerramentoHash,
 } : null);
 
 const paraVestigioDaApi = (vestigio) => ({

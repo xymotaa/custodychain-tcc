@@ -11,9 +11,9 @@ import { definirSessao, limparSessao, usuarioLogado } from '../stores/session.js
 import { pode, CARGOS_POR_PERFIL, INSTITUICOES, sujeitoAVinculo } from '../policy.js';
 import { montarComprovante, montarRelatorioDoProcesso } from './relatorios.js';
 
-// v5: a base anterior (sem vínculos, tipo do procedimento e destinação da Res. 478) é descartada sozinha ao abrir a demonstração.
+// v6: a base anterior (destinação em duas etapas, sem determinação e execução) é descartada sozinha ao abrir a demonstração.
 // O mock NÃO grava o log de consultas externas (RN-T10): ele existe só na API real, e a demonstração o declara como simulado.
-const CHAVE_BASE = 'cc.mock.base.v5';
+const CHAVE_BASE = 'cc.mock.base.v6';
 let latenciaMs = 300; // deixa os estados de carregamento visíveis na demonstração
 
 export const configurarLatencia = (ms) => {

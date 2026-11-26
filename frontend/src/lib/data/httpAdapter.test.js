@@ -316,8 +316,8 @@ test('registrarEvento: 409 por agregado ocupado, RN16, transição inválida e F
   await assert.rejects(http.registrarEvento({ vestigioId: '5', tipo: 'armazenar' }), (erro) => erro.status === 409 && erro.codigo === 'OPERACAO_EM_ANDAMENTO');
   falso(resposta(403, { codigo: 'RN16_MESMO_ATOR', mensagem: 'RN16: quem registrou a transferência não pode aprová-la.' }));
   await assert.rejects(http.registrarEvento({ vestigioId: '5', tipo: 'receber', lacreInformado: 'x' }), /RN16/);
-  falso(resposta(409, { codigo: 'DESTINACAO_INEXISTENTE', mensagem: 'Não há solicitação de destinação aguardando resposta para este vestígio.' }));
-  await assert.rejects(http.registrarEvento({ vestigioId: '5', tipo: 'aprovarDestinacao' }), (erro) => erro.codigo === 'DESTINACAO_INEXISTENTE');
+  falso(resposta(409, { codigo: 'DESTINACAO_INEXISTENTE', mensagem: 'Não há destinação determinada aguardando execução para este vestígio.' }));
+  await assert.rejects(http.registrarEvento({ vestigioId: '5', tipo: 'executarDestinacao', numeroDocumentoEncerramento: 'T-1', localDestinacao: 'Pátio' }), (erro) => erro.codigo === 'DESTINACAO_INEXISTENTE');
   falso(resposta(202, { operationId: OP1 }), resposta(200, { operationId: OP1, estado: 'FALHA', erro: { codigo: 'CC_TRANSICAO_INVALIDA', mensagem: 'Transição inválida' } }));
   await assert.rejects(http.registrarEvento({ vestigioId: '5', tipo: 'armazenar' }), /CC_TRANSICAO_INVALIDA/);
 });
@@ -330,26 +330,42 @@ test('listarDestinatarios: GET /api/destinatarios', async () => {
 
 const ANEXO = { nome: 'decisao.pdf', tamanho: 3, sha256: 'a'.repeat(64) };
 
-test('destinação: solicitar envia antes o arquivo da decisão judicial (octet-stream) e depois só os parâmetros do contrato', async () => {
+test('destinação: determinar envia antes o arquivo da decisão (octet-stream) e depois só os parâmetros do contrato', async () => {
   const arquivoAnexo = { arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer };
   falso(resposta(201, {}), resposta(202, { operationId: OP1 }), estado('PUBLICADO'), resposta(200, { vestigio: VESTIGIO }));
-  await http.registrarEvento({ vestigioId: '5', tipo: 'solicitarDestinacao', tipoDestinacao: 'DESCARTE', anexo: ANEXO, arquivoAnexo, observacao: 'ofício' });
+  await http.registrarEvento({ vestigioId: '5', tipo: 'determinarDestinacao', tipoDestinacao: 'DESCARTE', anexo: ANEXO, arquivoAnexo, observacao: 'ofício' });
   assert.deepEqual([chamadas[0].method, chamadas[0].url, chamadas[0].headers['Content-Type']], ['PUT', `/api/anexos/${ANEXO.sha256}`, 'application/octet-stream']);
-  assert.deepEqual(JSON.parse(chamadas[1].body), { tipo: 'solicitarDestinacao', tipoDestinacao: 'DESCARTE', anexo: ANEXO, observacao: 'ofício' });
+  assert.deepEqual(JSON.parse(chamadas[1].body), { tipo: 'determinarDestinacao', tipoDestinacao: 'DESCARTE', anexo: ANEXO, observacao: 'ofício' });
   assert.ok(!('arquivoAnexo' in JSON.parse(chamadas[1].body)));
 
   falso();
-  await assert.rejects(http.registrarEvento({ vestigioId: '5', tipo: 'solicitarDestinacao', tipoDestinacao: 'DESCARTE', anexo: ANEXO }), /decisão judicial/);
+  await assert.rejects(http.registrarEvento({ vestigioId: '5', tipo: 'determinarDestinacao', tipoDestinacao: 'DESCARTE', anexo: ANEXO }), /decisão não está disponível/);
   assert.equal(chamadas.length, 0, 'sem o arquivo nada é enviado');
 });
 
-test('destinação: aprovar e recusar viram POST /eventos e esperam o ledger', async () => {
-  for (const corpo of [{ tipo: 'aprovarDestinacao' }, { tipo: 'recusarDestinacao', justificativa: 'Decisão ilegível, reenviar.' }]) {
-    falso(resposta(202, { operationId: OP1 }), estado('PUBLICADO'), resposta(200, { vestigio: { ...VESTIGIO, estado: 'Descartado' } }));
-    const retorno = await http.registrarEvento({ vestigioId: '5', ...corpo });
-    assert.deepEqual(JSON.parse(chamadas[0].body), corpo);
-    assert.equal(retorno.para, 'Descartado');
-  }
+test('destinação: executar com recibo envia o arquivo do recibo antes; sem recibo vai só o POST /eventos', async () => {
+  const arquivoRecibo = { arrayBuffer: async () => new Uint8Array([9]).buffer };
+  const encerramento = { tipo: 'executarDestinacao', numeroDocumentoEncerramento: 'TERMO-1', localDestinacao: 'Pátio', dataHoraEncerramento: '2026-11-25T10:00:00.000Z' };
+  falso(resposta(201, {}), resposta(202, { operationId: OP1 }), estado('PUBLICADO'), resposta(200, { vestigio: { ...VESTIGIO, estado: 'Descartado' } }));
+  const retorno = await http.registrarEvento({ vestigioId: '5', ...encerramento, recibo: ANEXO, arquivoRecibo });
+  assert.deepEqual([chamadas[0].method, chamadas[0].url], ['PUT', `/api/anexos/${ANEXO.sha256}`]);
+  assert.deepEqual(JSON.parse(chamadas[1].body), { ...encerramento, recibo: ANEXO });
+  assert.equal(retorno.para, 'Descartado');
+
+  falso(resposta(202, { operationId: OP1 }), estado('PUBLICADO'), resposta(200, { vestigio: { ...VESTIGIO, estado: 'Descartado' } }));
+  await http.registrarEvento({ vestigioId: '5', ...encerramento });
+  assert.deepEqual(JSON.parse(chamadas[0].body), encerramento);
+
+  falso();
+  await assert.rejects(http.registrarEvento({ vestigioId: '5', ...encerramento, recibo: ANEXO }), /recibo não está disponível/);
+  assert.equal(chamadas.length, 0);
+});
+
+test('destinação: revogar vira POST /eventos e espera o ledger', async () => {
+  falso(resposta(202, { operationId: OP1 }), estado('PUBLICADO'), resposta(200, { vestigio: { ...VESTIGIO, estado: 'Armazenado' } }));
+  const retorno = await http.registrarEvento({ vestigioId: '5', tipo: 'revogarDeterminacao', justificativa: 'Decisão ilegível, reenviar.' });
+  assert.deepEqual(JSON.parse(chamadas[0].body), { tipo: 'revogarDeterminacao', justificativa: 'Decisão ilegível, reenviar.' });
+  assert.equal(retorno.para, 'Armazenado');
 });
 
 test('consultarArquivo: GET /api/arquivo só com os filtros preenchidos, codificados', async () => {

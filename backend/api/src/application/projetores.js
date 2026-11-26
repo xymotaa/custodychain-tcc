@@ -6,6 +6,9 @@
 
 const { EVENTOS } = require('../domain/tiposDeOperacao');
 const { ESTADOS_DO_VESTIGIO } = require('../domain/estadosDoVestigio');
+const { nomeSeguroDeArquivo } = require('../domain/nomeDeArquivo');
+
+const TIPO_DO_ANEXO_DE_RECIBO = 'RECIBO';
 
 const lerComando = (operacao) => JSON.parse(operacao.comandoJson);
 
@@ -78,7 +81,39 @@ function criarProjetoresDeCustodia(agora) {
       await auditar(tx, 'LACRE_RESSELADO', comando);
     },
 
-    // Destinação final (D3). A solicitação não muda o estado; a aprovação leva o vestígio FÍSICO a Descartado e a
+    // Destinação final em três atos. Determinar e revogar não mudam o estado; só a execução leva o vestígio FÍSICO a Descartado e a
+    // custódia fica com quem o guardava (RN11). O recibo é anexado aqui, na confirmação (a execução recusada pelo ledger não deixa anexo).
+    [EVENTOS.VESTIGIO_DESTINACAO_DETERMINAR]: async (tx, operacao) => {
+      const comando = lerComando(operacao);
+      await tx.custodia.projetarDeterminacaoConfirmada({ id: comando.descarteId, em: agora() });
+      await auditar(tx, 'DESTINACAO_DETERMINADA', comando);
+    },
+
+    [EVENTOS.VESTIGIO_DESTINACAO_EXECUTAR]: async (tx, operacao) => {
+      const comando = lerComando(operacao);
+      const aindaDeterminada = (await tx.custodia.buscarDestinacao(comando.descarteId))?.situacao === 'DETERMINADA';
+      const reciboAnexoId = aindaDeterminada && comando.recibo
+        ? await tx.vestigios.inserirAnexo({
+          vestigioId: comando.vestigioId, tipo: TIPO_DO_ANEXO_DE_RECIBO, nomeArquivo: nomeSeguroDeArquivo(comando.recibo.nome),
+          caminhoRelativo: comando.recibo.sha256, hashSha256: comando.recibo.sha256, tamanhoBytes: comando.recibo.tamanho, enviadoPorId: comando.autorId,
+        })
+        : null;
+      await tx.custodia.projetarDestinacaoExecutada({
+        id: comando.descarteId, executadoPorId: comando.autorId, execucaoOperationId: operacao.operationId, executorMatricula: comando.executorMatricula,
+        dataHoraEncerramento: comando.dataHoraEncerramento, numeroDocumentoEncerramento: comando.numeroDocumentoEncerramento,
+        localDestinacao: comando.localDestinacao, reciboAnexoId, encerramentoHash: comando.encerramentoHash,
+      });
+      await mudarEstado(tx, comando, comando.custodianteId);
+      await auditar(tx, 'DESTINACAO_EXECUTADA', comando);
+    },
+
+    [EVENTOS.VESTIGIO_DESTINACAO_REVOGAR]: async (tx, operacao) => {
+      const comando = lerComando(operacao);
+      await tx.custodia.projetarDeterminacaoRevogada({ id: comando.descarteId, revogadoPorId: comando.autorId, motivo: comando.motivo });
+      await auditar(tx, 'DESTINACAO_REVOGADA', comando);
+    },
+
+    // Fluxo antigo (só leitura de registros anteriores). A solicitação não muda o estado; a aprovação leva o vestígio FÍSICO a Descartado e a
     // custódia fica com quem o guardava (RN11: o registro digital e os anexos permanecem).
     [EVENTOS.VESTIGIO_DESTINACAO_SOLICITAR]: async (tx, operacao) => {
       const comando = lerComando(operacao);
@@ -192,7 +227,11 @@ function criarProjetoresDeFalha() {
       await tx.custodia.marcarRemessaFalha(lerComando(operacao).movimentacaoId);
     },
 
-    // A solicitação de destinação recusada em definitivo não vale; a Central pode solicitar de novo.
+    // A determinação ou a solicitação de destinação recusada em definitivo não vale; a autoridade pode determinar de novo. A execução
+    // e a revogação recusadas não deixam rastro de domínio a desfazer: a determinação segue DETERMINADA.
+    [EVENTOS.VESTIGIO_DESTINACAO_DETERMINAR]: async (tx, operacao) => {
+      await tx.custodia.marcarDestinacaoFalha(lerComando(operacao).descarteId);
+    },
     [EVENTOS.VESTIGIO_DESTINACAO_SOLICITAR]: async (tx, operacao) => {
       await tx.custodia.marcarDestinacaoFalha(lerComando(operacao).descarteId);
     },

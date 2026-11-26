@@ -9,8 +9,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { TRANSICOES, ESTADOS_DO_VESTIGIO, ETAPA_E_FASE_POR_ESTADO, estadoAposRecebimento } = require('../src/domain/estadosDoVestigio');
-const { ACOES_POR_PERFIL, ACOES_POR_CARGO } = require('../src/domain/permissoes');
-const { TIPOS_DE_DESTINACAO, TIPO_DE_DESTINACAO_ANTERIOR, TIPOS_QUE_O_DELEGADO_DETERMINA, podeDecidirDestinacao } = require('../src/domain/destinacao');
+const { ACOES_POR_PERFIL, ACOES_POR_CARGO, CARGOS_DO_EXTERNO_POR_ACAO } = require('../src/domain/permissoes');
+const { TIPOS_DE_DESTINACAO, TIPO_DE_DESTINACAO_ANTERIOR, TIPOS_QUE_O_DELEGADO_DETERMINA, TIPOS_DE_PROCEDIMENTO, podeDecidirDestinacao } = require('../src/domain/destinacao');
 const { MOTIVOS_DE_RECUSA, ROTULO_DO_MOTIVO_DE_RECUSA } = require('../src/domain/recusa');
 const { CARGOS, ROTULO_DO_CARGO, INSTITUICOES } = require('../src/domain/cargos');
 const { hashDosVestigios, hashDoLaudo, lacresConferem } = require('../src/domain/laudo');
@@ -20,8 +20,10 @@ const { EVENTOS } = require('../src/domain/tiposDeOperacao');
 const ACAO_DA_OPERACAO = {
   COLETA_REGISTRAR: 'cadastrar', REMESSA_CRIAR: 'movimentar', REMESSA_RECEBER: 'receber', REMESSA_RECUSAR: 'receber',
   PERICIA_INICIAR: 'iniciarPericia', LACRE_RESSELAR: 'resselar', LAUDO_EMITIR: 'emitirLaudo', GUARDA_REGISTRAR: 'armazenar',
-  DESTINACAO_SOLICITAR: 'solicitarDestinacao', DESTINACAO_APROVAR: 'autorizarDestinacao', DESTINACAO_RECUSAR: 'autorizarDestinacao',
+  DESTINACAO_DETERMINAR: 'autorizarDestinacao', DESTINACAO_REVOGAR: 'autorizarDestinacao', DESTINACAO_EXECUTAR: 'executarDestinacao',
 };
+// O fluxo anterior (solicitar, aprovar, recusar) segue no chaincode para ler o histórico, mas saiu da API, do mock e da matriz de ações.
+const OPERACOES_DO_FLUXO_ANTIGO = ['DESTINACAO_SOLICITAR', 'DESTINACAO_APROVAR', 'DESTINACAO_RECUSAR'];
 
 test('a tabela de transições da API é a do frontend (estados.js) e a do chaincode (D2)', async () => {
   const { ESTADOS, estadosSeguintes } = await import('../../../frontend/src/lib/domain/estados.js');
@@ -47,7 +49,7 @@ test('S1: o estado após o recebimento é o mesmo no frontend, na API e no chain
 test('os perfis de cada operação do chaincode são os das ações da API, que são os de frontend/src/lib/policy.js', async () => {
   const { ACOES, PERFIS } = await import('../../../frontend/src/lib/policy.js');
   const perfilDoBanco = { [PERFIS.ADMINISTRADOR]: 'ADMIN', [PERFIS.CENTRAL]: 'CUSTODIA', [PERFIS.COLETOR]: 'COLETOR', [PERFIS.PERITO]: 'PERITO', [PERFIS.EXTERNO]: 'EXTERNO' };
-  assert.deepEqual(Object.keys(ACAO_DA_OPERACAO).sort(), [...politica.NOMES_DAS_OPERACOES].sort());
+  assert.deepEqual([...Object.keys(ACAO_DA_OPERACAO), ...OPERACOES_DO_FLUXO_ANTIGO].sort(), [...politica.NOMES_DAS_OPERACOES].sort());
   for (const [operacao, acao] of Object.entries(ACAO_DA_OPERACAO)) {
     const doFrontend = ACOES[acao].map((perfil) => perfilDoBanco[perfil]).sort();
     assert.deepEqual([...ACOES_POR_PERFIL[acao]].sort(), doFrontend, `API: ${acao}`);
@@ -88,13 +90,30 @@ test('toda ação de permissions.js existe em policy.js com os mesmos perfis, e 
   }
 });
 
-test('D3: a Central solicita; o teto de quem autoriza é EXTERNO e COLETOR (Delegado) na API, no frontend e no chaincode; o ADMIN não decide', () => {
-  assert.deepEqual(ACOES_POR_PERFIL.solicitarDestinacao, ['CUSTODIA']);
+test('destinação em três atos: o teto de quem determina e revoga é EXTERNO e COLETOR (Delegado) na API, no frontend e no chaincode; só CUSTODIA executa; o ADMIN não decide', () => {
   assert.deepEqual([...ACOES_POR_PERFIL.autorizarDestinacao].sort(), ['COLETOR', 'EXTERNO']);
-  assert.deepEqual([...politica.OPERACOES.DESTINACAO_APROVAR.perfis].sort(), ['COLETOR', 'EXTERNO']);
-  assert.deepEqual([...politica.OPERACOES.DESTINACAO_RECUSAR.perfis].sort(), ['COLETOR', 'EXTERNO']);
+  assert.deepEqual(ACOES_POR_PERFIL.executarDestinacao, ['CUSTODIA']);
+  assert.ok(!('solicitarDestinacao' in ACOES_POR_PERFIL), 'o fluxo anterior saiu da matriz');
+  for (const operacao of ['DESTINACAO_DETERMINAR', 'DESTINACAO_REVOGAR', 'DESTINACAO_APROVAR', 'DESTINACAO_RECUSAR']) {
+    assert.deepEqual([...politica.OPERACOES[operacao].perfis].sort(), ['COLETOR', 'EXTERNO'], operacao);
+  }
+  assert.deepEqual(politica.OPERACOES.DESTINACAO_EXECUTAR.perfis, ['CUSTODIA']);
   assert.deepEqual([...politica.PERFIS_QUE_AUTORIZAM_DESTINACAO].sort(), ['COLETOR', 'EXTERNO']);
   assert.ok(!ACOES_POR_PERFIL.autorizarDestinacao.includes('ADMIN'));
+});
+
+test('MP cadastra e encaminha: o EXTERNO está no teto de cadastrar e movimentar em todas as pontas (o cargo é regra da API e do frontend)', async () => {
+  const front = await import('../../../frontend/src/lib/policy.js');
+  for (const acao of ['cadastrar', 'movimentar']) {
+    assert.ok(ACOES_POR_PERFIL[acao].includes('EXTERNO'), `API ${acao}`);
+    assert.ok(front.ACOES[acao].includes('externo'), `frontend ${acao}`);
+    assert.deepEqual([...CARGOS_DO_EXTERNO_POR_ACAO[acao]], [CARGOS.MINISTERIO_PUBLICO], `API ${acao}`);
+    assert.equal(front.podeUsuario({ perfil: 'externo', cargo: 'MINISTERIO_PUBLICO' }, acao), true);
+    assert.equal(front.podeUsuario({ perfil: 'externo', cargo: 'JUIZ' }, acao), false);
+  }
+  assert.ok(politica.OPERACOES.COLETA_REGISTRAR.perfis.includes('EXTERNO'));
+  assert.ok(politica.OPERACOES.REMESSA_CRIAR.perfis.includes('EXTERNO'), 'sem REMESSA_CRIAR o ativo do MP ficaria preso com ele');
+  assert.ok(!politica.OPERACOES.GUARDA_REGISTRAR.perfis.includes('EXTERNO'));
 });
 
 test('paridade da API com o frontend: ações por cargo, rótulos e tipos que o delegado determina', async () => {
@@ -102,11 +121,12 @@ test('paridade da API com o frontend: ações por cargo, rótulos e tipos que o 
   assert.deepEqual(ACOES_POR_CARGO, front.ACOES_POR_CARGO);
   assert.deepEqual(TIPOS_QUE_O_DELEGADO_DETERMINA, front.TIPOS_QUE_O_DELEGADO_DETERMINA);
   assert.deepEqual(CARGOS, front.CARGOS);
+  assert.deepEqual(TIPOS_DE_PROCEDIMENTO, front.TIPOS_DE_PROCEDIMENTO);
   assert.deepEqual(ROTULO_DO_CARGO, front.ROTULO_CARGO);
   assert.deepEqual(INSTITUICOES, front.INSTITUICOES);
   // A decisão por cargo x procedimento x tipo é a mesma nas duas pontas, para todas as combinações.
   for (const cargo of [...Object.values(CARGOS), undefined]) {
-    for (const procedimentoTipo of ['INQUERITO', 'PROCESSO']) {
+    for (const procedimentoTipo of Object.values(TIPOS_DE_PROCEDIMENTO)) {
       for (const tipoDestinacao of [...TIPOS_DE_DESTINACAO, TIPO_DE_DESTINACAO_ANTERIOR]) {
         assert.deepEqual(
           podeDecidirDestinacao({ cargo, procedimentoTipo, tipoDestinacao }),

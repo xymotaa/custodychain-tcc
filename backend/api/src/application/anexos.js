@@ -5,13 +5,17 @@
 'use strict';
 
 const { ErroAplicacao, requisicaoInvalida, acessoNegado } = require('../domain/erros');
-const { pode } = require('../domain/permissoes');
+const { pode, podeComCargo } = require('../domain/permissoes');
+const { ehAutoridadeDeDestinacao } = require('../domain/destinacao');
 const { sha256Hex, PADRAO_SHA256 } = require('../infra/armazemDeAnexos');
 
 function criarCasosDeUsoDeAnexos({ armazem }) {
   async function guardarAnexo({ ator, sha256Informado, conteudo }) {
-    // Anexos de cadastro/destinação (quem cadastra) e documentos de vínculo (administrador) usam o mesmo armazém por sha256.
-    if (!pode(ator, 'cadastrar') && !pode(ator, 'gerirVinculos')) throw acessoNegado();
+    // Usam o mesmo armazém por sha256: o anexo do cadastro (quem cadastra), a decisão da destinação (juiz ou delegado), o recibo do
+    // encerramento (a Central) e o documento de vínculo (administrador).
+    const podeEnviar = podeComCargo(ator, 'cadastrar') || podeComCargo(ator, 'executarDestinacao') || pode(ator, 'gerirVinculos')
+      || (pode(ator, 'autorizarDestinacao') && ehAutoridadeDeDestinacao(ator));
+    if (!podeEnviar) throw acessoNegado();
     if (!PADRAO_SHA256.test(sha256Informado ?? '')) throw requisicaoInvalida('O sha256 deve ter 64 caracteres hexadecimais minúsculos.');
     if (!Buffer.isBuffer(conteudo) || conteudo.length === 0) throw requisicaoInvalida('O arquivo enviado está vazio.');
     if (sha256Hex(conteudo) !== sha256Informado) {

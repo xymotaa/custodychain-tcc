@@ -106,7 +106,7 @@ test('perfil sem permissão: cada operação recusa os perfis fora da matriz de 
   const { coletor, central, perito, externo } = c.pessoas;
   await chegarARecebido(c);
   const tentativas = [
-    ['REMESSA_CRIAR', externo, { destinoDid: central.did, destinoCredencialId: central.credencialId }],
+    ['REMESSA_RECEBER', externo, { remessaOperationId: c.novoId(), lacreConfere: true }],
     ['REMESSA_RECEBER', coletor, { remessaOperationId: c.novoId(), lacreConfere: true }],
     ['REMESSA_RECUSAR', coletor, { remessaOperationId: c.novoId(), justificativaHash: HASH_JUSTIFICATIVA }],
     ['PERICIA_INICIAR', central, INICIO_DE_PERICIA],
@@ -558,12 +558,17 @@ test('paridade: os perfis de cada operação são os da matriz de frontend/src/l
   const acaoDaOperacao = {
     COLETA_REGISTRAR: 'cadastrar', REMESSA_CRIAR: 'movimentar', REMESSA_RECEBER: 'receber', REMESSA_RECUSAR: 'receber',
     PERICIA_INICIAR: 'iniciarPericia', LACRE_RESSELAR: 'resselar', LAUDO_EMITIR: 'emitirLaudo', GUARDA_REGISTRAR: 'armazenar',
-    DESTINACAO_SOLICITAR: 'solicitarDestinacao', DESTINACAO_APROVAR: 'autorizarDestinacao', DESTINACAO_RECUSAR: 'autorizarDestinacao',
+    DESTINACAO_DETERMINAR: 'autorizarDestinacao', DESTINACAO_REVOGAR: 'autorizarDestinacao', DESTINACAO_EXECUTAR: 'executarDestinacao',
   };
-  assert.deepEqual(Object.keys(acaoDaOperacao).sort(), [...NOMES_DAS_OPERACOES].sort());
+  // O fluxo antigo (solicitar, aprovar, recusar) segue no chaincode para ler o histórico, mas saiu da API, do mock e da matriz.
+  const operacoesDoFluxoAntigo = ['DESTINACAO_SOLICITAR', 'DESTINACAO_APROVAR', 'DESTINACAO_RECUSAR'];
+  assert.deepEqual([...Object.keys(acaoDaOperacao), ...operacoesDoFluxoAntigo].sort(), [...NOMES_DAS_OPERACOES].sort());
   for (const [operacao, acao] of Object.entries(acaoDaOperacao)) {
     assert.deepEqual([...OPERACOES[operacao].perfis].sort(), ACOES[acao].map((perfil) => perfilDoBanco[perfil]).sort(), operacao);
   }
+  assert.deepEqual([...OPERACOES.DESTINACAO_SOLICITAR.perfis], ['CUSTODIA']);
+  assert.deepEqual([...OPERACOES.DESTINACAO_APROVAR.perfis].sort(), ['COLETOR', 'EXTERNO']);
+  assert.deepEqual([...OPERACOES.DESTINACAO_RECUSAR.perfis].sort(), ['COLETOR', 'EXTERNO']);
 });
 
 test('o contrato das operações (backend/contracts/operacoes-assinadas.json) é a lista da política', () => {

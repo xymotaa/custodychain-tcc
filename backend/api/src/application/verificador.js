@@ -12,6 +12,7 @@ const { calcularHashDoVestigio, dadosAncoraveis } = require('../domain/hashVesti
 const { lerOperacaoGravada } = require('../domain/envelopeAssinado');
 const { hashDoLaudo, hashDosVestigios } = require('../domain/laudo');
 const { hashDosAtributos } = require('../domain/atributos');
+const { hashDoEncerramento } = require('../domain/destinacao');
 const { hashCanonico } = require('../../../shared/c14n.cjs');
 const { ESTADOS_DO_VESTIGIO } = require('../domain/estadosDoVestigio');
 const { ErroDeServico } = require('../infra/clienteDeServico');
@@ -78,12 +79,17 @@ function criarCasosDoVerificador({ unidade, gateway, armazem, agora = () => new 
     return emDisco === vestigio.anexo.sha256 ? [] : [DIVERGENCIAS.ANEXO_ALTERADO];
   }
 
-  /** A decisão judicial anexada à destinação também tem de continuar intacta no armazém (RN11: nada é apagado). */
-  async function conferirAnexoDaDestinacao(vestigio) {
+  /** A decisão e o recibo anexados à destinação também têm de continuar intactos no armazém (RN11: nada é apagado). */
+  async function conferirAnexosDaDestinacao(vestigio) {
     if (!vestigio.destinacao) return [];
-    const emDisco = await armazem.calcularSha256(vestigio.destinacao.anexo.sha256);
-    if (emDisco === null) return [DIVERGENCIAS.ANEXO_AUSENTE];
-    return emDisco === vestigio.destinacao.anexo.sha256 ? [] : [DIVERGENCIAS.ANEXO_ALTERADO];
+    const divergencias = [];
+    for (const anexo of [vestigio.destinacao.anexo, vestigio.destinacao.recibo]) {
+      if (!anexo) continue;
+      const emDisco = await armazem.calcularSha256(anexo.sha256);
+      if (emDisco === null) divergencias.push(DIVERGENCIAS.ANEXO_AUSENTE);
+      else if (emDisco !== anexo.sha256) divergencias.push(DIVERGENCIAS.ANEXO_ALTERADO);
+    }
+    return divergencias;
   }
 
   /**
@@ -122,27 +128,44 @@ function criarCasosDoVerificador({ unidade, gateway, armazem, agora = () => new 
   }
 
   /**
-   * D3: a solicitação pendente e a destinação concluída (Descartado) do MySQL têm de reproduzir o que o ledger guarda:
-   * tipo, hash da decisão judicial, solicitante, aprovador e a operação que solicitou.
+   * Destinação: o que o MySQL guarda tem de reproduzir o ledger, nos dois formatos. Fluxo atual: a determinação pendente
+   * (tipo, hash da decisão, DID de quem determinou, operação) e a destinação concluída, cujo `encerramentoHash` é RECALCULADO
+   * dos textos do MySQL (documento, local, data e hora, matrícula e recibo): alterar um deles por fora vira Divergente. Fluxo
+   * antigo (registros anteriores): a solicitação pendente e a aprovada, como sempre.
    */
   function conferirDestinacao(vestigio, ativo) {
     const decisao = vestigio.destinacao;
-    const noBancoPendente = decisao?.situacao === 'SOLICITADA' ? decisao : null;
-    const noBancoConcluida = decisao?.situacao === 'APROVADA' ? decisao : null;
-    const pendenteNoLedger = ativo.destinacaoPendente ?? null;
+    const noBanco = (situacao) => (decisao?.situacao === situacao ? decisao : null);
     const concluidaNoLedger = ativo.destinacao ?? null;
-    const pendenteConfere = !noBancoPendente && !pendenteNoLedger
-      || (noBancoPendente && pendenteNoLedger && pendenteNoLedger.tipo === noBancoPendente.tipo
-        && pendenteNoLedger.anexoSha256 === noBancoPendente.anexo.sha256
-        && pendenteNoLedger.solicitanteDid === noBancoPendente.solicitanteDid
-        && pendenteNoLedger.operationId === noBancoPendente.solicitacaoOperationId);
-    const concluidaConfere = !noBancoConcluida && !concluidaNoLedger
-      || (noBancoConcluida && concluidaNoLedger && concluidaNoLedger.tipo === noBancoConcluida.tipo
-        && concluidaNoLedger.anexoSha256 === noBancoConcluida.anexo.sha256
-        && concluidaNoLedger.solicitanteDid === noBancoConcluida.solicitanteDid
-        && concluidaNoLedger.aprovadorDid === noBancoConcluida.aprovadorDid
-        && concluidaNoLedger.solicitacaoOperationId === noBancoConcluida.solicitacaoOperationId);
-    return pendenteConfere && concluidaConfere ? [] : [DIVERGENCIAS.DESTINACAO_DIVERGENTE];
+    const confere = (doBanco, doLedger, iguais) => (!doBanco && !doLedger) || Boolean(doBanco && doLedger && iguais(doBanco, doLedger));
+
+    const solicitadaConfere = confere(noBanco('SOLICITADA'), ativo.destinacaoPendente ?? null, (banco, ledger) => ledger.tipo === banco.tipo
+      && ledger.anexoSha256 === banco.anexo.sha256 && ledger.solicitanteDid === banco.solicitanteDid
+      && ledger.operationId === banco.solicitacaoOperationId);
+    const aprovadaConfere = confere(noBanco('APROVADA'), concluidaNoLedger?.determinanteDid ? null : concluidaNoLedger, (banco, ledger) => ledger.tipo === banco.tipo
+      && ledger.anexoSha256 === banco.anexo.sha256 && ledger.solicitanteDid === banco.solicitanteDid
+      && ledger.aprovadorDid === banco.aprovadorDid && ledger.solicitacaoOperationId === banco.solicitacaoOperationId);
+    const determinadaConfere = confere(noBanco('DETERMINADA'), ativo.destinacaoDeterminada ?? null, (banco, ledger) => ledger.tipo === banco.tipo
+      && ledger.anexoSha256 === banco.anexo.sha256 && ledger.determinanteDid === banco.determinante?.did
+      && ledger.operationId === banco.determinacaoOperationId);
+    const executadaConfere = confere(noBanco('EXECUTADA'), concluidaNoLedger?.determinanteDid ? concluidaNoLedger : null, (banco, ledger) => ledger.tipo === banco.tipo
+      && ledger.anexoSha256 === banco.anexo.sha256 && ledger.determinanteDid === banco.determinante?.did
+      && ledger.executorDid === banco.executor?.did && ledger.determinacaoOperationId === banco.determinacaoOperationId
+      && ledger.encerramentoHash === encerramentoDoBanco(banco));
+    return solicitadaConfere && aprovadaConfere && determinadaConfere && executadaConfere ? [] : [DIVERGENCIAS.DESTINACAO_DIVERGENTE];
+  }
+
+  /** `encerramentoHash` recalculado dos campos do MySQL; uma data ilegível ou ausente nunca reproduz o hash do ledger. */
+  function encerramentoDoBanco(destinacao) {
+    try {
+      return hashDoEncerramento({
+        numeroDocumentoEncerramento: destinacao.numeroDocumentoEncerramento, localDestinacao: destinacao.localDestinacao,
+        dataHoraEncerramento: destinacao.dataHoraEncerramento, executorMatricula: destinacao.executor?.matricula ?? null,
+        reciboSha256: destinacao.recibo?.sha256 ?? null,
+      });
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -210,7 +233,7 @@ function criarCasosDoVerificador({ unidade, gateway, armazem, agora = () => new 
     const publicados = new Set(registros.filter((registro) => registro.estado === 'PUBLICADO').map((registro) => registro.operationId));
     const estadoProjetado = historico.findLast((item) => publicados.has(item.operationId))?.estadoApos;
     const divergencias = [
-      ...conferirAtivo(vestigio, ativo, hashRecalculado, { laudo, bancoAtrasado, estadoProjetado }), ...await conferirAnexo(vestigio, ativo), ...await conferirAnexoDaDestinacao(vestigio),
+      ...conferirAtivo(vestigio, ativo, hashRecalculado, { laudo, bancoAtrasado, estadoProjetado }), ...await conferirAnexo(vestigio, ativo), ...await conferirAnexosDaDestinacao(vestigio),
       ...conferirSequencia(ativo, historico),
     ];
     divergencias.push(...conferirConjuntoDeOperacoes(historico, registros));

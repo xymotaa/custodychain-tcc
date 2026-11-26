@@ -363,9 +363,12 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
   function paraVestigio(v) {
     if (!v) return null;
     const responsavel = usuarios.get(v.custodianteId ?? v.criadorId);
-    const anexo = v.anexos.find((a) => a.tipo !== 'AUTORIZACAO');
-    const decisao = descartes.filter((d) => d.vestigioId === v.id && ['SOLICITADA', 'APROVADA'].includes(d.situacao)).at(-1);
+    const anexo = v.anexos.find((a) => !['AUTORIZACAO', 'RECIBO'].includes(a.tipo));
+    const decisao = descartes.filter((d) => d.vestigioId === v.id && ['SOLICITADA', 'APROVADA', 'DETERMINADA', 'EXECUTADA'].includes(d.situacao)).at(-1);
     const anexoDaDecisao = decisao && v.anexos.find((a) => a.id === decisao.autorizacaoAnexoId);
+    const anexoDoRecibo = decisao?.reciboAnexoId ? v.anexos.find((a) => a.id === decisao.reciboAnexoId) : null;
+    const determinante = decisao?.determinadoPorId ? usuarios.get(decisao.determinadoPorId) : null;
+    const executor = decisao?.executadoPorId ? usuarios.get(decisao.executadoPorId) : null;
     return {
       id: v.id, rotuloRE: v.rotuloRE, rotuloRC: v.rotuloRC, processoId: v.processoId,
       tipo: tipos.find((t) => t.id === v.tipoId).descricao, categoria: tipos.find((t) => t.id === v.tipoId).categoria,
@@ -376,15 +379,23 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
       anexo: anexo ? { nome: anexo.nomeArquivo, tamanho: anexo.tamanhoBytes, sha256: anexo.hashSha256 } : null,
       remessaPendente: remessaPendenteDe(v),
       destinacao: decisao ? {
-        id: decisao.id, tipo: decisao.tipo, situacao: decisao.situacao, observacao: decisao.observacao,
+        id: decisao.id, fluxo: decisao.fluxo, tipo: decisao.tipo, situacao: decisao.situacao, observacao: decisao.observacao,
         solicitanteId: decisao.solicitadoPorId, solicitanteDid: usuarios.get(decisao.solicitadoPorId)?.did ?? null,
         numeroDocumentoEncerramento: decisao.numeroDocumentoEncerramento ?? null, localDestinacao: decisao.localDestinacao ?? null,
         solicitanteNome: usuarios.get(decisao.solicitadoPorId)?.nome ?? null,
         solicitantePerfil: usuarios.get(decisao.solicitadoPorId) ? perfilParaFrontend(usuarios.get(decisao.solicitadoPorId).perfilCodigo) : null,
         solicitanteMatricula: usuarios.get(decisao.solicitadoPorId)?.matricula ?? null,
         aprovadorDid: decisao.aprovadoPorId ? usuarios.get(decisao.aprovadoPorId)?.did ?? null : null,
-        solicitacaoOperationId: decisao.solicitacaoOperationId, executadaEm: decisao.executadoEm,
+        solicitacaoOperationId: decisao.solicitacaoOperationId ?? null, executadaEm: decisao.executadoEm,
         anexo: { nome: anexoDaDecisao.nomeArquivo, tamanho: anexoDaDecisao.tamanhoBytes, sha256: anexoDaDecisao.hashSha256 },
+        determinacaoOperationId: decisao.determinacaoOperationId ?? null, determinadaEm: decisao.determinadaEm ?? null,
+        numeroDocumentoDecisao: decisao.numeroDocumentoDecisao ?? null,
+        determinante: determinante ? { id: determinante.id, nome: determinante.nome, cargo: determinante.cargo ?? null, did: determinante.did } : null,
+        execucaoOperationId: decisao.execucaoOperationId ?? null,
+        executor: executor ? { nome: executor.nome, perfil: perfilParaFrontend(executor.perfilCodigo), matricula: decisao.executorMatricula ?? null, did: executor.did } : null,
+        dataHoraEncerramento: decisao.dataHoraEncerramento ?? null,
+        recibo: anexoDoRecibo ? { nome: anexoDoRecibo.nomeArquivo, tamanho: anexoDoRecibo.tamanhoBytes, sha256: anexoDoRecibo.hashSha256 } : null,
+        encerramentoHash: decisao.encerramentoHash ?? null,
       } : null,
     };
   }
@@ -436,11 +447,48 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
       }
       const id = String(proximo.descarte++);
       descartes.push({
-        id, vestigioId: String(vestigioId), tipo, didMagistrado: null, autorizacaoAnexoId: String(autorizacaoAnexoId),
+        id, vestigioId: String(vestigioId), fluxo: 'SOLICITACAO', tipo, didMagistrado: null, autorizacaoAnexoId: String(autorizacaoAnexoId),
         solicitadoPorId: String(solicitadoPorId), aprovadoPorId: null, observacao, situacao: 'PENDENTE',
         solicitacaoOperationId, motivoRecusa: null, executadoEm: null, numeroDocumentoEncerramento, localDestinacao,
       });
       return id;
+    },
+    async inserirDeterminacao({
+      vestigioId, tipo, decisaoAnexoId, determinadoPorId, didDeterminante, numeroDocumentoDecisao = null, observacao = null, determinacaoOperationId,
+    }) {
+      if (descartes.some((d) => d.determinacaoOperationId === determinacaoOperationId)) {
+        throw duplicado("Duplicate entry for key 'descarte.uq_descarte_determinacao_operation'");
+      }
+      const id = String(proximo.descarte++);
+      descartes.push({
+        id, vestigioId: String(vestigioId), fluxo: 'DETERMINACAO', tipo, didMagistrado: didDeterminante, autorizacaoAnexoId: String(decisaoAnexoId),
+        solicitadoPorId: null, determinadoPorId: String(determinadoPorId), aprovadoPorId: null, observacao, situacao: 'PENDENTE',
+        determinacaoOperationId, numeroDocumentoDecisao, determinadaEm: null, motivoRecusa: null, executadoEm: null,
+        numeroDocumentoEncerramento: null, localDestinacao: null, executadoPorId: null, execucaoOperationId: null, executorMatricula: null,
+        dataHoraEncerramento: null, reciboAnexoId: null, encerramentoHash: null, revogadoPorId: null, motivoRevogacao: null,
+      });
+      return id;
+    },
+    async projetarDeterminacaoConfirmada({ id, em }) {
+      const d = descartes.find((x) => x.id === String(id));
+      if (d?.situacao === 'PENDENTE') Object.assign(d, { situacao: 'DETERMINADA', determinadaEm: em });
+    },
+    async projetarDestinacaoExecutada({
+      id, executadoPorId, execucaoOperationId, executorMatricula, dataHoraEncerramento, numeroDocumentoEncerramento, localDestinacao,
+      reciboAnexoId, encerramentoHash,
+    }) {
+      const d = descartes.find((x) => x.id === String(id));
+      if (d?.situacao !== 'DETERMINADA') return;
+      // Mesmo CHECK do banco (ck_descarte_rn16_execucao): quem determinou não executa.
+      if (String(executadoPorId) === d.determinadoPorId) throw new Error('ck_descarte_rn16_execucao');
+      Object.assign(d, {
+        situacao: 'EXECUTADA', executadoPorId: String(executadoPorId), execucaoOperationId, executorMatricula, dataHoraEncerramento: new Date(dataHoraEncerramento),
+        numeroDocumentoEncerramento, localDestinacao, reciboAnexoId: reciboAnexoId === null ? null : String(reciboAnexoId), encerramentoHash,
+      });
+    },
+    async projetarDeterminacaoRevogada({ id, revogadoPorId, motivo }) {
+      const d = descartes.find((x) => x.id === String(id));
+      if (d?.situacao === 'DETERMINADA') Object.assign(d, { situacao: 'REVOGADA', revogadoPorId: String(revogadoPorId), motivoRevogacao: motivo });
     },
     async projetarDestinacaoSolicitada(id) {
       const d = descartes.find((x) => x.id === String(id));
@@ -466,8 +514,11 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
     async buscarDestinacao(id) {
       const d = descartes.find((x) => x.id === String(id));
       return d ? {
-        id: d.id, vestigioId: d.vestigioId, tipo: d.tipo, situacao: d.situacao, aprovadoPorId: d.aprovadoPorId,
-        didMagistrado: d.didMagistrado, motivoRecusa: d.motivoRecusa, executadoEm: d.executadoEm, solicitacaoOperationId: d.solicitacaoOperationId,
+        id: d.id, vestigioId: d.vestigioId, tipo: d.tipo, situacao: d.situacao, fluxo: d.fluxo, aprovadoPorId: d.aprovadoPorId,
+        didMagistrado: d.didMagistrado, motivoRecusa: d.motivoRecusa, executadoEm: d.executadoEm, solicitacaoOperationId: d.solicitacaoOperationId ?? null,
+        determinadoPorId: d.determinadoPorId ?? null, determinacaoOperationId: d.determinacaoOperationId ?? null,
+        executadoPorId: d.executadoPorId ?? null, execucaoOperationId: d.execucaoOperationId ?? null, reciboAnexoId: d.reciboAnexoId ?? null,
+        encerramentoHash: d.encerramentoHash ?? null, motivoRevogacao: d.motivoRevogacao ?? null, revogadoPorId: d.revogadoPorId ?? null,
       } : null;
     },
     async inserirPericiaEmExecucao({ vestigioId, processoId, peritoId, em }) {

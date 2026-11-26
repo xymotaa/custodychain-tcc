@@ -18,6 +18,10 @@ export const ROTULO_EVENTO = Object.freeze({
   emitirLaudo: 'Laudo emitido',
   resselar: 'Vestígio resselado',
   armazenar: 'Armazenamento',
+  determinarDestinacao: 'Destinação determinada',
+  executarDestinacao: 'Destinação executada',
+  revogarDeterminacao: 'Determinação de destinação revogada',
+  // Fluxo anterior (só em registros antigos).
   solicitarDestinacao: 'Destinação solicitada',
   aprovarDestinacao: 'Destinação aprovada',
   recusarDestinacao: 'Destinação recusada',

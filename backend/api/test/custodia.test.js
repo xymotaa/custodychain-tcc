@@ -666,9 +666,11 @@ test('destinatários: só quem pode transferir os vê, e só usuários ativos de
     assert.deepEqual(await nomes('perito'), [id('central'), id('outraCentral')].sort());
     const perfis = (await api.chamar('GET', '/api/destinatarios', { cookie: cookies.coletor })).corpo.destinatarios.map((d) => d.perfil);
     assert.deepEqual([...new Set(perfis)].sort(), ['central', 'perito']);
+    // O administrador não tem a ação; o EXTERNO (juiz) está no teto do perfil por causa do MP e é barrado pelo cargo.
+    const recusas = { externo: 'CARGO_SEM_PERMISSAO', administrador: 'ACESSO_NEGADO' };
     for (const papel of ['externo', 'administrador']) {
       const resposta = await api.chamar('GET', '/api/destinatarios', { cookie: cookies[papel] });
-      assert.deepEqual([resposta.status, resposta.corpo.codigo], [403, 'ACESSO_NEGADO'], papel);
+      assert.deepEqual([resposta.status, resposta.corpo.codigo], [403, recusas[papel]], papel);
     }
     assert.equal((await api.chamar('GET', '/api/destinatarios', {})).status, 401);
   });

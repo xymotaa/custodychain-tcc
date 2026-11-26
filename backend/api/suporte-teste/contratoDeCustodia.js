@@ -244,6 +244,76 @@ function definirContratoDeCustodia({ test, criarAmbiente }) {
     await assert.rejects(solicitarDestinacao(unidade, c, { solicitacaoOperationId: recusada.operacao }), (erro) => erro.code === 'ER_DUP_ENTRY');
   }));
 
+  async function determinarDestinacao(unidade, c, extras = {}) {
+    const decisaoId = await unidade.vestigios.inserirAnexo({
+      vestigioId: c.id, tipo: 'AUTORIZACAO', nomeArquivo: 'decisao.pdf', caminhoRelativo: 'b'.repeat(64), hashSha256: 'b'.repeat(64),
+      tamanhoBytes: 10, enviadoPorId: c.perito,
+    });
+    const operacao = novaOperacao();
+    const id = await unidade.custodia.inserirDeterminacao({
+      vestigioId: c.id, tipo: 'DESCARTE', decisaoAnexoId: decisaoId, determinadoPorId: c.perito, didDeterminante: 'did:legal:judge:abc',
+      numeroDocumentoDecisao: 'DEC-1/2026', observacao: 'ofício sintético', determinacaoOperationId: operacao, ...extras,
+    });
+    return { id, operacao };
+  }
+
+  const encerramento = (c, id, extras = {}) => ({
+    id, executadoPorId: c.central, execucaoOperationId: novaOperacao(), executorMatricula: 'MAT-1', dataHoraEncerramento: DEPOIS,
+    numeroDocumentoEncerramento: 'TERMO-1', localDestinacao: 'Pátio', reciboAnexoId: null, encerramentoHash: 'c'.repeat(64), ...extras,
+  });
+
+  test('determinação: nasce PENDENTE sem aparecer no vestígio, vira DETERMINADA e depois EXECUTADA; a decisão e o recibo não são o anexo do cadastro', () => comAmbiente(async (unidade) => {
+    const c = await cenario(unidade);
+    const { id, operacao } = await determinarDestinacao(unidade, c);
+    let v = await unidade.vestigios.buscarPorId(c.id);
+    assert.deepEqual([v.destinacao, v.anexo], [null, null], 'a intenção da TX1 ainda não vale');
+
+    await unidade.custodia.projetarDeterminacaoConfirmada({ id, em: AGORA });
+    await unidade.custodia.projetarDeterminacaoConfirmada({ id, em: DEPOIS });
+    v = await unidade.vestigios.buscarPorId(c.id);
+    assert.deepEqual([v.destinacao.fluxo, v.destinacao.situacao, v.destinacao.tipo, v.destinacao.solicitanteId, v.destinacao.determinacaoOperationId, v.destinacao.numeroDocumentoDecisao],
+      ['DETERMINACAO', 'DETERMINADA', 'DESCARTE', null, operacao, 'DEC-1/2026']);
+    assert.deepEqual([v.destinacao.determinante.id, v.destinacao.executor, v.destinacao.recibo], [c.perito, null, null]);
+    assert.match(v.destinacao.determinante.did, /^did:legal:/, 'o DID do determinante vem do cadastro do usuário');
+    assert.equal(v.destinacao.determinadaEm.getTime(), AGORA.getTime(), 'só a PENDENTE vira DETERMINADA');
+    assert.equal(v.destinacao.anexo.sha256, 'b'.repeat(64));
+
+    const reciboId = await unidade.vestigios.inserirAnexo({
+      vestigioId: c.id, tipo: 'RECIBO', nomeArquivo: 'recibo.pdf', caminhoRelativo: 'e'.repeat(64), hashSha256: 'e'.repeat(64), tamanhoBytes: 5, enviadoPorId: c.central,
+    });
+    await assert.rejects(unidade.custodia.projetarDestinacaoExecutada(encerramento(c, id, { executadoPorId: c.perito })), (erro) => /rn16|ck_descarte/i.test(erro.message), 'RN16');
+    await unidade.custodia.projetarDestinacaoExecutada(encerramento(c, id, { reciboAnexoId: reciboId }));
+    await unidade.custodia.projetarDestinacaoExecutada(encerramento(c, id, { executadoPorId: c.coletor, encerramentoHash: 'f'.repeat(64) }));
+    v = await unidade.vestigios.buscarPorId(c.id);
+    assert.deepEqual([v.destinacao.situacao, v.destinacao.numeroDocumentoEncerramento, v.destinacao.localDestinacao, v.destinacao.encerramentoHash],
+      ['EXECUTADA', 'TERMO-1', 'Pátio', 'c'.repeat(64)], 'reaplicar não muda o já confirmado');
+    assert.deepEqual([v.destinacao.executor.perfil, v.destinacao.executor.matricula], ['central', 'MAT-1']);
+    assert.equal(v.destinacao.dataHoraEncerramento.getTime(), DEPOIS.getTime());
+    assert.deepEqual([v.destinacao.recibo.sha256, v.destinacao.recibo.nome], ['e'.repeat(64), 'recibo.pdf']);
+    assert.equal(v.anexo, null, 'RECIBO não é o anexo do cadastro (hashVestigio)');
+    const d = await unidade.custodia.buscarDestinacao(id);
+    assert.deepEqual([d.fluxo, d.executadoPorId, d.reciboAnexoId, d.encerramentoHash], ['DETERMINACAO', c.central, reciboId, 'c'.repeat(64)]);
+  }));
+
+  test('determinação: revogar guarda o motivo e libera nova determinação; falha do ledger vira FALHA; operação única', () => comAmbiente(async (unidade) => {
+    const c = await cenario(unidade);
+    const revogada = await determinarDestinacao(unidade, c);
+    await unidade.custodia.projetarDeterminacaoConfirmada({ id: revogada.id, em: AGORA });
+    await unidade.custodia.projetarDeterminacaoRevogada({ id: revogada.id, revogadoPorId: c.perito, motivo: 'Decisão ilegível.' });
+    await unidade.custodia.projetarDeterminacaoRevogada({ id: revogada.id, revogadoPorId: c.coletor, motivo: 'Outro motivo.' });
+    const d = await unidade.custodia.buscarDestinacao(revogada.id);
+    assert.deepEqual([d.situacao, d.motivoRevogacao, d.revogadoPorId], ['REVOGADA', 'Decisão ilegível.', c.perito]);
+    assert.equal((await unidade.vestigios.buscarPorId(c.id)).destinacao, null);
+    await unidade.custodia.projetarDestinacaoExecutada(encerramento(c, revogada.id));
+    assert.equal((await unidade.custodia.buscarDestinacao(revogada.id)).situacao, 'REVOGADA', 'só a DETERMINADA é executada');
+
+    const falha = await determinarDestinacao(unidade, c);
+    await unidade.custodia.marcarDestinacaoFalha(falha.id);
+    await unidade.custodia.projetarDeterminacaoConfirmada({ id: falha.id, em: AGORA });
+    assert.equal((await unidade.custodia.buscarDestinacao(falha.id)).situacao, 'FALHA', 'só a PENDENTE vira DETERMINADA ou FALHA');
+    await assert.rejects(determinarDestinacao(unidade, c, { determinacaoOperationId: revogada.operacao }), (erro) => erro.code === 'ER_DUP_ENTRY');
+  }));
+
   test('revogação de VC e reset de senha: a VC revogada deixa de habilitar; contagem de administradores aptos; senha e chave mudam juntas', () => comAmbiente(async (unidade) => {
     const admin = await criarUsuario(unidade, 'ADMIN');
     const ativar = async (id) => {

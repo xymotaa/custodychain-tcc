@@ -44,17 +44,19 @@ export const CARGOS_POR_PERFIL = Object.freeze({
 const { ADMINISTRADOR, CENTRAL, COLETOR, PERITO, EXTERNO } = PERFIS;
 
 export const ACOES = Object.freeze({
-  cadastrar: [CENTRAL, COLETOR],
-  movimentar: [CENTRAL, COLETOR, PERITO], // o Perito devolve à Central depois da perícia (D2)
+  // Teto do perfil, igual ao chaincode: o Externo entra por causa do Ministério Público (cadastra a FAV e encaminha à Central);
+  // juiz e defesa nunca (podeUsuario aplica o cargo).
+  cadastrar: [CENTRAL, COLETOR, EXTERNO],
+  movimentar: [CENTRAL, COLETOR, PERITO, EXTERNO], // o Perito devolve à Central depois da perícia (D2)
   receber: [CENTRAL, PERITO], // receber e recusar
   iniciarPericia: [PERITO],
   emitirLaudo: [PERITO],
   resselar: [PERITO], // R1: o lacre rompido ao iniciar a perícia é substituído antes de o vestígio seguir
   armazenar: [CENTRAL],
-  solicitarDestinacao: [CENTRAL], // D3, etapa 1: a Central solicita anexando a decisão judicial
-  // D3, etapa 2: aprovar ou recusar (distinto de quem solicitou, RN16). Teto do perfil, igual ao chaincode: o Coletor entra por
-  // causa do Delegado; o Agente coletor (sem cargo) nunca decide. Quem decide de fato: podeDecidirDestinacao.
+  // Destinação em três atos. Determinar e revogar: teto do perfil, igual ao chaincode (o Coletor entra por causa do Delegado; o Agente
+  // coletor, sem cargo, nunca determina; quem determina de fato: podeDecidirDestinacao). Executar: a Central custodiante (RN16).
   autorizarDestinacao: [COLETOR, EXTERNO],
+  executarDestinacao: [CENTRAL],
   consultarArquivo: [ADMINISTRADOR, CENTRAL, PERITO, EXTERNO],
   verificar: [ADMINISTRADOR, CENTRAL, PERITO, EXTERNO],
   gerarRelatorio: [ADMINISTRADOR, CENTRAL, PERITO, EXTERNO], // T-08: relatório do processo e comprovante do vestígio
@@ -69,34 +71,47 @@ export const ACOES_POR_CARGO = Object.freeze({
 
 export const pode = (perfil, acao) => Boolean(ACOES[acao]?.includes(perfil));
 
-/** Perfil OU cargo. Para decidir destinação o Coletor só conta com o cargo de Delegado (sem ele é Agente coletor). */
+/** Cargos que liberam, para o perfil Externo, as ações cujo teto o inclui (espelho de CARGOS_DO_EXTERNO_POR_ACAO da API). */
+const CARGOS_DO_EXTERNO_POR_ACAO = Object.freeze({
+  cadastrar: [CARGOS.MINISTERIO_PUBLICO],
+  movimentar: [CARGOS.MINISTERIO_PUBLICO],
+});
+
+/**
+ * Perfil OU cargo. Para determinar destinação o Coletor só conta com o cargo de Delegado (sem ele é Agente coletor); para registrar
+ * e encaminhar vestígios o Externo só conta com o cargo de Ministério Público.
+ */
 export function podeUsuario(usuario, acao) {
   if (ACOES_POR_CARGO[usuario?.cargo]?.includes(acao)) return true;
   if (acao === 'autorizarDestinacao' && usuario?.perfil === COLETOR) return usuario.cargo === CARGOS.DELEGADO;
+  if (usuario?.perfil === EXTERNO && CARGOS_DO_EXTERNO_POR_ACAO[acao]) return CARGOS_DO_EXTERNO_POR_ACAO[acao].includes(usuario.cargo);
   return pode(usuario?.perfil, acao);
 }
 
 /** Só enxerga os procedimentos vinculados a ele: Externo (qualquer cargo) e Delegado. Os demais perfis têm a visão global. */
 export const sujeitoAVinculo = (usuario) => usuario?.perfil === EXTERNO || (usuario?.perfil === COLETOR && usuario?.cargo === CARGOS.DELEGADO);
 
-export const TIPOS_DE_PROCEDIMENTO = Object.freeze({ INQUERITO: 'INQUERITO', PROCESSO: 'PROCESSO' });
-export const ROTULO_PROCEDIMENTO = Object.freeze({ INQUERITO: 'Inquérito', PROCESSO: 'Processo' });
+export const TIPOS_DE_PROCEDIMENTO = Object.freeze({ INQUERITO: 'INQUERITO', PROCESSO: 'PROCESSO', PIC: 'PIC', NOTICIA_DE_FATO: 'NOTICIA_DE_FATO' });
+export const ROTULO_PROCEDIMENTO = Object.freeze({ INQUERITO: 'Inquérito', PROCESSO: 'Processo', PIC: 'PIC', NOTICIA_DE_FATO: 'Notícia de fato' });
 
-/** A confirmar: no inquérito o delegado determina apenas a devolução ao interessado (espelho de domain/destinacao.js da API). */
+/** Confirmado em 25/11 (Rodrigo): no inquérito o delegado determina apenas a devolução ao interessado (espelho de domain/destinacao.js da API). */
 export const TIPOS_QUE_O_DELEGADO_DETERMINA = Object.freeze(['DEVOLUCAO_INTERESSADO']);
 
-/** `{ permitido, mensagem? }`: quem decide a destinação, por cargo, tipo do procedimento e tipo da destinação (espelho da API). */
+/**
+ * `{ permitido, mensagem? }`: quem determina a destinação, por cargo, tipo do procedimento e tipo da destinação (espelho da API).
+ * O delegado só em INQUÉRITO policial (PIC e notícia de fato são do Ministério Público e não contam); o juiz em qualquer procedimento.
+ */
 export function decisaoDeDestinacao(usuario, procedimentoTipo, tipoDestinacao) {
   if (usuario?.cargo === CARGOS.JUIZ) return { permitido: true };
   if (usuario?.cargo === CARGOS.DELEGADO) {
-    if (procedimentoTipo !== TIPOS_DE_PROCEDIMENTO.INQUERITO) return { permitido: false, mensagem: 'Em processo judicial, a destinação é decidida pelo magistrado.' };
+    if (procedimentoTipo !== TIPOS_DE_PROCEDIMENTO.INQUERITO) return { permitido: false, mensagem: 'Fora do inquérito policial, a destinação é determinada pelo magistrado.' };
     return TIPOS_QUE_O_DELEGADO_DETERMINA.includes(tipoDestinacao)
       ? { permitido: true } : { permitido: false, mensagem: 'No inquérito, o delegado só determina: devolução ao interessado.' };
   }
-  return { permitido: false, mensagem: 'Somente o magistrado ou, no inquérito, o delegado decidem a destinação.' };
+  return { permitido: false, mensagem: 'Somente o magistrado ou, no inquérito, o delegado determinam a destinação.' };
 }
 
-/** O usuário pode aprovar ou recusar a destinação SOLICITADA deste vestígio? (a API é quem decide). */
+/** O usuário pode determinar (ou revogar) a destinação deste vestígio? (a API é quem decide). */
 export const podeDecidirDestinacao = (usuario, vestigio, tipoDestinacao = vestigio?.destinacao?.tipo) =>
   podeUsuario(usuario, 'autorizarDestinacao') && decisaoDeDestinacao(usuario, vestigio?.procedimentoTipo, tipoDestinacao).permitido;
 
@@ -112,7 +127,7 @@ export const ROTAS = Object.freeze([
   { caminho: '/pericia', acao: ['iniciarPericia', 'emitirLaudo'], menu: { rotulo: 'Perícia', icone: 'flask' } },
   { caminho: '/pericia/:id', acao: ['iniciarPericia', 'emitirLaudo'] },
   { caminho: '/arquivo', acao: 'consultarArquivo', menu: { rotulo: 'Arquivo', icone: 'archive' } },
-  { caminho: '/destinacao', acao: ['solicitarDestinacao', 'autorizarDestinacao'], menu: { rotulo: 'Destinação', icone: 'ban' } },
+  { caminho: '/destinacao', acao: ['autorizarDestinacao', 'executarDestinacao'], menu: { rotulo: 'Destinação', icone: 'ban' } },
   { caminho: '/verificador', acao: 'verificar', menu: { rotulo: 'Verificador', icone: 'shield-check' } },
   { caminho: '/verificador/:id', acao: 'verificar' },
   { caminho: '/relatorios', acao: 'gerarRelatorio', menu: { rotulo: 'Relatórios', icone: 'file' } },
@@ -144,7 +159,7 @@ export function pendenciasDoUsuario(usuario, vestigios) {
     [CENTRAL]: [
       { rotulo: 'Em trânsito para você', vestigios: emTransitoPara(vestigios, usuarioId), caminho: '/recebimento' },
       { rotulo: 'Prontos para armazenar', vestigios: [...minhasCustodias(ESTADOS.RECEBIDO), ...minhasCustodias(ESTADOS.PERICIADO)], caminho: '/verificador' },
-      { rotulo: 'Armazenados para destinar', vestigios: minhasCustodias(ESTADOS.ARMAZENADO).filter((v) => !v.destinacao), caminho: '/destinacao' },
+      { rotulo: 'Destinações autorizadas para executar', vestigios: minhasCustodias(ESTADOS.ARMAZENADO).filter(destinacaoAutorizada), caminho: '/destinacao' },
       { rotulo: 'Coletados aguardando transferência', vestigios: minhasCustodias(ESTADOS.COLETADO), caminho: '/movimentacoes' },
     ],
     [PERITO]: [
@@ -157,22 +172,16 @@ export function pendenciasDoUsuario(usuario, vestigios) {
     ],
     [EXTERNO]: [
       { rotulo: 'Custódia comprometida', vestigios: todosEm(ESTADOS.CUSTODIA_COMPROMETIDA), caminho: '/verificador' },
-      ...pendenciaDeDestinacaoDo(usuario, vestigios),
+      // O Ministério Público cadastra a FAV e é o custodiante inicial: encaminha à Central.
+      ...(podeUsuario(usuario, 'movimentar')
+        ? [{ rotulo: 'Coletados aguardando transferência', vestigios: minhasCustodias(ESTADOS.COLETADO), caminho: '/movimentacoes' }] : []),
     ],
   };
-  // O Delegado é Coletor com cargo: também decide destinação (só onde a regra permite).
-  return [...(regras[perfil] ?? []), ...(perfil === COLETOR ? pendenciaDeDestinacaoDo(usuario, vestigios) : [])];
+  return regras[perfil] ?? [];
 }
 
-/** A pendência de destinação só aparece para quem pode decidir aquela solicitação (cargo, tipo do procedimento e da destinação). */
-const pendenciaDeDestinacaoDo = (usuario, vestigios) => {
-  const decidiveis = aguardandoDestinacao(vestigios, usuario.id).filter((v) => podeDecidirDestinacao(usuario, v));
-  return decidiveis.length > 0 ? [{ rotulo: 'Destinação aguardando resposta', vestigios: decidiveis, caminho: '/destinacao' }] : [];
-};
-
-/** Solicitações de destinação (D3) que o usuário pode responder: já enviadas ao ledger e feitas por outra pessoa (RN16). */
-export const aguardandoDestinacao = (vestigios, usuarioId) =>
-  vestigios.filter((v) => v.estado === ESTADOS.ARMAZENADO && v.destinacao?.situacao === 'SOLICITADA' && v.destinacao.solicitanteId !== usuarioId);
+/** Destinação DETERMINADA pela autoridade e já confirmada pelo ledger: o vestígio aguarda a execução da Central. */
+export const destinacaoAutorizada = (vestigio) => vestigio.destinacao?.fluxo === 'DETERMINACAO' && vestigio.destinacao.situacao === 'DETERMINADA';
 
 export const emTransitoPara = (vestigios, usuarioId) =>
   vestigios.filter((v) => v.estado === ESTADOS.EM_TRANSPORTE && v.transferencia?.destinoId === usuarioId);

@@ -59,7 +59,7 @@ function definirContratoDeVinculos({ test, criarAmbiente }) {
 
   test('procedimentos: trazem o tipo (processo judicial ou inquérito) e o inquérito sintético existe', () => comAmbiente(async (unidade) => {
     const processos = await unidade.vestigios.listarProcessos();
-    assert.ok(processos.every((p) => ['PROCESSO', 'INQUERITO'].includes(p.tipo)));
+    assert.ok(processos.every((p) => ['PROCESSO', 'INQUERITO', 'PIC', 'NOTICIA_DE_FATO'].includes(p.tipo)));
     assert.equal(processos[0].tipo, 'PROCESSO');
     assert.deepEqual(processos.filter((p) => p.tipo === 'INQUERITO').map((p) => p.pseudonimo), ['Caso Aroeira']);
     const vestigio = await vestigioArmazenadoEm(unidade, await cenario(unidade), processos.find((p) => p.tipo === 'INQUERITO').id, await criarUsuario(unidade, 'COLETOR'));

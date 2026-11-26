@@ -12,7 +12,7 @@
   import { criarCarga } from '../lib/ui/carga.svelte.js';
   import { carregarVestigiosComContexto } from '../lib/data/consultas.js';
   import { ESTADOS } from '../lib/domain/estados.js';
-  import { pendenciasDoUsuario, podeUsuario, sujeitoAVinculo } from '../lib/policy.js';
+  import { pendenciasDoUsuario, podeUsuario, sujeitoAVinculo, destinacaoAutorizada } from '../lib/policy.js';
   import { sessao } from '../lib/stores/session.js';
   import { rotuloAncoragem } from '../lib/format.js';
 
@@ -85,7 +85,7 @@
       {:else}
         <DataTable {colunas} linhas={vestigios} rotuloTabela="Vestígios registrados" moldura={false}>
           {#snippet celula(v, coluna)}
-            {#if coluna.chave === 'estado'}<StatusBadge estado={v.estado} />
+            {#if coluna.chave === 'estado'}<StatusBadge estado={v.estado} />{#if destinacaoAutorizada(v)}<span class="ml-2 whitespace-nowrap text-xs text-warning" title="A autoridade determinou a destinação; a Central ainda vai executá-la.">Destinação autorizada</span>{/if}
             {:else if coluna.chave === 'processoId'}{pseudonimoDe(v.processoId)}
             {:else if coluna.chave === 'responsavelId'}{nomeDe(v.responsavelId)}
             {:else if coluna.chave === 'simulado'}{#if v.simulado}<SimuladoBadge />{:else}{rotuloAncoragem(v.ancoragem)}{/if}

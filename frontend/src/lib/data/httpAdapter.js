@@ -1,6 +1,6 @@
 // Autoria: Lucas Barros Mota (2026)
 // Adaptador REAL (API Node). Implementa login/logout/sessão, usuários (T-10, com revogação de permissão e reset de
-// senha), a troca de senha obrigatória, vestígios (T-03), o ciclo de custódia e a destinação final (T-04, T-05, T-07), o
+// senha), a troca de senha obrigatória, vestígios (T-03), o ciclo de custódia e a destinação final em três atos (T-04, T-05, T-07), o
 // arquivo (T-06) e o verificador (T-11). Nada finge sucesso: o que o servidor recusa chega como erro legível.
 // As escritas da API são ASSÍNCRONAS (202 + operationId, outbox no servidor). Este adaptador acompanha
 // GET /api/operacoes/:id por até ~15 s e só então resolve, então as telas nunca veem o 202.
@@ -250,21 +250,29 @@ export async function listarDestinatarios() {
 }
 
 /**
- * Transferir, receber, recusar, iniciar perícia, emitir laudo, armazenar e a destinação final (D3: solicitar, aprovar,
- * recusar). A API responde 202 e o servidor publica no ledger; aqui esperamos a confirmação (o 202 não aparece para as
- * telas) e devolvemos o estado novo em `para`, como o mock. Envia só o que a tela informou: o servidor recusa
- * parâmetros que não conhece. Na solicitação de destinação, `arquivoAnexo` (a decisão judicial) é enviado antes e o
- * servidor recalcula o SHA-256.
+ * Transferir, receber, recusar, iniciar perícia, emitir laudo, armazenar e a destinação final (em três atos: determinar,
+ * executar, revogar). A API responde 202 e o servidor publica no ledger; aqui esperamos a confirmação (o 202 não aparece para as
+ * telas) e devolvemos o estado novo em `para`, como o mock. Envia só o que a tela informou: o servidor recusa parâmetros que não
+ * conhece. Ao determinar, `arquivoAnexo` (a decisão) é enviado antes; ao executar, `arquivoRecibo` (opcional), se houver recibo.
+ * O servidor recalcula o SHA-256 de cada arquivo.
  */
-export async function registrarEvento({ vestigioId, tipo, arquivoAnexo, ...parametros }) {
-  if (tipo === 'solicitarDestinacao') {
-    if (!arquivoAnexo || !parametros.anexo) throw new Error('A decisão judicial não está disponível para envio. Selecione-a novamente.');
-    await chamar('PUT', `/anexos/${encodeURIComponent(parametros.anexo.sha256)}`, await arquivoAnexo.arrayBuffer(), { binario: true });
+export async function registrarEvento({ vestigioId, tipo, arquivoAnexo, arquivoRecibo, ...parametros }) {
+  if (tipo === 'determinarDestinacao') {
+    if (!arquivoAnexo || !parametros.anexo) throw new Error('A decisão não está disponível para envio. Selecione-a novamente.');
+    await enviarAnexo(parametros.anexo.sha256, arquivoAnexo);
+  }
+  if (tipo === 'executarDestinacao' && parametros.recibo) {
+    if (!arquivoRecibo) throw new Error('O recibo não está disponível para envio. Selecione-o novamente.');
+    await enviarAnexo(parametros.recibo.sha256, arquivoRecibo);
   }
   const { operationId } = await chamar('POST', `${doVestigio(vestigioId)}/eventos`, { tipo, ...parametros });
   await aguardarOperacao(operationId);
   const vestigio = await obterVestigio(vestigioId);
   return { vestigioId, tipo, para: vestigio.estado, simulado: false };
+}
+
+async function enviarAnexo(sha256, arquivo) {
+  await chamar('PUT', `/anexos/${encodeURIComponent(sha256)}`, await arquivo.arrayBuffer(), { binario: true });
 }
 
 /** T-04: confere o lacre antes de registrar o recebimento (consulta somente de leitura; devolve `{ confere }`). */

@@ -75,15 +75,18 @@ test('rótulos: RE sequencial, RC por processo; lacre repetido é 409; corrida p
   });
 });
 
-test('permissões: só Central e Coletor cadastram; os demais perfis e quem não entrou são recusados', async () => {
+test('permissões: só Central, Coletor e Ministério Público cadastram; os demais perfis e quem não entrou são recusados', async () => {
   await comPilha({}, async (api) => {
     const cookies = await cenario(api, ['coletor', 'central', 'perito', 'externo']);
+    // O EXTERNO (juiz) está no teto do perfil por causa do Ministério Público: é barrado pelo cargo, não pelo perfil.
+    const recusa = { perito: 'ACESSO_NEGADO', externo: 'CARGO_SEM_PERMISSAO', administrador: 'ACESSO_NEGADO' };
     for (const perfil of ['perito', 'externo', 'administrador']) {
       const resposta = await cadastrar(api, cookies[perfil]);
       assert.equal(resposta.status, 403, perfil);
-      assert.equal(resposta.corpo.codigo, 'ACESSO_NEGADO');
-      // O administrador envia documentos de vínculo ao mesmo armazém (gerirVinculos); perito e externo não enviam anexos.
-      assert.equal((await enviarAnexo(api, cookies[perfil], Buffer.from('x'))).status, perfil === 'administrador' ? 201 : 403, perfil);
+      assert.equal(resposta.corpo.codigo, recusa[perfil], perfil);
+      // O administrador envia documentos de vínculo e o juiz envia a decisão da destinação ao mesmo armazém; o perito não envia anexos.
+      const envio = await enviarAnexo(api, cookies[perfil], Buffer.from('x'));
+      assert.ok(perfil === 'perito' ? envio.status === 403 : [200, 201].includes(envio.status), `${perfil}: ${envio.status}`); // 200 = o arquivo já existia
     }
     assert.equal((await cadastrar(api, undefined)).status, 401);
     assert.equal((await cadastrar(api, cookies.coletor)).status, 202);

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PERFIS as P, CARGOS as C, menuDoPerfil, pode, podeUsuario, pendenciasDoUsuario, podeDecidirDestinacao, rotuloDoUsuario, sujeitoAVinculo,
-  permiteRota, ROTAS, ACOES_POR_CARGO, TIPOS_QUE_O_DELEGADO_DETERMINA,
+  permiteRota, ROTAS, ACOES_POR_CARGO, TIPOS_QUE_O_DELEGADO_DETERMINA, decisaoDeDestinacao, destinacaoAutorizada,
 } from './policy.js';
 
 const caminhos = (perfil, cargo) => menuDoPerfil({ perfil, ...(cargo ? { cargo } : {}) }).map((i) => i.caminho);
@@ -19,7 +19,7 @@ test('matriz de permissões do doc', () => {
   assert.equal(pode(P.ADMINISTRADOR, 'autorizarDestinacao'), false, 'o administrador não decide destinação');
   assert.equal(pode(P.COLETOR, 'receber'), false);
   assert.equal(pode(P.PERITO, 'movimentar'), true, 'D2: o Perito devolve à Central depois da perícia');
-  assert.equal(pode(P.EXTERNO, 'movimentar'), false);
+  assert.equal(pode(P.EXTERNO, 'movimentar'), true, 'teto do perfil: o Ministério Público encaminha; o cargo decide em podeUsuario');
   assert.equal(pode(P.ADMINISTRADOR, 'gerirUsuarios'), true);
 });
 
@@ -44,12 +44,22 @@ test('ações do vestígio dependem de perfil, estado e responsável', async () 
   assert.deepEqual(acoesDoVestigio(P.EXTERNO, 'u-externo', { estado: 'Armazenado', responsavelId: 'u-central' }), [], 'a destinação tem tela própria (T-07)');
 });
 
-test('D3: a Central solicita; o teto de quem autoriza é Coletor (Delegado) e Externo; o Arquivo é de quem verifica', () => {
-  assert.deepEqual(['solicitarDestinacao', 'autorizarDestinacao', 'consultarArquivo'].map((acao) => [acao, Object.values(P).filter((p) => pode(p, acao)).sort()]), [
-    ['solicitarDestinacao', [P.CENTRAL]],
+test('destinação em três atos: o teto de quem determina é Coletor (Delegado) e Externo; só a Central executa; o Arquivo é de quem verifica', () => {
+  assert.deepEqual(['autorizarDestinacao', 'executarDestinacao', 'consultarArquivo'].map((acao) => [acao, Object.values(P).filter((p) => pode(p, acao)).sort()]), [
     ['autorizarDestinacao', [P.COLETOR, P.EXTERNO].sort()],
+    ['executarDestinacao', [P.CENTRAL]],
     ['consultarArquivo', [P.ADMINISTRADOR, P.CENTRAL, P.PERITO, P.EXTERNO].sort()],
   ]);
+  assert.equal(pode(P.CENTRAL, 'solicitarDestinacao'), false, 'o fluxo antigo saiu da matriz');
+});
+
+test('Ministério Público cadastra e encaminha; juiz e defesa não (o teto do Externo só vale com o cargo)', () => {
+  for (const acao of ['cadastrar', 'movimentar']) {
+    assert.equal(podeUsuario(usuario(P.EXTERNO, C.MINISTERIO_PUBLICO), acao), true, `MP ${acao}`);
+    for (const cargo of [C.JUIZ, C.ADVOGADO]) assert.equal(podeUsuario(usuario(P.EXTERNO, cargo), acao), false, `${cargo} ${acao}`);
+  }
+  assert.ok(menuDoPerfil(usuario(P.EXTERNO, C.MINISTERIO_PUBLICO)).some((i) => i.caminho === '/vestigios/novo'));
+  assert.ok(!menuDoPerfil(usuario(P.EXTERNO, C.JUIZ)).some((i) => i.caminho === '/vestigios/novo'));
 });
 
 test('menu: Arquivo e Destinação aparecem só para quem tem alguma das ações da tela', () => {
@@ -60,12 +70,19 @@ test('menu: Arquivo e Destinação aparecem só para quem tem alguma das ações
   assert.deepEqual(caminhos(P.COLETOR, C.DELEGADO).filter((c) => ['/arquivo', '/destinacao'].includes(c)), ['/arquivo', '/destinacao'], 'o Delegado vê as duas');
 });
 
-test('painel: solicitação de destinação aguarda resposta de quem não a pediu', () => {
-  const vestigios = [{ id: 'v1', estado: 'Armazenado', responsavelId: 'u-central', procedimentoTipo: 'PROCESSO', destinacao: { situacao: 'SOLICITADA', tipo: 'DESCARTE', solicitanteId: 'u-central' } }];
-  const doExterno = pendenciasDoUsuario(usuario(P.EXTERNO, C.JUIZ), vestigios).find((p) => p.rotulo === 'Destinação aguardando resposta');
-  assert.equal(doExterno.vestigios.length, 1);
-  assert.equal(doExterno.caminho, '/destinacao');
-  assert.equal(pendenciasDoUsuario(usuario(P.CENTRAL), vestigios).find((p) => p.rotulo === 'Armazenados para destinar').vestigios.length, 0);
+test('painel: a Central vê as destinações autorizadas para executar, só as dos vestígios sob a sua custódia', () => {
+  const determinada = { situacao: 'DETERMINADA', fluxo: 'DETERMINACAO', tipo: 'DESCARTE', determinante: { id: 'u-externo' } };
+  const vestigios = [
+    { id: 'v1', estado: 'Armazenado', responsavelId: 'u-central', destinacao: determinada },
+    { id: 'v2', estado: 'Armazenado', responsavelId: 'outra-central', destinacao: determinada },
+    { id: 'v3', estado: 'Armazenado', responsavelId: 'u-central', destinacao: null },
+  ];
+  const pendencia = pendenciasDoUsuario(usuario(P.CENTRAL), vestigios).find((p) => p.rotulo === 'Destinações autorizadas para executar');
+  assert.deepEqual(pendencia.vestigios.map((v) => v.id), ['v1']);
+  assert.equal(pendencia.caminho, '/destinacao');
+  assert.equal(destinacaoAutorizada(vestigios[0]), true);
+  assert.equal(destinacaoAutorizada(vestigios[2]), false);
+  assert.equal(destinacaoAutorizada({ destinacao: { fluxo: 'SOLICITACAO', situacao: 'SOLICITADA' } }), false, 'o fluxo antigo não é "autorizada"');
 });
 
 test('cargos: só o Externo (qualquer cargo) e o Delegado são sujeitos a vínculo', () => {
@@ -86,7 +103,7 @@ test('Delegado: cadastra e movimenta (é Coletor), consulta, verifica e gera rel
   assert.equal(permiteRota(rota, agente), false);
 });
 
-test('decisão de destinação: juiz decide tudo; delegado só devolução ao interessado e só em inquérito; MP, defesa e agente nunca', () => {
+test('decisão de destinação: juiz determina tudo; delegado só devolução ao interessado e só em inquérito; MP, defesa e agente nunca', () => {
   const v = (procedimentoTipo, tipo) => ({ procedimentoTipo, destinacao: { tipo } });
   const juiz = usuario(P.EXTERNO, C.JUIZ);
   const delegado = usuario(P.COLETOR, C.DELEGADO);
@@ -102,19 +119,23 @@ test('decisão de destinação: juiz decide tudo; delegado só devolução ao in
   }
 });
 
-test('painel: a pendência de destinação só aparece onde o usuário pode decidir; o rótulo mostra o cargo', () => {
-  const rotulo = 'Destinação aguardando resposta';
-  const solicitada = (procedimentoTipo, tipo) => ({ id: 'v1', estado: 'Armazenado', responsavelId: 'u-central', procedimentoTipo, destinacao: { situacao: 'SOLICITADA', tipo, solicitanteId: 'u-central' } });
-  const tem = (u, vestigios) => pendenciasDoUsuario(u, vestigios).some((p) => p.rotulo === rotulo);
-  assert.equal(tem(usuario(P.EXTERNO, C.ADVOGADO), [solicitada('PROCESSO', 'DESCARTE')]), false);
-  assert.equal(tem(usuario(P.EXTERNO, C.MINISTERIO_PUBLICO), [solicitada('PROCESSO', 'DESCARTE')]), false);
-  assert.equal(tem(usuario(P.ADMINISTRADOR), [solicitada('PROCESSO', 'DESCARTE')]), false);
-  assert.equal(tem(usuario(P.COLETOR, C.DELEGADO), [solicitada('INQUERITO', 'DEVOLUCAO_INTERESSADO')]), true);
-  assert.equal(tem(usuario(P.COLETOR, C.DELEGADO), [solicitada('INQUERITO', 'DESCARTE')]), false);
-  assert.equal(tem(usuario(P.COLETOR), [solicitada('INQUERITO', 'DEVOLUCAO_INTERESSADO')]), false);
+test('painel: o MP encaminha o que cadastrou; o rótulo do usuário mostra o cargo', () => {
+  const coletados = [{ id: 'v1', estado: 'Coletado', responsavelId: 'u-mp' }];
+  const doMp = pendenciasDoUsuario(usuario(P.EXTERNO, C.MINISTERIO_PUBLICO, 'u-mp'), coletados).find((p) => p.rotulo === 'Coletados aguardando transferência');
+  assert.equal(doMp.vestigios.length, 1);
+  assert.equal(pendenciasDoUsuario(usuario(P.EXTERNO, C.JUIZ, 'u-mp'), coletados).some((p) => p.rotulo === 'Coletados aguardando transferência'), false);
   assert.equal(rotuloDoUsuario({ perfil: P.EXTERNO, cargo: 'JUIZ' }), 'Órgão externo · Magistrado (juiz)');
   assert.equal(rotuloDoUsuario({ perfil: P.COLETOR, cargo: 'DELEGADO' }), 'Agente Coletor · Delegado');
   assert.equal(rotuloDoUsuario({ perfil: P.PERITO }), 'Perito');
+});
+
+test('PIC e notícia de fato (procedimentos do MP) não são "inquérito": o delegado não determina neles; o juiz determina', () => {
+  const delegado = usuario(P.COLETOR, C.DELEGADO);
+  for (const procedimento of ['PIC', 'NOTICIA_DE_FATO', 'PROCESSO']) {
+    assert.equal(decisaoDeDestinacao(delegado, procedimento, 'DEVOLUCAO_INTERESSADO').permitido, false, procedimento);
+    assert.equal(decisaoDeDestinacao(usuario(P.EXTERNO, C.JUIZ), procedimento, 'DESCARTE').permitido, true, procedimento);
+    assert.equal(decisaoDeDestinacao(usuario(P.EXTERNO, C.MINISTERIO_PUBLICO), procedimento, 'DEVOLUCAO_INTERESSADO').permitido, false, procedimento);
+  }
 });
 
 test('T-09: ações da perícia por estado; só o responsável, e só o Perito', async () => {

@@ -227,6 +227,21 @@ test('operação desconhecida é recusada pelo gateway antes de qualquer transa�
   }
 });
 
+test('as operações de destinação da etapa 2 (determinar, executar, revogar) passam pelo gateway: não são CC_OPERACAO_DESCONHECIDA e chegam ao chaincode', async () => {
+  const ledger = ledgerComChaincode();
+  const servidor = await iniciarServidor(ledger);
+  try {
+    const autor = gerarIdentidade('did:legal:delegate:destinacao-gw', 'did:legal:delegate:destinacao-gw#key-1');
+    for (const operation of ['DESTINACAO_DETERMINAR', 'DESTINACAO_EXECUTAR', 'DESTINACAO_REVOGAR']) {
+      const resposta = await servidor.chamar('POST', '/v2/operacoes', { operation: operacaoAssinada(autor, { operation }) });
+      // O chaincode (e não o gateway) recusa: o DID nem existe neste cenário. O que importa é a operação ser conhecida.
+      assert.notEqual(resposta.corpo.codigo, 'CC_OPERACAO_DESCONHECIDA', operation);
+    }
+  } finally {
+    await servidor.fechar();
+  }
+});
+
 test('traduzirErro: mapeia por código (inclusive no formato details do Fabric), ignora texto solto e esconde falhas internas', () => {
   const doFabric = { details: [{ address: 'peer0', message: 'transaction returned with failure: Error: CC_DID_NAO_ENCONTRADO: DID não encontrado: x' }] };
   assert.deepEqual(traduzirErro(doFabric), { status: 404, corpo: { codigo: 'CC_DID_NAO_ENCONTRADO', mensagem: 'DID não encontrado: x' } });

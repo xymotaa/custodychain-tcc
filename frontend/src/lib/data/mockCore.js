@@ -9,7 +9,7 @@ import {
   TIPO_DE_DESTINACAO_QUE_EXIGE_OBSERVACAO, ROTULO_DO_MOTIVO_DE_RECUSA, LIMITE_DO_DETALHAMENTO_DA_RECUSA,
 } from '../domain/vestigio.js';
 import { sha256DeObjeto, sha256Hex } from '../crypto/hash.js';
-import { pode, podeUsuario, sujeitoAVinculo, decisaoDeDestinacao } from '../policy.js';
+import { pode, podeUsuario, sujeitoAVinculo, decisaoDeDestinacao, CARGOS } from '../policy.js';
 import { errosDaSaida, saidaNormalizada, errosDaChegada, chegadaNormalizada } from '../domain/transporte.js';
 import { normalizarAtributos, camposDoTipo } from '../domain/atributos.js';
 
@@ -24,9 +24,9 @@ export const TIPOS_EVENTO = Object.freeze({
   RESSELAR: 'resselar',
   EMITIR_LAUDO: 'emitirLaudo',
   ARMAZENAR: 'armazenar',
-  SOLICITAR_DESTINACAO: 'solicitarDestinacao',
-  APROVAR_DESTINACAO: 'aprovarDestinacao',
-  RECUSAR_DESTINACAO: 'recusarDestinacao',
+  DETERMINAR_DESTINACAO: 'determinarDestinacao',
+  EXECUTAR_DESTINACAO: 'executarDestinacao',
+  REVOGAR_DETERMINACAO: 'revogarDeterminacao',
 });
 
 export const hashDoVestigio = (vestigio) => sha256DeObjeto(dadosAncoraveis(vestigio));
@@ -87,10 +87,14 @@ export function obterVisivel(base, vestigioId, ator, em) {
   return vestigio;
 }
 
-/** Trava final de quem decide a destinação, por cargo e tipo do procedimento (a API aplica a mesma regra). */
-function exigirCargoQueDecide(base, vestigio, ator) {
-  const decisao = decisaoDeDestinacao(ator, tipoDoProcedimento(base, vestigio.processoId), vestigio.destinacao?.tipo);
-  exigir(decisao.permitido, decisao.mensagem);
+/**
+ * Trava final de quem determina ou revoga a destinação, por cargo, tipo do procedimento e tipo da destinação (a API aplica a
+ * mesma regra). Sem tipo (revogação sem determinação aguardando), quem determina recebe o erro da ausência dela.
+ */
+function exigirCargoQueDetermina(base, vestigio, ator, tipoDestinacao) {
+  const decisao = decisaoDeDestinacao(ator, tipoDoProcedimento(base, vestigio.processoId), tipoDestinacao);
+  const cargoQueDetermina = ator.cargo === CARGOS.JUIZ || ator.cargo === CARGOS.DELEGADO;
+  exigir(decisao.permitido || (cargoQueDetermina && tipoDestinacao === undefined), decisao.mensagem);
 }
 
 function exigirTexto(valor, campo) {
@@ -241,50 +245,60 @@ const comandos = {
     return { novoEstado: transitar(vestigio.estado, ESTADOS.ARMAZENADO), detalhes: {} };
   },
 
-  // D3, etapa 1: a Central solicita anexando a decisão judicial (o mock guarda só nome, tamanho e hash, como a API) e os dados do
-  // encerramento (documento, local; observação obrigatória em "outros"). O responsável é quem solicita; a data é a da aprovação.
-  async [TIPOS_EVENTO.SOLICITAR_DESTINACAO](base, vestigio, ator, {
-    tipoDestinacao, anexo, observacao, numeroDocumentoEncerramento, localDestinacao,
-  }) {
-    exigirAcao(ator, 'solicitarDestinacao');
-    exigirResponsavel(vestigio, ator);
-    transitar(vestigio.estado, ESTADOS.DESCARTADO);
-    exigir(!vestigio.destinacao, 'Já existe uma solicitação de destinação aguardando resposta.');
+  // Destinação em três atos. 1) A autoridade DETERMINA (juiz em qualquer procedimento; delegado só a devolução, só em inquérito),
+  // anexando a decisão (o mock guarda só nome, tamanho e hash, como a API). O estado e o responsável não mudam.
+  async [TIPOS_EVENTO.DETERMINAR_DESTINACAO](base, vestigio, ator, { tipoDestinacao, anexo, numeroDocumentoDecisao, observacao }, em) {
+    exigirAcao(ator, 'autorizarDestinacao');
+    exigirCargoQueDetermina(base, vestigio, ator, tipoDestinacao);
     exigir(tipoDestinacao !== 'GUARDA_CONTRAPROVA', 'A guarda da contraprova está disponível na etapa 2.');
     exigir(TIPOS_DE_DESTINACAO.includes(tipoDestinacao), 'Escolha o tipo de destinação.');
-    exigir(anexo?.sha256 && anexo.nome, 'Anexe a decisão judicial.');
-    exigirTexto(numeroDocumentoEncerramento, 'o número do documento de encerramento');
-    exigirTexto(localDestinacao, 'o local da destinação');
+    exigir(vestigio.estado !== ESTADOS.DESCARTADO, 'Este vestígio já foi destinado.');
+    exigir(!vestigio.destinacao, 'Já existe uma destinação determinada para este vestígio.');
+    exigir(anexo?.sha256 && anexo.nome, 'Anexe a decisão que determina a destinação.');
     exigir(tipoDestinacao !== TIPO_DE_DESTINACAO_QUE_EXIGE_OBSERVACAO || observacao?.trim(), 'Descreva a destinação em "outros" na observação.');
     const destinacao = {
       id: `d-${base.db.vestigios.indexOf(vestigio) + 1}-${(base.db.eventos[vestigio.id]?.length ?? 0) + 1}`,
-      tipo: tipoDestinacao, situacao: 'SOLICITADA', observacao: observacao?.trim() || null, solicitanteId: ator.id,
+      fluxo: 'DETERMINACAO', tipo: tipoDestinacao, situacao: 'DETERMINADA', observacao: observacao?.trim() || null, solicitanteId: null,
       anexo: { nome: anexo.nome, tamanho: anexo.tamanho, sha256: anexo.sha256 },
-      numeroDocumentoEncerramento: numeroDocumentoEncerramento.trim(), localDestinacao: localDestinacao.trim(), executadaEm: null,
-      responsavel: { nome: ator.nome, perfil: ator.perfil, matricula: ator.matricula ?? null },
+      determinante: { id: ator.id, nome: ator.nome, cargo: ator.cargo ?? null }, determinadaEm: em,
+      numeroDocumentoDecisao: numeroDocumentoDecisao?.trim() || null,
+      executor: null, dataHoraEncerramento: null, recibo: null, encerramentoHash: null,
+      numeroDocumentoEncerramento: null, localDestinacao: null, executadaEm: null, responsavel: null,
     };
     return { novoEstado: vestigio.estado, destinacao, detalhes: { tipoDestinacao, anexoSha256: anexo.sha256 } };
   },
 
-  // D3, etapa 2: um ator DISTINTO do solicitante (RN16), com a permissão `autorizar destinação`, aprova. O vestígio físico
-  // vai a Descartado; o registro digital permanece (RN11).
-  async [TIPOS_EVENTO.APROVAR_DESTINACAO](base, vestigio, ator, _parametros, em) {
-    exigirAcao(ator, 'autorizarDestinacao');
-    exigirCargoQueDecide(base, vestigio, ator);
-    const destinacao = exigirSolicitacaoAguardando(vestigio);
-    exigirAprovadorDistinto(destinacao.solicitanteId, ator.id);
+  // 2) A Central custodiante EXECUTA com o vestígio Armazenado (RN16: não é quem determinou). A matrícula é a do executor na
+  // sessão. O vestígio físico vai a Descartado; o registro digital permanece (RN11).
+  async [TIPOS_EVENTO.EXECUTAR_DESTINACAO](base, vestigio, ator, { numeroDocumentoEncerramento, localDestinacao, dataHoraEncerramento, recibo }, em) {
+    exigirAcao(ator, 'executarDestinacao');
+    exigirResponsavel(vestigio, ator);
+    const destinacao = exigirDeterminacaoAguardando(vestigio);
+    exigir(destinacao.determinante.id !== ator.id, 'RN16: quem determinou a destinação não pode executá-la.');
+    const novoEstado = transitar(vestigio.estado, ESTADOS.DESCARTADO);
+    exigirTexto(numeroDocumentoEncerramento, 'o número do documento de encerramento');
+    exigirTexto(localDestinacao, 'o local da destinação');
+    const instante = dataHoraEncerramento ? Date.parse(dataHoraEncerramento) : Date.parse(em);
+    exigir(Number.isFinite(instante) && instante <= Date.parse(em), 'A data e hora do encerramento não pode ser futura.');
+    exigir(instante >= Date.parse(destinacao.determinadaEm), 'A data e hora do encerramento não pode ser anterior à determinação.');
+    const encerradaEm = new Date(instante).toISOString();
     return {
-      novoEstado: transitar(vestigio.estado, ESTADOS.DESCARTADO), destinacao: { ...destinacao, situacao: 'APROVADA', executadaEm: em },
+      novoEstado,
+      destinacao: {
+        ...destinacao, situacao: 'EXECUTADA', numeroDocumentoEncerramento: numeroDocumentoEncerramento.trim(), localDestinacao: localDestinacao.trim(),
+        dataHoraEncerramento: encerradaEm, executadaEm: encerradaEm, recibo: recibo ? { nome: recibo.nome, tamanho: recibo.tamanho, sha256: recibo.sha256 } : null,
+        executor: { nome: ator.nome, perfil: ator.perfil, matricula: ator.matricula ?? null },
+      },
       detalhes: { tipoDestinacao: destinacao.tipo, anexoSha256: destinacao.anexo.sha256 },
     };
   },
 
-  async [TIPOS_EVENTO.RECUSAR_DESTINACAO](base, vestigio, ator, { justificativa }) {
+  // 3) A autoridade competente REVOGA a determinação enquanto não executada; a destinação some e pode ser determinada de novo.
+  async [TIPOS_EVENTO.REVOGAR_DETERMINACAO](base, vestigio, ator, { justificativa }) {
     exigirAcao(ator, 'autorizarDestinacao');
-    exigirCargoQueDecide(base, vestigio, ator);
-    const destinacao = exigirSolicitacaoAguardando(vestigio);
-    exigirAprovadorDistinto(destinacao.solicitanteId, ator.id);
-    exigir(typeof justificativa === 'string' && justificativa.trim().length >= JUSTIFICATIVA_MINIMA, `Informe uma justificativa com pelo menos ${JUSTIFICATIVA_MINIMA} caracteres.`);
+    exigirCargoQueDetermina(base, vestigio, ator, vestigio.destinacao?.tipo);
+    exigirDeterminacaoAguardando(vestigio);
+    exigir(typeof justificativa === 'string' && justificativa.trim().length >= JUSTIFICATIVA_MINIMA, `Informe a justificativa da revogação com pelo menos ${JUSTIFICATIVA_MINIMA} caracteres.`);
     return { novoEstado: vestigio.estado, destinacao: null, detalhes: { justificativa: justificativa.trim() } };
   },
 };
@@ -305,8 +319,8 @@ export function conferirLacreDaRemessa(base, vestigioId, lacreInformado, ator) {
   return { confere: lacresConferem(lacreVigenteDe(vestigio), lacreInformado) };
 }
 
-function exigirSolicitacaoAguardando(vestigio) {
-  exigir(vestigio.estado === ESTADOS.ARMAZENADO && vestigio.destinacao?.situacao === 'SOLICITADA', 'Não há solicitação de destinação aguardando resposta.');
+function exigirDeterminacaoAguardando(vestigio) {
+  exigir(vestigio.destinacao?.fluxo === 'DETERMINACAO' && vestigio.destinacao.situacao === 'DETERMINADA', 'Não há destinação determinada aguardando execução.');
   return vestigio.destinacao;
 }
 

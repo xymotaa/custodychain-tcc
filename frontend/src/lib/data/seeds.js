@@ -44,7 +44,7 @@ const VESTIGIOS_SEED = [
   { processoId: 'proc-jatoba', tipo: 'Mídia de armazenamento', descricao: 'Pen drive de 32 GB encontrado em gaveta.', lacre: 'LAC-1003', atributos: { tipoMidia: 'Pen drive', marca: 'Marca Sintética', capacidadeGb: 32, sistemaArquivos: 'FAT32' }, localColeta: 'Galpão 7, Doca B', coletor: 'u-coletor', em: hora('07T14:05'), ate: 'recebido' },
   { processoId: 'proc-jatoba', tipo: 'Computador', descricao: 'Notebook cinza com adesivos na tampa.', lacre: 'LAC-1004', atributos: { tipoComputador: 'Notebook', marca: 'Marca Sintética', modelo: 'Modelo N1', numeroSerie: 'SINT-NB-0001', sistemaOperacional: 'Sistema sintético', tipoArmazenamento: 'SSD', capacidadeGb: 512, quantidadeDiscos: 1, estadoNaApreensao: 'Desligado', bloqueadoOuCriptografado: true }, localColeta: 'Sala 3, Delegacia Central', coletor: 'u-coletor', em: hora('08T10:20'), ate: 'emPericia' },
   { processoId: 'proc-buriti', tipo: 'Material biológico', descricao: 'Amostra em tubo coletor, identificada por lacre.', lacre: 'LAC-1005', atributos: { tipoMaterial: 'Sangue', origem: 'Local sintético', necessitaRefrigeracao: true, quantidade: '5 mL' }, localColeta: 'Laboratório de campo, Unidade Sul', coletor: 'u-coletor', em: hora('09T16:30'), ate: 'armazenado' },
-  { processoId: 'proc-aroeira', tipo: 'Documento', descricao: 'Carteira de identidade encontrada no local do inquérito.', lacre: 'LAC-1007', atributos: { tipoDocumento: 'Identidade', quantidadeFolhas: 1 }, localColeta: 'Rua das Aroeiras, 88', coletor: 'u-delegado', em: hora('11T08:50'), ate: 'armazenado', solicitarDevolucao: true },
+  { processoId: 'proc-aroeira', tipo: 'Documento', descricao: 'Carteira de identidade encontrada no local do inquérito.', lacre: 'LAC-1007', atributos: { tipoDocumento: 'Identidade', quantidadeFolhas: 1 }, localColeta: 'Rua das Aroeiras, 88', coletor: 'u-delegado', em: hora('11T08:50'), ate: 'armazenado', determinarDevolucao: true },
   { processoId: 'proc-ipe', tipo: 'Arma de fogo', descricao: 'Pistola de cor escura, sem carregador.', lacre: 'LAC-1006', atributos: { tipoArma: 'Pistola', marca: 'Marca Sintética', modelo: 'Modelo P1', calibre: '.40', numeroSerie: 'SINT-ARMA-0001', paisFabricacao: 'País sintético', estadoConservacao: 'Regular', municiada: false }, localColeta: 'Residência, Rua das Mangueiras, 120', coletor: 'u-coletor', em: hora('10T11:15'), ate: 'armazenado' },
 ];
 
@@ -74,14 +74,14 @@ async function avancar(base, vestigioId, ate, em) {
   if (ate === 'armazenado') await aplicarEvento(base, { vestigioId, tipo: TIPOS_EVENTO.ARMAZENAR }, destino, passo(3));
 }
 
-/** A Central pede a devolução ao interessado (decisão judicial sintética) e a solicitação fica aguardando o Delegado. */
-async function solicitarDevolucao(base, vestigioId, em) {
-  const central = base.db.usuarios.find((u) => u.id === 'u-central');
+/** O Delegado determina a devolução ao interessado (decisão sintética): a destinação fica aguardando a execução da Central. */
+async function determinarDevolucao(base, vestigioId, em) {
+  const delegado = base.db.usuarios.find((u) => u.id === 'u-delegado');
   await aplicarEvento(base, {
-    vestigioId, tipo: TIPOS_EVENTO.SOLICITAR_DESTINACAO, tipoDestinacao: 'DEVOLUCAO_INTERESSADO',
+    vestigioId, tipo: TIPOS_EVENTO.DETERMINAR_DESTINACAO, tipoDestinacao: 'DEVOLUCAO_INTERESSADO',
     anexo: { nome: 'decisao-devolucao.pdf', tamanho: 1024, sha256: await sha256Hex('decisao-devolucao-sintetica') },
-    numeroDocumentoEncerramento: 'TERMO-DEV-2026/03', localDestinacao: 'Balcão de entregas da Central',
-  }, central, new Date(Date.parse(em) + 4 * 3_600_000).toISOString());
+    numeroDocumentoDecisao: 'DEC-DEV-2026/03',
+  }, delegado, new Date(Date.parse(em) + 4 * 3_600_000).toISOString());
 }
 
 /** Constrói a base inicial usando as mesmas regras do adaptador (hashes e eventos reais). */
@@ -95,7 +95,7 @@ export async function construirSeeds() {
     const hashVestigio = await hashDoVestigio(entrada);
     const vestigio = await criarVestigio(base, { ...entrada, hashVestigio }, coletor, seed.em);
     await avancar(base, vestigio.id, seed.ate, seed.em);
-    if (seed.solicitarDevolucao) await solicitarDevolucao(base, vestigio.id, seed.em);
+    if (seed.determinarDevolucao) await determinarDevolucao(base, vestigio.id, seed.em);
   }
   return base;
 }

@@ -9,8 +9,9 @@
 //                                      `atributos`: campos do tipo (lib/domain/atributos.js, catálogo em backend/contracts); o vestígio devolvido traz `atributos` (ou null)
 //                                      (`arquivoAnexo` é o File: só o modo api o envia ao servidor; o mock o ignora)
 //   registrarEvento({ vestigioId, tipo, ...parametros })   (ver TIPOS_EVENTO) -> { para: <estado novo>, ... }
-//                                      destinação (D3): solicitarDestinacao { tipoDestinacao, anexo, arquivoAnexo, observacao },
-//                                      aprovarDestinacao, recusarDestinacao { justificativa }
+//                                      destinação (três atos): determinarDestinacao { tipoDestinacao, anexo, arquivoAnexo, numeroDocumentoDecisao?, observacao? },
+//                                      executarDestinacao { numeroDocumentoEncerramento, localDestinacao, dataHoraEncerramento?, recibo?, arquivoRecibo? },
+//                                      revogarDeterminacao { justificativa }
 //   consultarArquivo({ hash, processo, responsavel, categoria, pagina, limite })
 //                                      -> { itens, total, pagina, limite, categorias }: inventário do Armazenado (T-06)
 //   listarDestinatarios()              -> [{ id, nome, perfil }]: quem pode receber uma remessa (sem o usuário logado)
@@ -27,8 +28,8 @@
 //                                      `instituicao` (OAB | DPE) só para ADVOGADO; `matricula` opcional
 //   listarVinculos(usuarioId) / concederVinculo({ usuarioId, processoId, documento, arquivoDocumento, validaAte }) /
 //   revogarVinculo({ usuarioId, vinculoId })   (só o administrador; quem é sujeito a vínculo só vê os procedimentos vinculados)
-//   listarProcessos()                  -> [{ id, pseudonimo, tipo }]  (tipo: INQUERITO | PROCESSO); o vestígio traz `procedimentoTipo`
-//   recusar (T-04)                     { motivos: [...], detalhamento? }; solicitarDestinacao (T-07) também leva numeroDocumentoEncerramento e localDestinacao
+//   listarProcessos()                  -> [{ id, pseudonimo, tipo }]  (tipo: INQUERITO | PROCESSO | PIC | NOTICIA_DE_FATO); o vestígio traz `procedimentoTipo`
+//   recusar (T-04)                     { motivos: [...], detalhamento? }; a execução da destinação (T-07) leva o encerramento (documento, local, data e hora, recibo)
 // Extras só do modo api: trocarSenha({ senhaAtual, novaSenha }) (troca obrigatória no primeiro acesso) e, para o
 // administrador na T-10, revogarPermissao(usuarioId) e resetarSenha(usuarioId, senhaProvisoria).
 // Extras só do mock (ausentes no modo api): simularAdulteracao, reiniciarDemonstracao. No modo api a adulteração

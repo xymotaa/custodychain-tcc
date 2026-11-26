@@ -130,7 +130,10 @@ test('permissão: só o ADMIN gere vínculos (403 ACESSO_NEGADO) e quem não ent
       assert.deepEqual(codigo(await revogar(api, cookie, elenco.id('juiz'), '1')), [403, 'ACESSO_NEGADO'], papel);
     }
     assert.equal((await listar(api, undefined, elenco.id('juiz'))).status, 401);
-    assert.equal((await enviarDocumento(api, elenco.cookies.juiz)).status, 403, 'quem não cadastra nem gere vínculos não envia arquivos');
+    for (const papel of ['perito', 'mp', 'defesa']) {
+      const status = (await enviarDocumento(api, elenco.cookies[papel])).status;
+      assert.equal(status, papel === 'mp' ? 201 : 403, `${papel}: só quem cadastra, executa, determina ou gere vínculos envia arquivos`);
+    }
   });
 });
 

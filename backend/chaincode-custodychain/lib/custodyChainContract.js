@@ -56,6 +56,7 @@ const OPERACOES_PERMITIDAS_EM_VC = new Set([
   'PERICIA_INICIAR', 'PERICIA_RECEBER', 'LACRE_ROMPER', 'LACRE_RESSELAR', 'LAUDO_EMITIR', 'AMOSTRA_FRACIONAR', 'AMOSTRA_UNIFICAR',
   'AMOSTRA_CONSUMIR', 'AMOSTRA_EXAURIR', 'COLETA_REGISTRAR', 'REMESSA_CRIAR', 'REMESSA_RECEBER',
   'REMESSA_RECUSAR', 'GUARDA_REGISTRAR', 'DESTINACAO_SOLICITAR', 'DESTINACAO_APROVAR', 'DESTINACAO_RECUSAR',
+  'DESTINACAO_DETERMINAR', 'DESTINACAO_EXECUTAR', 'DESTINACAO_REVOGAR',
 ]);
 
 // Perfil da VC -> método do DID do titular e operações que o escopo pode listar.
@@ -70,16 +71,21 @@ const ESCOPO_POR_PERFIL = Object.freeze({
   // O Delegado é COLETOR com cargo: o teto do perfil inclui responder à destinação; o cargo e o tipo do procedimento são regra da API.
   COLETOR: {
     metodoDid: 'did:legal:delegate', exigeAtivo: false,
-    operacoes: ['COLETA_REGISTRAR', 'REMESSA_CRIAR', 'DESTINACAO_APROVAR', 'DESTINACAO_RECUSAR'],
+    operacoes: ['COLETA_REGISTRAR', 'REMESSA_CRIAR', 'DESTINACAO_APROVAR', 'DESTINACAO_RECUSAR', 'DESTINACAO_DETERMINAR', 'DESTINACAO_REVOGAR'],
   },
   CUSTODIA: {
     metodoDid: 'did:legal:custodian', exigeAtivo: true,
-    operacoes: ['REMESSA_CRIAR', 'REMESSA_RECEBER', 'REMESSA_RECUSAR', 'GUARDA_REGISTRAR', 'DESTINACAO_SOLICITAR'],
+    operacoes: ['REMESSA_CRIAR', 'REMESSA_RECEBER', 'REMESSA_RECUSAR', 'GUARDA_REGISTRAR', 'DESTINACAO_SOLICITAR', 'DESTINACAO_EXECUTAR'],
   },
   // RN20: "credencial de magistrado" = VC de permissão cujo titular tem o método did:legal do perfil que a matriz
   // autoriza a aprovar a destinação: o EXTERNO (did:legal:judge) e o COLETOR (did:legal:delegate, o Delegado). O ADMIN não aprova destinação.
   ADMIN: { metodoDid: 'did:legal:admin', exigeAtivo: false, operacoes: [] }, // o administrador só gere perfis e audita: não pratica atos de custódia
-  EXTERNO: { metodoDid: 'did:legal:judge', exigeAtivo: false, operacoes: ['DESTINACAO_APROVAR', 'DESTINACAO_RECUSAR'] },
+  // O EXTERNO também registra a coleta e encaminha o vestígio (Ministério Público, cargo conferido pela API): sem REMESSA_CRIAR o ativo
+  // ficaria preso com o custodiante inicial.
+  EXTERNO: {
+    metodoDid: 'did:legal:judge', exigeAtivo: false,
+    operacoes: ['COLETA_REGISTRAR', 'REMESSA_CRIAR', 'DESTINACAO_APROVAR', 'DESTINACAO_RECUSAR', 'DESTINACAO_DETERMINAR', 'DESTINACAO_REVOGAR'],
+  },
 });
 
 const ehObjetoSimples = (valor) => valor !== null && typeof valor === 'object' && !Array.isArray(valor);

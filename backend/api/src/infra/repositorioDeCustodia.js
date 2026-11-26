@@ -4,7 +4,7 @@
 // Toda mudança de situação é CONDICIONAL à situação anterior, então reaplicar uma projeção é inofensivo.
 'use strict';
 
-const { lerInstante } = require('./instantes');
+const { lerInstante, formatarInstante } = require('./instantes');
 
 const ETAPA_DO_TRANSPORTE = 6;
 const TIPO_DA_REMESSA = 'REMESSA';
@@ -113,16 +113,65 @@ function criarRepositorioDeCustodia(executor) {
       await executor.query("UPDATE descarte SET situacao = 'FALHA' WHERE id = ? AND situacao = 'PENDENTE'", [id]);
     },
 
+    /**
+     * TX1 da DETERMINAÇÃO (fluxo atual): a decisão (anexo AUTORIZACAO), o número do documento e a observação ficam só no MySQL;
+     * nasce PENDENTE e sem solicitante. `didDeterminante` vai a `did_magistrado` (RN20: DID de quem tem a credencial que autoriza).
+     */
+    async inserirDeterminacao({
+      vestigioId, tipo, decisaoAnexoId, determinadoPorId, didDeterminante, numeroDocumentoDecisao = null, observacao = null, determinacaoOperationId,
+    }) {
+      const [resultado] = await executor.query(
+        `INSERT INTO descarte (vestigio_id, tipo, did_magistrado, autorizacao_anexo_id, solicitado_por_id, observacao, situacao, fluxo,
+           determinado_por_id, determinacao_operation_id, numero_documento_decisao)
+         VALUES (?, ?, ?, ?, NULL, ?, 'PENDENTE', 'DETERMINACAO', ?, ?, ?)`,
+        [vestigioId, tipo, didDeterminante, decisaoAnexoId, observacao, determinadoPorId, determinacaoOperationId, numeroDocumentoDecisao],
+      );
+      return String(resultado.insertId);
+    },
+
+    /** TX2 da determinação: o ledger confirmou, então ela passa a aguardar a execução da Central. */
+    async projetarDeterminacaoConfirmada({ id, em }) {
+      await executor.query("UPDATE descarte SET situacao = 'DETERMINADA', determinada_em = ? WHERE id = ? AND situacao = 'PENDENTE'", [em, id]);
+    },
+
+    /** TX2 da execução: grava o encerramento (textos só aqui; ao ledger foi o hash) e conclui. Condicional a DETERMINADA. */
+    async projetarDestinacaoExecutada({
+      id, executadoPorId, execucaoOperationId, executorMatricula, dataHoraEncerramento, numeroDocumentoEncerramento, localDestinacao,
+      reciboAnexoId, encerramentoHash,
+    }) {
+      await executor.query(
+        `UPDATE descarte SET situacao = 'EXECUTADA', executado_por_id = ?, execucao_operation_id = ?, executor_matricula = ?,
+                data_hora_encerramento = ?, numero_documento_encerramento = ?, local_destinacao = ?, recibo_anexo_id = ?, encerramento_hash = ?
+          WHERE id = ? AND situacao = 'DETERMINADA'`,
+        [executadoPorId, execucaoOperationId, executorMatricula, formatarInstante(new Date(dataHoraEncerramento)), numeroDocumentoEncerramento,
+          localDestinacao, reciboAnexoId, encerramentoHash, id],
+      );
+    },
+
+    /** TX2 da revogação: o motivo fica só aqui; ao ledger foi o hash. A autoridade pode determinar de novo. */
+    async projetarDeterminacaoRevogada({ id, revogadoPorId, motivo }) {
+      await executor.query(
+        "UPDATE descarte SET situacao = 'REVOGADA', revogado_por_id = ?, motivo_revogacao = ? WHERE id = ? AND situacao = 'DETERMINADA'",
+        [revogadoPorId, motivo, id],
+      );
+    },
+
     async buscarDestinacao(id) {
       const [linhas] = await executor.query(
-        `SELECT id, vestigio_id AS vestigioId, tipo, situacao, aprovado_por_id AS aprovadoPorId, did_magistrado AS didMagistrado,
-                motivo_recusa AS motivoRecusa, executado_em AS executadoEm, solicitacao_operation_id AS solicitacaoOperationId
+        `SELECT id, vestigio_id AS vestigioId, tipo, situacao, fluxo, aprovado_por_id AS aprovadoPorId, did_magistrado AS didMagistrado,
+                motivo_recusa AS motivoRecusa, executado_em AS executadoEm, solicitacao_operation_id AS solicitacaoOperationId,
+                determinado_por_id AS determinadoPorId, determinacao_operation_id AS determinacaoOperationId,
+                executado_por_id AS executadoPorId, execucao_operation_id AS execucaoOperationId, recibo_anexo_id AS reciboAnexoId,
+                encerramento_hash AS encerramentoHash, motivo_revogacao AS motivoRevogacao, revogado_por_id AS revogadoPorId
            FROM descarte WHERE id = ?`, [id],
       );
       if (!linhas[0]) return null;
+      const idOuNulo = (valor) => (valor === null ? null : String(valor));
       return {
         ...linhas[0], id: String(linhas[0].id), vestigioId: String(linhas[0].vestigioId),
-        aprovadoPorId: linhas[0].aprovadoPorId === null ? null : String(linhas[0].aprovadoPorId),
+        aprovadoPorId: idOuNulo(linhas[0].aprovadoPorId), determinadoPorId: idOuNulo(linhas[0].determinadoPorId),
+        executadoPorId: idOuNulo(linhas[0].executadoPorId), reciboAnexoId: idOuNulo(linhas[0].reciboAnexoId),
+        revogadoPorId: idOuNulo(linhas[0].revogadoPorId),
       };
     },
 

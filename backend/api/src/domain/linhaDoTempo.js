@@ -42,6 +42,17 @@ const DESCRICOES = Object.freeze({
   [EVENTOS.VESTIGIO_DESTINACAO_RECUSAR]: (c) => ({
     tipo: 'recusarDestinacao', de: c.de, para: c.para, detalhes: { justificativa: c.motivo },
   }),
+  // Fluxo atual: determinar (autoridade), executar (Central, leva a Descartado) e revogar. Os textos do encerramento ficam fora
+  // da linha do tempo (só no MySQL); o tipo e o motivo da revogação aparecem como nos demais eventos.
+  [EVENTOS.VESTIGIO_DESTINACAO_DETERMINAR]: (c) => ({
+    tipo: 'determinarDestinacao', de: c.de, para: c.para, detalhes: { tipoDestinacao: c.tipoDestinacao },
+  }),
+  [EVENTOS.VESTIGIO_DESTINACAO_EXECUTAR]: (c) => ({
+    tipo: 'executarDestinacao', de: c.de, para: c.para, detalhes: { tipoDestinacao: c.tipoDestinacao },
+  }),
+  [EVENTOS.VESTIGIO_DESTINACAO_REVOGAR]: (c) => ({
+    tipo: 'revogarDeterminacao', de: c.de, para: c.para, detalhes: { justificativa: c.motivo },
+  }),
   [EVENTOS.VESTIGIO_GUARDA_REGISTRAR]: (c) => ({ tipo: 'armazenar', de: c.de, para: c.para, detalhes: {} }),
 });
 

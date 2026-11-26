@@ -108,3 +108,49 @@ test('013: descarte aceita os tipos da Res. 478 (e o anterior), sem GUARDA_CONTR
   assert.match(sql, /ALTER TABLE movimentacao ADD COLUMN motivos_recusa JSON NULL/);
   assert.match(corpoDoTrigger('trg_movimentacao_bu', '999'), /OLD\.motivos_recusa IS NOT NULL AND NOT \(OLD\.motivos_recusa <=> NEW\.motivos_recusa\)/, 'preenchida uma vez');
 });
+
+// ---------------------------------------------------------------------------------------------- migration 014
+
+test('014: o trigger de UPDATE do descarte mantém TODAS as proteções da 013; só documento e local de encerramento passam a "preencher uma vez"', () => {
+  const anterior = corpoDoTrigger('trg_descarte_bu', '014_destinacao_determinada.sql');
+  const atual = corpoDoTrigger('trg_descarte_bu', '999');
+  assert.match(semComentarios(ler('014_destinacao_determinada.sql')), /DROP TRIGGER trg_descarte_bu;\s*\n\s*CREATE TRIGGER trg_descarte_bu /);
+  const antes = colunasDoTrigger(anterior);
+  const agora = colunasDoTrigger(atual);
+  for (const coluna of antes) assert.ok(agora.has(coluna), `perdeu a proteção de ${coluna}`);
+  const novas = [
+    'fluxo', 'determinado_por_id', 'determinacao_operation_id', 'numero_documento_decisao', 'determinada_em', 'executado_por_id', 'execucao_operation_id',
+    'executor_matricula', 'data_hora_encerramento', 'recibo_anexo_id', 'encerramento_hash', 'revogado_por_id', 'motivo_revogacao',
+  ];
+  for (const coluna of novas) assert.ok(agora.has(coluna) && !antes.has(coluna), `deve passar a proteger ${coluna}`);
+  // Imutáveis desde o INSERT (comparação direta) e "preenche uma única vez" (OLD IS NOT NULL AND ...).
+  for (const coluna of ['fluxo', 'determinado_por_id', 'determinacao_operation_id', 'numero_documento_decisao', 'vestigio_id', 'tipo', 'autorizacao_anexo_id', 'solicitado_por_id']) {
+    assert.match(atual, new RegExp(`NOT \\(OLD\\.${coluna} <=> NEW\\.${coluna}\\)`));
+    assert.doesNotMatch(atual, new RegExp(`OLD\\.${coluna} IS NOT NULL`), `${coluna} não se preenche depois`);
+  }
+  for (const coluna of ['numero_documento_encerramento', 'local_destinacao', ...novas.slice(4)]) {
+    assert.match(atual, new RegExp(`OLD\\.${coluna} IS NOT NULL AND NOT \\(OLD\\.${coluna} <=> NEW\\.${coluna}\\)`), `${coluna}: preenche uma única vez`);
+  }
+  assert.match(atual, /SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RN03: coluna imutável em descarte'/);
+});
+
+test('014: fluxo, situações, RN16 da execução, coerência da determinação, RECIBO, e PIC/NOTICIA_DE_FATO com a coluna alargada', () => {
+  const sql = semComentarios(ler('014_destinacao_determinada.sql'));
+  assert.match(sql, /ADD COLUMN fluxo VARCHAR\(12\) NOT NULL DEFAULT 'SOLICITACAO'/);
+  assert.match(sql, /ck_descarte_fluxo CHECK \(fluxo IN \('SOLICITACAO','DETERMINACAO'\)\)/);
+  assert.match(sql, /DROP CHECK ck_descarte_situacao/);
+  assert.match(sql, /ck_descarte_situacao CHECK \(situacao IN\s+\('PENDENTE','SOLICITADA','APROVADA','RECUSADA','FALHA','DETERMINADA','EXECUTADA','REVOGADA'\)\)/);
+  assert.match(sql, /ck_descarte_rn16_execucao CHECK \(executado_por_id IS NULL OR executado_por_id <> determinado_por_id\)/);
+  assert.match(sql, /ck_descarte_fluxo_determinacao CHECK \(fluxo <> 'DETERMINACAO' OR \(solicitado_por_id IS NULL AND determinado_por_id IS NOT NULL\)\)/);
+  assert.match(sql, /UNIQUE KEY uq_descarte_determinacao_operation \(determinacao_operation_id\)/);
+  assert.match(sql, /UNIQUE KEY uq_descarte_execucao_operation \(execucao_operation_id\)/);
+  for (const coluna of ['determinado_por_id', 'executado_por_id', 'recibo_anexo_id', 'revogado_por_id']) {
+    assert.match(sql, new RegExp(`FOREIGN KEY \\(${coluna}\\) REFERENCES (interveniente|anexo) \\(id\\) ON DELETE RESTRICT`), coluna);
+  }
+  assert.match(sql, /ADD COLUMN encerramento_hash CHAR\(64\) CHARACTER SET ascii COLLATE ascii_bin NULL/);
+  assert.match(sql, /ck_anexo_tipo CHECK \(tipo IN \('FOTOGRAFIA','DOCUMENTO','IMAGEM_FORENSE','LAUDO','AUTORIZACAO','RECIBO','OUTRO'\)\)/);
+  assert.match(sql, /MODIFY tipo VARCHAR\(20\) NOT NULL DEFAULT 'PROCESSO'/);
+  assert.match(sql, /ck_processo_tipo CHECK \(tipo IN \('INQUERITO','PROCESSO','PIC','NOTICIA_DE_FATO'\)\)/);
+  assert.doesNotMatch(sql, /ON DELETE (CASCADE|SET NULL)/i);
+  assert.doesNotMatch(sql, /\bDELETE FROM\b|\bUPDATE descarte\b|\bINSERT INTO\b/i, 'a migration só muda o esquema: nenhuma linha existente é tocada');
+});

@@ -29,10 +29,18 @@ const COLUNAS_DO_VESTIGIO = `
          d.executado_em AS destinacaoExecutadaEm, ds.did AS destinacaoSolicitanteDid, da.did AS destinacaoAprovadorDid,
          d.numero_documento_encerramento AS destinacaoNumeroDocumento, d.local_destinacao AS destinacaoLocal,
          ds.nome AS destinacaoSolicitanteNome, ds.matricula AS destinacaoSolicitanteMatricula, dsp.codigo AS destinacaoSolicitantePerfil,
-         aa.nome_arquivo AS destinacaoAnexoNome, aa.tamanho_bytes AS destinacaoAnexoTamanho, aa.hash_sha256 AS destinacaoAnexoSha256`;
+         aa.nome_arquivo AS destinacaoAnexoNome, aa.tamanho_bytes AS destinacaoAnexoTamanho, aa.hash_sha256 AS destinacaoAnexoSha256,
+         d.fluxo AS destinacaoFluxo, d.determinacao_operation_id AS destinacaoDeterminacaoOperationId,
+         d.determinada_em AS destinacaoDeterminadaEm, d.numero_documento_decisao AS destinacaoNumeroDocumentoDecisao,
+         d.data_hora_encerramento AS destinacaoDataHoraEncerramento, d.encerramento_hash AS destinacaoEncerramentoHash,
+         d.executor_matricula AS destinacaoExecutorMatricula, d.execucao_operation_id AS destinacaoExecucaoOperationId,
+         dd.id AS destinacaoDeterminanteId, dd.nome AS destinacaoDeterminanteNome, dd.cargo AS destinacaoDeterminanteCargo,
+         dd.did AS destinacaoDeterminanteDid,
+         dx.nome AS destinacaoExecutorNome, dx.did AS destinacaoExecutorDid, dxp.codigo AS destinacaoExecutorPerfil,
+         ar.nome_arquivo AS destinacaoReciboNome, ar.tamanho_bytes AS destinacaoReciboTamanho, ar.hash_sha256 AS destinacaoReciboSha256`;
 
 // FROM comum à listagem e à busca do arquivo (mesmas junções, para a contagem e a página não divergirem).
-// O anexo do CADASTRO ignora os de AUTORIZACAO (decisão judicial da destinação), que entram em `destinacao`.
+// O anexo do CADASTRO ignora os de AUTORIZACAO (decisão da destinação) e os de RECIBO (encerramento), que entram em `destinacao`.
 const JUNCOES_DO_VESTIGIO = `
     FROM vestigio v
     JOIN tipo_vestigio t ON t.id = v.tipo_vestigio_id
@@ -40,15 +48,19 @@ const JUNCOES_DO_VESTIGIO = `
     JOIN lacre l ON l.id = (SELECT MIN(id) FROM lacre WHERE vestigio_id = v.id)
     JOIN lacre lv ON lv.id = (SELECT MAX(id) FROM lacre WHERE vestigio_id = v.id AND situacao <> 'SUBSTITUIDO')
     LEFT JOIN lacre la ON la.id = lv.lacre_anterior_id
-    LEFT JOIN anexo a ON a.id = (SELECT MIN(id) FROM anexo WHERE vestigio_id = v.id AND tipo <> 'AUTORIZACAO')
+    LEFT JOIN anexo a ON a.id = (SELECT MIN(id) FROM anexo WHERE vestigio_id = v.id AND tipo NOT IN ('AUTORIZACAO', 'RECIBO'))
     LEFT JOIN interveniente resp ON resp.id = COALESCE(v.custodiante_atual_id, v.criador_id)
     LEFT JOIN movimentacao m ON m.id = (SELECT MAX(id) FROM movimentacao WHERE vestigio_id = v.id AND situacao = 'PENDENTE')
     LEFT JOIN interveniente destino ON destino.id = m.destino_id
-    LEFT JOIN descarte d ON d.id = (SELECT MAX(id) FROM descarte WHERE vestigio_id = v.id AND situacao IN ('SOLICITADA','APROVADA'))
+    LEFT JOIN descarte d ON d.id = (SELECT MAX(id) FROM descarte WHERE vestigio_id = v.id AND situacao IN ('SOLICITADA','APROVADA','DETERMINADA','EXECUTADA'))
     LEFT JOIN anexo aa ON aa.id = d.autorizacao_anexo_id
     LEFT JOIN interveniente ds ON ds.id = d.solicitado_por_id
     LEFT JOIN perfil dsp ON dsp.id = ds.perfil_id
-    LEFT JOIN interveniente da ON da.id = d.aprovado_por_id`;
+    LEFT JOIN interveniente da ON da.id = d.aprovado_por_id
+    LEFT JOIN interveniente dd ON dd.id = d.determinado_por_id
+    LEFT JOIN interveniente dx ON dx.id = d.executado_por_id
+    LEFT JOIN perfil dxp ON dxp.id = dx.perfil_id
+    LEFT JOIN anexo ar ON ar.id = d.recibo_anexo_id`;
 const SELECIONAR_VESTIGIO = `${COLUNAS_DO_VESTIGIO}${JUNCOES_DO_VESTIGIO}`;
 
 /** Padrão LIKE "contém" com os curingas do texto digitado neutralizados ('|' é o caractere de escape). */
@@ -98,23 +110,41 @@ const paraVestigio = (linha) => (linha ? {
   categoria: linha.categoria,
   pseudonimo: linha.pseudonimo ?? null,
   procedimentoTipo: linha.procedimentoTipo,
-  // Destinação final (D3) já confirmada pelo ledger: SOLICITADA (aguarda resposta) ou APROVADA.
+  // Destinação já confirmada pelo ledger. Fluxo atual (DETERMINACAO): DETERMINADA (aguarda a Central) ou EXECUTADA. Fluxo antigo
+  // (SOLICITACAO): SOLICITADA ou APROVADA. As linhas antigas seguem legíveis; os campos de cada fluxo que não se aplicam são null.
   destinacao: linha.destinacaoId === null || linha.destinacaoId === undefined ? null : {
     id: String(linha.destinacaoId),
+    fluxo: linha.destinacaoFluxo,
     tipo: linha.destinacaoTipo,
     situacao: linha.destinacaoSituacao,
     observacao: linha.destinacaoObservacao ?? null,
-    solicitanteId: String(linha.destinacaoSolicitanteId),
+    solicitanteId: textoOuNulo(linha.destinacaoSolicitanteId),
     numeroDocumentoEncerramento: linha.destinacaoNumeroDocumento ?? null,
     localDestinacao: linha.destinacaoLocal ?? null,
     solicitanteNome: linha.destinacaoSolicitanteNome ?? null,
     solicitantePerfil: linha.destinacaoSolicitantePerfil ? perfilParaFrontend(linha.destinacaoSolicitantePerfil) : null,
     solicitanteMatricula: linha.destinacaoSolicitanteMatricula ?? null,
-    solicitanteDid: linha.destinacaoSolicitanteDid,
+    solicitanteDid: linha.destinacaoSolicitanteDid ?? null,
     aprovadorDid: linha.destinacaoAprovadorDid ?? null,
-    solicitacaoOperationId: linha.destinacaoOperationId,
+    solicitacaoOperationId: linha.destinacaoOperationId ?? null,
     executadaEm: linha.destinacaoExecutadaEm ? lerInstante(linha.destinacaoExecutadaEm) : null,
     anexo: { nome: linha.destinacaoAnexoNome, tamanho: Number(linha.destinacaoAnexoTamanho), sha256: linha.destinacaoAnexoSha256 },
+    determinacaoOperationId: linha.destinacaoDeterminacaoOperationId ?? null,
+    determinadaEm: linha.destinacaoDeterminadaEm ? lerInstante(linha.destinacaoDeterminadaEm) : null,
+    numeroDocumentoDecisao: linha.destinacaoNumeroDocumentoDecisao ?? null,
+    determinante: linha.destinacaoDeterminanteId === null || linha.destinacaoDeterminanteId === undefined ? null : {
+      id: String(linha.destinacaoDeterminanteId), nome: linha.destinacaoDeterminanteNome, cargo: linha.destinacaoDeterminanteCargo ?? null,
+      did: linha.destinacaoDeterminanteDid,
+    },
+    execucaoOperationId: linha.destinacaoExecucaoOperationId ?? null,
+    executor: linha.destinacaoExecutorNome === null || linha.destinacaoExecutorNome === undefined ? null : {
+      nome: linha.destinacaoExecutorNome, perfil: perfilParaFrontend(linha.destinacaoExecutorPerfil), matricula: linha.destinacaoExecutorMatricula ?? null,
+      did: linha.destinacaoExecutorDid,
+    },
+    dataHoraEncerramento: linha.destinacaoDataHoraEncerramento ? lerInstante(linha.destinacaoDataHoraEncerramento) : null,
+    recibo: linha.destinacaoReciboSha256
+      ? { nome: linha.destinacaoReciboNome, tamanho: Number(linha.destinacaoReciboTamanho), sha256: linha.destinacaoReciboSha256 } : null,
+    encerramentoHash: linha.destinacaoEncerramentoHash ?? null,
   },
   // Remessa PENDENTE mais recente. Só vale como "em trânsito" quando o estado já é EmTransporte (TX2 aplicada).
   remessaPendente: linha.remessaId === null || linha.remessaId === undefined ? null : {

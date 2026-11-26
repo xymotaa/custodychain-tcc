@@ -26,6 +26,7 @@ const BANCO_TESTE = process.env.MYSQL_TEST_DATABASE ?? 'custodychain_test';
 const ERRNO_SIGNAL = 1644; // ER_SIGNAL_EXCEPTION: SIGNAL SQLSTATE '45000' dos triggers
 const ERRNO_PRIVILEGIO = 1142; // ER_TABLEACCESS_DENIED_ERROR
 const HASH_A = 'a'.repeat(64);
+const HASH_B = 'b'.repeat(64);
 
 describe('banco MySQL (RN03, esquema, auditoria)', { skip: !habilitado && 'defina CCTCC_TEST_DB=1' }, () => {
   let ddl;
@@ -76,7 +77,7 @@ describe('banco MySQL (RN03, esquema, auditoria)', { skip: !habilitado && 'defin
       ['001_esquema.sql', '002_protecao_rn03.sql', '003_seed_dominio.sql', '004_revisao_rn16_perfil.sql',
         '005_outbox_e_rotacao_de_chave.sql', '006_cadastro_de_vestigio.sql', '007_ciclo_de_custodia.sql', '008_destinacao_final.sql',
         '009_cargo_do_externo.sql', '010_dados_de_transporte.sql', '011_atributos_do_vestigio.sql', '012_vinculo_e_procedimento.sql',
-        '013_destinacao_e_recusa.sql']);
+        '013_destinacao_e_recusa.sql', '014_destinacao_determinada.sql']);
     assert.deepEqual(await aplicarMigrations(ddl), []);
 
     const [perfis] = await app.query('SELECT codigo FROM perfil ORDER BY id');
@@ -344,6 +345,71 @@ describe('banco MySQL (RN03, esquema, auditoria)', { skip: !habilitado && 'defin
     await app.query("UPDATE movimentacao SET motivos_recusa = ? WHERE id = ?", [JSON.stringify(['FAV_ILEGIVEL']), m.insertId]);
     await assert.rejects(app.query("UPDATE movimentacao SET motivos_recusa = ? WHERE id = ?", [JSON.stringify(['VESTIGIO_SEM_FAV']), m.insertId]), rejeitadoCom(ERRNO_SIGNAL));
     await assert.rejects(app.query("UPDATE movimentacao SET motorista = 'Outro' WHERE id = ?", [m.insertId]), rejeitadoCom(ERRNO_SIGNAL), 'a proteção da 010 continua');
+  });
+
+  test('descarte (014): determinação sem solicitante, RN16 na execução, colunas da determinação imutáveis e as de execução preenchidas uma única vez', async () => {
+    const determinante = await criarInterveniente();
+    const executor = await criarInterveniente();
+    const vestigioId = await criarVestigio();
+    const [a] = await app.query("INSERT INTO anexo (vestigio_id, tipo, nome_arquivo, hash_sha256) VALUES (?, 'AUTORIZACAO', 'decisao.pdf', ?)", [vestigioId, HASH_A]);
+    const operacao = () => `urn:uuid:${crypto.randomUUID()}`;
+    const determinar = (extras = {}) => app.query(
+      `INSERT INTO descarte (vestigio_id, tipo, did_magistrado, autorizacao_anexo_id, solicitado_por_id, situacao, fluxo, determinado_por_id,
+         determinacao_operation_id, numero_documento_decisao)
+       VALUES (?, 'DESCARTE', 'did:legal:judge:abc', ?, ?, 'PENDENTE', 'DETERMINACAO', ?, ?, 'DEC-1/2026')`,
+      [vestigioId, a.insertId, extras.solicitante ?? null, extras.determinante ?? determinante, operacao()]);
+
+    // CHECKs: a determinação não tem solicitante e exige quem determinou; fluxo e situações são fechados.
+    await assert.rejects(determinar({ solicitante: executor }), (erro) => erro.errno === 3819, 'DETERMINACAO com solicitante');
+    await assert.rejects(app.query(
+      `INSERT INTO descarte (vestigio_id, tipo, did_magistrado, autorizacao_anexo_id, situacao, fluxo, determinacao_operation_id)
+       VALUES (?, 'DESCARTE', 'did:legal:judge:abc', ?, 'PENDENTE', 'DETERMINACAO', ?)`, [vestigioId, a.insertId, operacao()]), (erro) => erro.errno === 3819, 'DETERMINACAO sem determinante');
+    await assert.rejects(app.query(
+      `INSERT INTO descarte (vestigio_id, tipo, did_magistrado, autorizacao_anexo_id, solicitado_por_id, fluxo) VALUES (?, 'DESCARTE', 'did:legal:judge:abc', ?, ?, 'OUTRO')`,
+      [vestigioId, a.insertId, executor]), (erro) => erro.errno === 3819, 'fluxo desconhecido');
+    const [d] = await determinar();
+    for (const situacao of ['DETERMINADA', 'EXECUTADA', 'REVOGADA']) {
+      await assert.rejects(app.query("UPDATE descarte SET situacao = 'INVENTADA' WHERE id = ?", [d.insertId]), (erro) => erro.errno === 3819);
+      await app.query('UPDATE descarte SET situacao = ? WHERE id = ?', [situacao, d.insertId]);
+    }
+    await app.query("UPDATE descarte SET situacao = 'DETERMINADA' WHERE id = ?", [d.insertId]);
+
+    // Imutáveis desde o INSERT.
+    for (const [coluna, valor] of [['fluxo', 'SOLICITACAO'], ['determinado_por_id', executor], ['determinacao_operation_id', operacao()], ['numero_documento_decisao', 'DEC-2/2026']]) {
+      await assert.rejects(app.query(`UPDATE descarte SET ${coluna} = ? WHERE id = ?`, [valor, d.insertId]), rejeitadoCom(ERRNO_SIGNAL), coluna);
+    }
+    // RN16 no banco: quem determinou não executa.
+    await assert.rejects(app.query('UPDATE descarte SET executado_por_id = ? WHERE id = ?', [determinante, d.insertId]), (erro) => erro.errno === 3819);
+
+    // Preenchidas uma única vez: NULL -> valor passa; mudar depois é recusado.
+    const [r] = await app.query("INSERT INTO anexo (vestigio_id, tipo, nome_arquivo, hash_sha256) VALUES (?, 'RECIBO', 'recibo.pdf', ?)", [vestigioId, HASH_B]);
+    await app.query(
+      `UPDATE descarte SET situacao = 'EXECUTADA', executado_por_id = ?, execucao_operation_id = ?, executor_matricula = 'MAT-1', data_hora_encerramento = UTC_TIMESTAMP(6),
+         numero_documento_encerramento = 'TERMO-1', local_destinacao = 'Pátio', recibo_anexo_id = ?, encerramento_hash = ?, determinada_em = UTC_TIMESTAMP(6) WHERE id = ?`,
+      [executor, operacao(), r.insertId, HASH_A, d.insertId]);
+    for (const [coluna, valor] of [
+      ['executado_por_id', determinante], ['execucao_operation_id', operacao()], ['executor_matricula', 'MAT-2'], ['data_hora_encerramento', new Date('2020-01-01T00:00:00Z')],
+      ['numero_documento_encerramento', 'TERMO-2'], ['local_destinacao', 'Outro'], ['recibo_anexo_id', a.insertId], ['encerramento_hash', HASH_B], ['determinada_em', new Date('2020-01-01T00:00:00Z')],
+    ]) {
+      await assert.rejects(app.query(`UPDATE descarte SET ${coluna} = ? WHERE id = ?`, [valor, d.insertId]), (erro) => [ERRNO_SIGNAL, 3819].includes(erro.errno), coluna);
+    }
+    await app.query("UPDATE descarte SET motivo_revogacao = 'x' WHERE id = ?", [d.insertId]);
+    await assert.rejects(app.query("UPDATE descarte SET motivo_revogacao = 'y' WHERE id = ?", [d.insertId]), rejeitadoCom(ERRNO_SIGNAL), 'motivo_revogacao preenche uma vez');
+    await assert.rejects(ddl.query('DELETE FROM descarte WHERE id = ?', [d.insertId]), rejeitadoCom(ERRNO_SIGNAL), 'nada é apagado');
+  });
+
+  test('anexo.tipo (014) aceita RECIBO; processo.tipo aceita PIC e NOTICIA_DE_FATO e continua imutável', async () => {
+    const vestigioId = await criarVestigio();
+    await app.query("INSERT INTO anexo (vestigio_id, tipo, nome_arquivo, hash_sha256) VALUES (?, 'RECIBO', 'recibo.pdf', ?)", [vestigioId, HASH_A]);
+    await assert.rejects(app.query("INSERT INTO anexo (vestigio_id, tipo, nome_arquivo, hash_sha256) VALUES (?, 'PLANILHA', 'x.xls', ?)", [vestigioId, HASH_A]), (erro) => erro.errno === 3819);
+    // Só os tipos novos: INQUERITO e PROCESSO já têm a imutabilidade provada na 012, e inserir outro INQUERITO aqui contaminaria
+    // a contagem de inquéritos do contrato de vínculos, que roda no mesmo banco.
+    for (const tipo of ['PIC', 'NOTICIA_DE_FATO']) {
+      const [p] = await app.query('INSERT INTO processo (numero, tipo) VALUES (?, ?)', [`P-${crypto.randomUUID()}`, tipo]);
+      const outro = tipo === 'PIC' ? 'NOTICIA_DE_FATO' : 'PIC';
+      await assert.rejects(app.query('UPDATE processo SET tipo = ? WHERE id = ?', [outro, p.insertId]), rejeitadoCom(ERRNO_SIGNAL), tipo);
+    }
+    await assert.rejects(app.query("INSERT INTO processo (numero, tipo) VALUES (?, 'AUDIENCIA')", [`P-${crypto.randomUUID()}`]), (erro) => erro.errno === 3819);
   });
 
   test('REPLACE e INSERT ... ON DUPLICATE KEY UPDATE não contornam a proteção', async () => {

@@ -1,26 +1,32 @@
 // Autoria: Lucas Barros Mota (2026)
-// F7 e decisão por CARGO: tipos da Res. 478, dados do encerramento (só no MySQL) e quem decide cada tipo conforme o cargo e o
-// tipo do procedimento (inquérito ou processo). Pilha real: o chaincode confere o perfil (EXTERNO ou COLETOR) e a API, o cargo.
+// Quem DETERMINA, EXECUTA e REVOGA a destinação, conforme o cargo e o tipo do procedimento (Res. 478 do CNJ). Pilha real: o
+// chaincode confere o perfil (EXTERNO ou COLETOR) e a API, o cargo. Confirmado em 25/11 (Rodrigo): o juiz determina qualquer tipo
+// em qualquer procedimento; o delegado só a devolução ao interessado e só em INQUÉRITO (PIC e notícia de fato não contam);
+// o MP, a defesa e o agente coletor nunca determinam.
 'use strict';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  PROCESSO_IPE, INQUERITO_AROEIRA, ANEXO_DA_DECISAO, comElencoDeAcesso, armazenarEm, solicitarDestinacao, enviarDecisao, pedidoDeDestinacao,
-  get, enviar, executar,
+  PROCESSO_IPE, PROCESSO_JATOBA, INQUERITO_AROEIRA, ANEXO_DA_DECISAO, comElencoDeAcesso, armazenarEm, determinarDestinacao, executarDestinacao, enviarDecisao,
+  pedidoDeDeterminacao, pedidoDeEncerramento, get, enviar, executar,
 } = require('../suporte-teste/elencoDeAcesso');
-const { podeDecidirDestinacao, TIPOS_DE_DESTINACAO, TIPOS_QUE_O_DELEGADO_DETERMINA, TIPO_DE_DESTINACAO_ANTERIOR } = require('../src/domain/destinacao');
+const {
+  podeDecidirDestinacao, TIPOS_DE_DESTINACAO, TIPOS_QUE_O_DELEGADO_DETERMINA, TIPO_DE_DESTINACAO_ANTERIOR, TIPOS_DE_PROCEDIMENTO,
+  MENSAGEM_DO_DELEGADO_NO_INQUERITO, MENSAGEM_FORA_DO_INQUERITO,
+} = require('../src/domain/destinacao');
 const { CARGOS } = require('../src/domain/cargos');
 const { ativoNoLedger } = require('../suporte-teste/cenarioDeVestigios');
 
-const MENSAGEM_DO_DELEGADO_NO_INQUERITO = 'No inquérito, o delegado só determina: devolução ao interessado.';
-const decidir = (api, cookie, vestigioId, tipo = 'aprovarDestinacao') => enviar(api, cookie, vestigioId, tipo === 'recusarDestinacao'
-  ? { tipo, justificativa: 'A decisão anexada não cobre este material.' } : { tipo });
+const JUSTIFICATIVA = 'A decisão anexada não cobre este material.';
+const revogar = (api, cookie, vestigioId) => enviar(api, cookie, vestigioId, { tipo: 'revogarDeterminacao', justificativa: JUSTIFICATIVA });
 const resumo = (resposta) => [resposta.status, resposta.corpo.codigo];
+const vestigioDe = async (api, cookie, vestigioId) => (await get(api, cookie, `/api/vestigios/${vestigioId}`)).corpo.vestigio;
 
-test('domínio: a matriz cargo x procedimento x tipo de destinação (juiz decide tudo; delegado só devolução, só em inquérito)', () => {
+test('domínio: a matriz cargo x procedimento x tipo (juiz determina tudo; delegado só devolução e só em inquérito; PIC e notícia de fato não são inquérito)', () => {
   const todosOsTipos = [...TIPOS_DE_DESTINACAO, TIPO_DE_DESTINACAO_ANTERIOR];
-  for (const procedimentoTipo of ['INQUERITO', 'PROCESSO']) {
+  assert.deepEqual(Object.keys(TIPOS_DE_PROCEDIMENTO), ['INQUERITO', 'PROCESSO', 'PIC', 'NOTICIA_DE_FATO']);
+  for (const procedimentoTipo of Object.values(TIPOS_DE_PROCEDIMENTO)) {
     for (const tipoDestinacao of todosOsTipos) {
       const rotulo = `${procedimentoTipo} ${tipoDestinacao}`;
       assert.equal(podeDecidirDestinacao({ cargo: CARGOS.JUIZ, procedimentoTipo, tipoDestinacao }).permitido, true, `juiz ${rotulo}`);
@@ -33,136 +39,163 @@ test('domínio: a matriz cargo x procedimento x tipo de destinação (juiz decid
   }
   assert.deepEqual(TIPOS_QUE_O_DELEGADO_DETERMINA, ['DEVOLUCAO_INTERESSADO']);
   assert.deepEqual(podeDecidirDestinacao({ cargo: CARGOS.DELEGADO, procedimentoTipo: 'INQUERITO', tipoDestinacao: 'DESCARTE' }), { permitido: false, mensagem: MENSAGEM_DO_DELEGADO_NO_INQUERITO });
+  assert.deepEqual(podeDecidirDestinacao({ cargo: CARGOS.DELEGADO, procedimentoTipo: 'PIC', tipoDestinacao: 'DEVOLUCAO_INTERESSADO' }), { permitido: false, mensagem: MENSAGEM_FORA_DO_INQUERITO });
 });
 
-test('inquérito: o Delegado aprova a devolução ao interessado e o vestígio vai a Descartado, com os dados do encerramento só no MySQL', async () => {
+test('inquérito: o Delegado determina a devolução ao interessado e a Central executa; os dados do encerramento ficam só no MySQL', async () => {
   await comElencoDeAcesso({}, async ({ api, elenco }) => {
     await elenco.vincular('delegado', [INQUERITO_AROEIRA]);
     const vestigioId = await armazenarEm({ api, elenco }, INQUERITO_AROEIRA);
-    await solicitarDestinacao({ api, elenco }, vestigioId, { observacao: 'Retirada pelo proprietário, texto que não vai ao ledger' });
+    await determinarDestinacao({ api, elenco }, vestigioId, { papel: 'delegado', observacao: 'Retirada pelo proprietário, texto que não vai ao ledger' });
 
-    const pendente = (await get(api, elenco.cookies.delegado, `/api/vestigios/${vestigioId}`)).corpo.vestigio;
-    assert.deepEqual([pendente.procedimentoTipo, pendente.estado, pendente.destinacao.situacao, pendente.destinacao.executadaEm], ['INQUERITO', 'Armazenado', 'SOLICITADA', null]);
-
-    await executar(api, elenco.cookies.delegado, vestigioId, { tipo: 'aprovarDestinacao' });
-    const { vestigio } = (await get(api, elenco.cookies.delegado, `/api/vestigios/${vestigioId}`)).corpo;
-    assert.equal(vestigio.estado, 'Descartado');
+    const determinado = await vestigioDe(api, elenco.cookies.delegado, vestigioId);
     assert.deepEqual(
-      { ...vestigio.destinacao, id: undefined, anexo: undefined, solicitanteId: undefined, executadaEm: typeof vestigio.destinacao.executadaEm },
-      {
-        id: undefined, tipo: 'DEVOLUCAO_INTERESSADO', situacao: 'APROVADA', observacao: 'Retirada pelo proprietário, texto que não vai ao ledger',
-        solicitanteId: undefined, anexo: undefined, executadaEm: 'string', numeroDocumentoEncerramento: 'TERMO-2026/42', localDestinacao: 'Balcão de entregas da Central',
-        responsavel: { nome: 'Carlos Central', perfil: 'central', matricula: null },
-      },
+      [determinado.procedimentoTipo, determinado.estado, determinado.destinacao.situacao, determinado.destinacao.executadaEm, determinado.destinacao.determinante.cargo],
+      ['INQUERITO', 'Armazenado', 'DETERMINADA', null, 'DELEGADO'],
     );
+
+    await executarDestinacao({ api, elenco }, vestigioId);
+    const vestigio = await vestigioDe(api, elenco.cookies.delegado, vestigioId);
+    assert.equal(vestigio.estado, 'Descartado');
+    assert.deepEqual([vestigio.destinacao.numeroDocumentoEncerramento, vestigio.destinacao.localDestinacao, vestigio.destinacao.situacao],
+      ['TERMO-2026/42', 'Balcão de entregas da Central', 'EXECUTADA']);
     assert.equal(vestigio.destinacao.anexo.sha256, ANEXO_DA_DECISAO.sha256);
 
-    // Ao ledger só vai o código do tipo e os hashes; nada do encerramento.
-    const ativo = await ativoNoLedger(api, api.banco.vestigios.linhas.find((v) => v.id === vestigioId).assetRef);
+    const assetRef = api.banco.vestigios.linhas.find((v) => v.id === vestigioId).assetRef;
+    const ativo = await ativoNoLedger(api, assetRef);
     assert.equal(ativo.destinacao.tipo, 'DEVOLUCAO_INTERESSADO');
-    const noLedger = JSON.stringify([ativo, await api.ledger.avaliar('HistoricoDoAtivo', ativo.assetRef ?? api.banco.vestigios.linhas.find((v) => v.id === vestigioId).assetRef)]);
-    for (const texto of ['TERMO-2026/42', 'Balcão de entregas', 'proprietário']) assert.ok(!noLedger.includes(texto), `ledger não contém "${texto}"`);
+    const noLedger = JSON.stringify([ativo, await api.ledger.avaliar('HistoricoDoAtivo', assetRef)]);
+    for (const texto of ['TERMO-2026/42', 'Balcão de entregas', 'proprietário', 'DEC-2026/42']) assert.ok(!noLedger.includes(texto), `ledger não contém "${texto}"`);
     assert.equal((await api.chamar('GET', `/api/vestigios/${vestigioId}/integridade`, { cookie: elenco.cookies.administrador })).corpo.integro, true);
   });
 });
 
-test('inquérito: o Delegado NÃO decide os outros tipos (403 CARGO_SEM_PERMISSAO com a mensagem do inquérito); o Juiz decide', async () => {
+test('inquérito: o Delegado NÃO determina os outros tipos (403 CARGO_SEM_PERMISSAO com a mensagem do inquérito); o Juiz determina', async () => {
   await comElencoDeAcesso({}, async ({ api, elenco }) => {
     await elenco.vincular('delegado', [INQUERITO_AROEIRA]);
     await elenco.vincular('juiz', [INQUERITO_AROEIRA]);
     const vestigioId = await armazenarEm({ api, elenco }, INQUERITO_AROEIRA);
-    await solicitarDestinacao({ api, elenco }, vestigioId, { tipoDestinacao: 'DESCARTE' });
-    for (const tipo of ['aprovarDestinacao', 'recusarDestinacao']) {
-      const resposta = await decidir(api, elenco.cookies.delegado, vestigioId, tipo);
-      assert.deepEqual(resumo(resposta), [403, 'CARGO_SEM_PERMISSAO'], tipo);
-      assert.equal(resposta.corpo.mensagem, MENSAGEM_DO_DELEGADO_NO_INQUERITO);
-    }
-    assert.equal((await get(api, elenco.cookies.administrador, `/api/vestigios/${vestigioId}`)).corpo.vestigio.destinacao.situacao, 'SOLICITADA');
-    await executar(api, elenco.cookies.juiz, vestigioId, { tipo: 'aprovarDestinacao' });
-    assert.equal((await get(api, elenco.cookies.administrador, `/api/vestigios/${vestigioId}`)).corpo.vestigio.estado, 'Descartado');
+    await enviarDecisao(api, elenco.cookies.delegado);
+    const resposta = await enviar(api, elenco.cookies.delegado, vestigioId, pedidoDeDeterminacao({ tipoDestinacao: 'DESCARTE' }));
+    assert.deepEqual(resumo(resposta), [403, 'CARGO_SEM_PERMISSAO']);
+    assert.equal(resposta.corpo.mensagem, MENSAGEM_DO_DELEGADO_NO_INQUERITO);
+    assert.equal((await vestigioDe(api, elenco.cookies.administrador, vestigioId)).destinacao, null, 'nada foi gravado');
+
+    await determinarDestinacao({ api, elenco }, vestigioId, { papel: 'juiz', tipoDestinacao: 'DESCARTE' });
+    await executarDestinacao({ api, elenco }, vestigioId);
+    assert.equal((await vestigioDe(api, elenco.cookies.administrador, vestigioId)).estado, 'Descartado');
   });
 });
 
-test('processo judicial: o Delegado vinculado não decide nem a devolução (403); o Juiz decide qualquer tipo', async () => {
+test('processo judicial: o Delegado vinculado não determina nem a devolução (403); o Juiz determina qualquer tipo e a revogação segue a mesma regra', async () => {
   await comElencoDeAcesso({}, async ({ api, elenco }) => {
     await elenco.vincular('delegado', [PROCESSO_IPE]);
     await elenco.vincular('juiz', [PROCESSO_IPE]);
     const vestigioId = await armazenarEm({ api, elenco }, PROCESSO_IPE);
-    await solicitarDestinacao({ api, elenco }, vestigioId, { tipoDestinacao: 'DEVOLUCAO_INTERESSADO' });
-    const resposta = await decidir(api, elenco.cookies.delegado, vestigioId);
+    await enviarDecisao(api, elenco.cookies.delegado);
+    const resposta = await enviar(api, elenco.cookies.delegado, vestigioId, pedidoDeDeterminacao());
     assert.deepEqual(resumo(resposta), [403, 'CARGO_SEM_PERMISSAO']);
-    assert.equal(resposta.corpo.mensagem, 'Em processo judicial, a destinação é decidida pelo magistrado.');
-    await executar(api, elenco.cookies.juiz, vestigioId, { tipo: 'recusarDestinacao', justificativa: 'A decisão anexada não cobre este material.' });
-    assert.equal((await get(api, elenco.cookies.juiz, `/api/vestigios/${vestigioId}`)).corpo.vestigio.destinacao, null);
+    assert.equal(resposta.corpo.mensagem, MENSAGEM_FORA_DO_INQUERITO);
+
+    await determinarDestinacao({ api, elenco }, vestigioId, { papel: 'juiz', tipoDestinacao: 'DEVOLUCAO_INTERESSADO' });
+    assert.deepEqual(resumo(await revogar(api, elenco.cookies.delegado, vestigioId)), [403, 'CARGO_SEM_PERMISSAO'], 'em processo o Delegado não revoga');
+    await executar(api, elenco.cookies.juiz, vestigioId, { tipo: 'revogarDeterminacao', justificativa: JUSTIFICATIVA });
+    assert.equal((await vestigioDe(api, elenco.cookies.juiz, vestigioId)).destinacao, null);
   });
 });
 
-test('MP, Defesa e Agente coletor nunca decidem: 403 CARGO_SEM_PERMISSAO (inquérito e processo), sem mudar nada', async () => {
+test('PIC e notícia de fato: o Delegado vinculado não determina (não são inquérito); o Juiz determina; o MP nunca', async () => {
   await comElencoDeAcesso({}, async ({ api, elenco }) => {
-    for (const papel of ['mp', 'defesa']) await elenco.vincular(papel, [PROCESSO_IPE, INQUERITO_AROEIRA]);
+    const [, jatoba, buriti] = api.banco.vestigios.processos;
+    Object.assign(jatoba, { tipo: 'PIC' });
+    Object.assign(buriti, { tipo: 'NOTICIA_DE_FATO' });
+    const procedimentos = [['PIC', PROCESSO_JATOBA], ['NOTICIA_DE_FATO', '3']];
+    for (const papel of ['delegado', 'juiz', 'mp']) await elenco.vincular(papel, procedimentos.map(([, id]) => id));
+    for (const [tipo, procedimentoId] of procedimentos) {
+      const vestigioId = await armazenarEm({ api, elenco }, procedimentoId);
+      assert.equal((await vestigioDe(api, elenco.cookies.juiz, vestigioId)).procedimentoTipo, tipo);
+      await enviarDecisao(api, elenco.cookies.delegado);
+      for (const papel of ['delegado', 'mp']) {
+        const resposta = await enviar(api, elenco.cookies[papel], vestigioId, pedidoDeDeterminacao());
+        assert.deepEqual(resumo(resposta), [403, 'CARGO_SEM_PERMISSAO'], `${papel} ${tipo}`);
+      }
+      await determinarDestinacao({ api, elenco }, vestigioId, { papel: 'juiz', tipoDestinacao: 'DESCARTE' });
+      await executarDestinacao({ api, elenco }, vestigioId);
+      assert.equal((await vestigioDe(api, elenco.cookies.juiz, vestigioId)).estado, 'Descartado', tipo);
+    }
+  });
+});
+
+test('MP, Defesa e Agente coletor nunca determinam nem revogam: 403 CARGO_SEM_PERMISSAO (inquérito e processo), sem mudar nada', async () => {
+  await comElencoDeAcesso({}, async ({ api, elenco }) => {
+    for (const papel of ['mp', 'defesa', 'juiz']) await elenco.vincular(papel, [PROCESSO_IPE, INQUERITO_AROEIRA]);
     const noProcesso = await armazenarEm({ api, elenco }, PROCESSO_IPE);
     const noInquerito = await armazenarEm({ api, elenco }, INQUERITO_AROEIRA);
-    for (const vestigioId of [noProcesso, noInquerito]) await solicitarDestinacao({ api, elenco }, vestigioId);
+    for (const papel of ['mp', 'defesa', 'agente']) await enviarDecisao(api, elenco.cookies[papel]);
     for (const papel of ['mp', 'defesa', 'agente']) {
       for (const vestigioId of [noProcesso, noInquerito]) {
-        for (const tipo of ['aprovarDestinacao', 'recusarDestinacao']) {
-          assert.deepEqual(resumo(await decidir(api, elenco.cookies[papel], vestigioId, tipo)), [403, 'CARGO_SEM_PERMISSAO'], `${papel} ${vestigioId} ${tipo}`);
-        }
+        assert.deepEqual(resumo(await enviar(api, elenco.cookies[papel], vestigioId, pedidoDeDeterminacao())), [403, 'CARGO_SEM_PERMISSAO'], `${papel} ${vestigioId} determinar`);
       }
     }
     for (const vestigioId of [noProcesso, noInquerito]) {
-      assert.equal((await get(api, elenco.cookies.administrador, `/api/vestigios/${vestigioId}`)).corpo.vestigio.destinacao.situacao, 'SOLICITADA');
+      await determinarDestinacao({ api, elenco }, vestigioId, { papel: 'juiz', tipoDestinacao: 'DESCARTE' });
     }
-    // MP e Defesa consultam: a decisão é visível (a tela só esconde os botões).
-    assert.equal((await get(api, elenco.cookies.mp, `/api/vestigios/${noInquerito}`)).corpo.vestigio.destinacao.situacao, 'SOLICITADA');
+    for (const papel of ['mp', 'defesa', 'agente']) {
+      for (const vestigioId of [noProcesso, noInquerito]) {
+        assert.deepEqual(resumo(await revogar(api, elenco.cookies[papel], vestigioId)), [403, 'CARGO_SEM_PERMISSAO'], `${papel} ${vestigioId} revogar`);
+      }
+    }
+    for (const vestigioId of [noProcesso, noInquerito]) {
+      assert.equal((await vestigioDe(api, elenco.cookies.administrador, vestigioId)).destinacao.situacao, 'DETERMINADA');
+    }
+    // MP e Defesa consultam: a destinação é visível (a tela só esconde os botões).
+    assert.equal((await vestigioDe(api, elenco.cookies.mp, noInquerito)).destinacao.situacao, 'DETERMINADA');
   });
 });
 
-test('perfil sem a ação é 403 ACESSO_NEGADO antes da busca; quem decide mas não tem vínculo recebe 404; Admin, Perito e Central não decidem', async () => {
+test('perfil sem a ação é 403 ACESSO_NEGADO antes da busca; quem determina mas não tem vínculo recebe 404; Admin, Perito e Central não determinam', async () => {
   await comElencoDeAcesso({}, async ({ api, elenco }) => {
     const vestigioId = await armazenarEm({ api, elenco }, INQUERITO_AROEIRA);
-    await solicitarDestinacao({ api, elenco }, vestigioId);
     for (const papel of ['administrador', 'perito', 'central']) {
-      for (const alvo of [vestigioId, '999']) assert.deepEqual(resumo(await decidir(api, elenco.cookies[papel], alvo)), [403, 'ACESSO_NEGADO'], `${papel} ${alvo}`);
+      for (const alvo of [vestigioId, '999']) {
+        assert.deepEqual(resumo(await enviar(api, elenco.cookies[papel], alvo, pedidoDeDeterminacao())), [403, 'ACESSO_NEGADO'], `${papel} ${alvo}`);
+      }
     }
     for (const papel of ['juiz', 'delegado']) {
-      assert.deepEqual(resumo(await decidir(api, elenco.cookies[papel], vestigioId)), [404, 'VESTIGIO_NAO_ENCONTRADO'], `${papel} sem vínculo`);
+      assert.deepEqual(resumo(await enviar(api, elenco.cookies[papel], vestigioId, pedidoDeDeterminacao())), [404, 'VESTIGIO_NAO_ENCONTRADO'], `${papel} sem vínculo`);
+      assert.deepEqual(resumo(await revogar(api, elenco.cookies[papel], vestigioId)), [404, 'VESTIGIO_NAO_ENCONTRADO'], `${papel} sem vínculo revogando`);
     }
-    // O Delegado não solicita (só a Central), mesmo vinculado.
+    // O Delegado não executa (só a Central), mesmo vinculado.
     await elenco.vincular('delegado', [INQUERITO_AROEIRA]);
-    await enviarDecisao(api, elenco.cookies.agente);
-    assert.deepEqual(resumo(await enviar(api, elenco.cookies.delegado, vestigioId, pedidoDeDestinacao())), [403, 'ACESSO_NEGADO']);
+    assert.deepEqual(resumo(await enviar(api, elenco.cookies.delegado, vestigioId, pedidoDeEncerramento())), [403, 'ACESSO_NEGADO']);
   });
 });
 
-test('RN16 com o Delegado: a solicitação é da Central; quem a respondeu não a responde de novo e a pendência some', async () => {
+test('RN16 com o Delegado: ele determinou, então não executa; a Central executa e quem revogou não deixa execução pendente', async () => {
   await comElencoDeAcesso({}, async ({ api, elenco }) => {
     await elenco.vincular('delegado', [INQUERITO_AROEIRA]);
     const vestigioId = await armazenarEm({ api, elenco }, INQUERITO_AROEIRA);
-    await solicitarDestinacao({ api, elenco }, vestigioId);
-    await executar(api, elenco.cookies.delegado, vestigioId, { tipo: 'recusarDestinacao', justificativa: 'A decisão anexada não cobre este material.' });
-    assert.deepEqual(resumo(await decidir(api, elenco.cookies.delegado, vestigioId)), [409, 'DESTINACAO_INEXISTENTE']);
-    assert.equal((await get(api, elenco.cookies.central, `/api/vestigios/${vestigioId}`)).corpo.vestigio.destinacao, null);
+    await determinarDestinacao({ api, elenco }, vestigioId, { papel: 'delegado' });
+    await executar(api, elenco.cookies.delegado, vestigioId, { tipo: 'revogarDeterminacao', justificativa: JUSTIFICATIVA });
+    assert.deepEqual(resumo(await enviar(api, elenco.cookies.central, vestigioId, pedidoDeEncerramento())), [409, 'DESTINACAO_INEXISTENTE']);
+    assert.deepEqual(resumo(await revogar(api, elenco.cookies.delegado, vestigioId)), [409, 'DESTINACAO_INEXISTENTE'], 'quem determina e não há determinação recebe o erro da ausência');
+    assert.equal((await vestigioDe(api, elenco.cookies.central, vestigioId)).destinacao, null);
   });
 });
 
-test('solicitação: GUARDA_CONTRAPROVA é 400 (etapa 2), RESTITUICAO só vale para registros antigos, OUTROS exige observação e o encerramento é obrigatório', async () => {
+test('determinação: GUARDA_CONTRAPROVA é 400 (etapa 2), RESTITUICAO só vale para registros antigos e OUTROS exige observação', async () => {
   await comElencoDeAcesso({}, async ({ api, elenco }) => {
+    await elenco.vincular('juiz', [PROCESSO_IPE]);
     const vestigioId = await armazenarEm({ api, elenco }, PROCESSO_IPE);
-    await enviarDecisao(api, elenco.cookies.central);
+    await enviarDecisao(api, elenco.cookies.juiz);
     const pedir = async (extras) => {
-      const resposta = await enviar(api, elenco.cookies.central, vestigioId, pedidoDeDestinacao(extras));
+      const resposta = await enviar(api, elenco.cookies.juiz, vestigioId, pedidoDeDeterminacao(extras));
       return [resposta.status, resposta.corpo.codigo, resposta.corpo.mensagem];
     };
     assert.deepEqual(await pedir({ tipoDestinacao: 'GUARDA_CONTRAPROVA' }), [400, 'REQUISICAO_INVALIDA', 'A guarda da contraprova está disponível na etapa 2.']);
     assert.equal((await pedir({ tipoDestinacao: 'RESTITUICAO' }))[0], 400);
     assert.equal((await pedir({ tipoDestinacao: 'INCINERAR' }))[0], 400);
     assert.equal((await pedir({ tipoDestinacao: 'OUTROS' }))[0], 400, 'OUTROS sem observação');
-    assert.equal((await pedir({ tipoDestinacao: 'OUTROS', observacao: '   ' }))[0], 400);
-    assert.equal((await pedir({ numeroDocumentoEncerramento: undefined }))[0], 400);
-    assert.equal((await pedir({ numeroDocumentoEncerramento: 'N'.repeat(61) }))[0], 400);
-    assert.equal((await pedir({ localDestinacao: '  ' }))[0], 400);
-    assert.equal((await pedir({ localDestinacao: 'L'.repeat(201) }))[0], 400);
     assert.equal(api.banco.custodia.descartes.length, 0, 'nenhuma tentativa inválida gravou');
     assert.equal((await pedir({ tipoDestinacao: 'OUTROS', observacao: 'Entrega à instituição de ensino, conforme o termo.' }))[0], 202);
   });
@@ -173,8 +206,8 @@ test('cada tipo da Res. 478 vai ao ledger como código e leva o vestígio a Desc
     await elenco.vincular('juiz', [PROCESSO_IPE]);
     for (const tipoDestinacao of ['TRANSFERENCIA_DEFINITIVA', 'ANALISE_DESTRUTIVA', 'DESCARTE']) {
       const vestigioId = await armazenarEm({ api, elenco }, PROCESSO_IPE);
-      await solicitarDestinacao({ api, elenco }, vestigioId, { tipoDestinacao });
-      await executar(api, elenco.cookies.juiz, vestigioId, { tipo: 'aprovarDestinacao' });
+      await determinarDestinacao({ api, elenco }, vestigioId, { papel: 'juiz', tipoDestinacao });
+      await executarDestinacao({ api, elenco }, vestigioId);
       const ativo = await ativoNoLedger(api, api.banco.vestigios.linhas.find((v) => v.id === vestigioId).assetRef);
       assert.deepEqual([ativo.estado, ativo.destinacao.tipo], ['Descartado', tipoDestinacao]);
     }

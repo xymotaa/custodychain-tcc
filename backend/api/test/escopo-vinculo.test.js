@@ -227,7 +227,7 @@ test('Delegado: cadastra só em procedimento vinculado (fora dele é o mesmo 400
     const noIpe = api.banco.vestigios.linhas.find((v) => v.processoId === PROCESSO_IPE).id;
     const resposta = await enviar(api, delegado, noIpe, { tipo: 'transferir', destinoId: elenco.id('central') });
     assert.deepEqual([resposta.status, resposta.corpo.codigo], [404, 'VESTIGIO_NAO_ENCONTRADO']);
-    const semAcao = await enviar(api, elenco.cookies.perito, '999', { tipo: 'aprovarDestinacao' });
+    const semAcao = await enviar(api, elenco.cookies.perito, '999', { tipo: 'revogarDeterminacao', justificativa: 'Revogação sem determinação.' });
     assert.deepEqual([semAcao.status, semAcao.corpo.codigo], [403, 'ACESSO_NEGADO']);
     assert.equal(eventosDeAuditoria(api, 'CONSULTA_EXTERNA_NEGADA').length, 1, 'a escrita negada também deixa rastro');
   });
