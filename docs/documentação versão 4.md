@@ -216,12 +216,12 @@
 \textbf{Versão} & \textbf{Data} & \textbf{Alterações} \\ \hline
 3.0 & 23/09/2026 & Documento de projeto consolidado: decisões D-01 a D-18, requisitos, modelo de dados, telas e plano, sobre a arquitetura ASP.NET Core MVC. \\ \hline
 4.0 & 08/11/2026 & Atualização para o sistema como implementado: SPA Svelte e API Node.js no lugar do ASP.NET; identidade custodiada com login e senha; \textit{chaincode} \texttt{custodychain} com operações assinadas; \textit{gateway} v2 sobre HTTPS; fila assíncrona idempotente; perícia com reselagem; verificador externo; rede Fabric 3.1.5 fixada; quadro de situação de validação; fora do MVP: fracionamento e unificação, XML, alertas de prazo, \textit{backup}, nuvem. Trabalho passa a ser um artigo. \\ \hline
-4.1 & 25/11/2026 & Ajustes da entrega do protótipo: o administrador deixa de autorizar destinação final (só o órgão externo, com cargo de Juiz); cargo do perfil externo (migração 009); dados de transporte e \textit{hash} opcional de transporte no ledger (migração 010); conferência prévia do lacre antes do recebimento; ferramenta de medição de latência; terminologia \textquotedblleft vestígios\textquotedblright; correção de RF13 e RF51 (D-21). Validação ao vivo da destinação final em 25/11/2026. \\ \hline
+4.1 & 26/11/2026 & Ajustes da entrega do protótipo e alinhamento com a Resolução 478/2024 (CONSEP) e com a dissertação de qualificação. (a) O administrador deixa de autorizar destinação final (D-28); cargo do perfil externo (migração 009); dados de transporte e \textit{hash} opcional de transporte no ledger (migração 010); conferência prévia do lacre antes do recebimento; ferramenta de medição de latência; terminologia \textquotedblleft vestígios\textquotedblright; correção de RF13 e RF51 (D-21). (b) Atributos específicos por tipo de vestígio, com \textit{hash} opcional no ledger (D-37, migração 011). (c) Papéis jurídicos (Delegado, Magistrado, Ministério Público e Defesa), vínculo do usuário ao procedimento, consulta registrada na trilha, tipo do procedimento e recusa de remessa com motivos enumerados (D-31 a D-34 e D-36; migrações 012 e 013). (d) Destinação final em três atos --- determinar, executar e revogar --- com \textit{hash} do encerramento no ledger, que substitui a D-27 (D-35; migração 014 e \textit{chaincode} em sequência 3); o Ministério Público passa a cadastrar a FAV (D-38). Itens (b) a (d) com a suíte automatizada aprovada; validação ao vivo pendente (Quadro~\ref{qua:validacao}). \\ \hline
 \end{tabularx}
 \end{quadroabnt}
 
 \medskip
-\noindent As decisões D-19 a D-30, os requisitos com marcação \textbf{A} ou \textbf{N} e o
+\noindent As decisões D-19 a D-38, os requisitos com marcação \textbf{A} ou \textbf{N} e o
 Quadro~\ref{qua:validacao} registram o que mudou. Nada neste documento afirma
 medição própria de desempenho: a ferramenta de medição ainda não foi construída.
 
@@ -388,10 +388,18 @@ D-23 & Custódia comprometida é persistente: o vestígio que chega comprometido
 D-24 & Iniciar a perícia rompe o lacre, com justificativa; a reselagem é uma operação própria (\texttt{LACRE\_RESSELAR}) & Segue o documento (rompimento, exame, laudo, novo lacre). Enquanto o lacre estiver rompido, o ledger recusa remessa e guarda \\ \hline
 D-25 & O \textit{hash} do vestígio cobre também o local e o instante da coleta & Torna detectável a adulteração de campos exigidos pelo formulário de coleta (RF08 e RF09) \\ \hline
 D-26 & Verificador externo próprio, que confia só no ledger, e pacote de verificação emitido pela API & Atende RNF16 e RF52: terceiro sem acesso ao sistema consulta o peer da Org2 e confere dados, cadeia e assinaturas \\ \hline
-D-27 & Destinação final em duas etapas: a Central solicita anexando a decisão judicial; o órgão externo, com cargo de Juiz, aprova ou recusa, sempre ator distinto & Aplica a RN16 e a RN20 à destinação \\ \hline
+D-27 & \textit{Substituída pela D-35.} Destinação final em duas etapas: a Central solicita anexando a decisão judicial; o órgão externo, com cargo de Juiz, aprova ou recusa, sempre ator distinto & Aplicava a RN16 e a RN20 à destinação. As operações \texttt{DESTINACAO\_SOLICITAR}, \texttt{\_APROVAR} e \texttt{\_RECUSAR} permanecem no \textit{chaincode} só para o histórico \\ \hline
 D-28 & O administrador só gere identidade e audita: não autoriza destinação final nem pratica ato de custódia & O \textit{chaincode} rejeita (\texttt{CC\_NAO\_AUTORIZADO}) a aprovação ou recusa feita por administrador. Alinha o artefato à Figura 6 da dissertação \\ \hline
-D-29 & O perfil externo tem cargo (Juiz, Ministério Público ou Advogado); só o Juiz autoriza destinação & O cargo é rótulo imposto na camada de aplicação (403 \texttt{CARGO\_SEM\_PERMISSAO}), não no \textit{chaincode}; quem chamar o \textit{chaincode} diretamente com credencial externa não é barrado pelo cargo. Limitação declarada \\ \hline
+D-29 & O perfil externo tem cargo (Juiz, Ministério Público ou Advogado); quem decide a destinação é definido pelo cargo (revisada pela D-31 e pela D-35) & O cargo é rótulo imposto na camada de aplicação (403 \texttt{CARGO\_SEM\_PERMISSAO}), não no \textit{chaincode}; quem chamar o \textit{chaincode} diretamente com credencial externa não é barrado pelo cargo. Limitação declarada \\ \hline
 D-30 & Dados de transporte ficam no MySQL; o ledger recebe só um \textit{hash} opcional (\texttt{transporteHash}) na remessa e no recebimento & Mantém RN15 e não altera o \textit{hash} do vestígio, então os vestígios já ancorados continuam íntegros \\ \hline
+D-31 & Papéis jurídicos como combinação de perfil e cargo: Delegado é Coletor com cargo Delegado; Magistrado é Externo com cargo Juiz; Ministério Público é Externo com cargo Ministério Público; Defesa é Externo com cargo Advogado e instituição OAB ou DPE (opcional); Agente coletor é Coletor sem cargo & Evita um perfil novo para cada autoridade e preserva a credencial de permissão do \textit{chaincode} (que só conhece o perfil). O cargo é imposto na API (403 \texttt{CARGO\_SEM\_PERMISSAO}); o \textit{chaincode} aplica o teto do perfil, e quem o chamar direto com a credencial não é barrado pelo cargo (limitação já declarada na D-29). Revisa a D-29 \\ \hline
+D-32 & Vínculo do usuário ao procedimento: Externo e Delegado só enxergam os procedimentos para os quais têm vínculo vigente. Só o administrador concede e revoga, com documento (portaria, ofício, procuração, decisão ou outro, com \textit{hash} SHA-256) e validade opcional. Admin, Central, Perito e Agente coletor veem tudo & Atende ao princípio de que a autoridade só acessa o que está habilitada a acessar, sem dar ao administrador poder sobre a custódia. Recurso fora do vínculo responde 404, igual ao inexistente, para não revelar a existência; as listas são filtradas na consulta SQL. Nenhum vínculo nasce da migração: os Externos já existentes ficam sem acesso até o administrador vincular \\ \hline
+D-33 & Cada leitura feita por quem está sujeito a vínculo grava \texttt{CONSULTA\_EXTERNA} ou \texttt{CONSULTA\_EXTERNA\_NEGADA} na trilha encadeada & Rastreia o acesso externo (RN14); se o registro falhar, a leitura falha (500) em vez de passar sem rastro. O modo simulado não grava esse registro \\ \hline
+D-34 & O procedimento tem tipo imutável: inquérito, processo, procedimento investigatório criminal (PIC) ou notícia de fato. O Delegado só decide em inquérito; o Magistrado decide em qualquer tipo; o Ministério Público e a Defesa nunca decidem & Confirmado pelo orientador em 25/11/2026: o inquérito é pré-processo e não tem juiz, e o Magistrado decide onde estiver habilitado pelo vínculo. A Resolução 478 (art.~9º, §1º) admite boletim de ocorrência, inquérito policial ou PIC na requisição de exame. Os tipos PIC e notícia de fato foram liberados na migração 014; não há cadastro de procedimento, que continua semeado \\ \hline
+D-35 & Destinação final em três atos: a autoridade \textbf{determina} (anexando a decisão), a Central \textbf{executa} (documento, local, data e hora, responsável com matrícula e recibo opcional) e a autoridade pode \textbf{revogar} a determinação ainda não executada. Quem determina não executa (RN16). Operações \texttt{DESTINACAO\_DETERMINAR}, \texttt{DESTINACAO\_EXECUTAR} e \texttt{DESTINACAO\_REVOGAR}. Substitui a D-27 & A decisão autoriza; a destinação só ocorre com o lançamento do movimento na Central (devolve, arquiva ou descarta), conforme o orientador (25/11/2026). Quem decide assina primeiro, e a assinatura vai ao ledger, o que preserva o não-repúdio. O ledger guarda o tipo, o \textit{hash} da decisão, os DIDs de quem determinou e de quem executou e o \textit{hash} do encerramento; documento, local, matrícula e recibo ficam no MySQL, e o verificador recalcula o \textit{hash} do encerramento a partir do banco. É mudança de contrato do \textit{chaincode} (sequência 3). Desvio da v3 \\ \hline
+D-36 & Recusa de remessa com ao menos um dos oito motivos enumerados e detalhamento opcional; ao ledger vai somente o \textit{hash} da justificativa (motivos ordenados e detalhamento) & Atende ao termo de recusa da Resolução 478 (art.~9º, §2º) e mantém RN15 \\ \hline
+D-37 & Atributos específicos por tipo de vestígio (12 tipos: arma de fogo, munição, arma branca, computador, aparelho celular, mídia de armazenamento, veículo, documento, droga, material biológico, valores e outro), validados contra um catálogo único; os valores ficam só no MySQL e ao ledger vai um \textit{hash} opcional (\texttt{atributosHash}) & Responde ao retorno de quem leu a documentação (calibre e número de série da arma, IMEI do celular, placa e chassi do veículo). Não altera o \textit{hash} do vestígio, então os vestígios já ancorados continuam íntegros \\ \hline
+D-38 & O Ministério Público, na qualidade de Externo com cargo, cadastra a FAV e encaminha o vestígio à Central & A Resolução 478 (art.~8º, §1º, VIII, e art.~9º) prevê que o Ministério Público também apreende, requisita exame e entrega vestígios. O \textit{chaincode} aceita o perfil Externo em \texttt{COLETA\_REGISTRAR} e \texttt{REMESSA\_CRIAR}; a API restringe ao cargo Ministério Público e ao procedimento vinculado. Juiz e Advogado recebem 403 \\ \hline
 \end{tabularx}
 \endgroup
 \fonte{Elaborado pelo autor.}
@@ -408,6 +416,8 @@ P-01 & Destino dos binários grandes. \textbf{Decidida:} volume local indexado p
 P-02 & Assinatura do laudo. \textbf{Decidida:} a operação \texttt{LAUDO\_EMITIR} é assinada com a chave Ed25519 do perito na \textit{wallet}; ICP-Brasil fica como evolução. & Decidida \\ \hline
 P-03 & Registro no INPI: autor (pessoa física) e titular (instituições). Requisito da modalidade, não item acessório & \textbf{Caminho crítico} \\ \hline
 P-04 & Se o MVP sobe Fabric real ou usa \textit{mock}. \textbf{Decidida:} Fabric real, recriado e validado em 08/11/2026 (Quadro~\ref{qua:validacao}). A demonstração em modo simulado continua disponível, rotulada como tal. & Decidida \\ \hline
+P-05 & Quem pode revogar uma determinação de destinação ainda não executada. Hoje, qualquer autoridade competente para o tipo, com vínculo vigente: um Delegado pode revogar, em inquérito, uma devolução determinada por um Magistrado, e o contrário. A confirmar com o orientador se só quem determinou, ou um Magistrado, pode revogar (D-35). & Antes da versão final \\ \hline
+P-06 & Se o \textquotedblleft depósito\textquotedblright{} do art.~14 da Resolução 478 é um tipo de destinação distinto da devolução ao interessado. Hoje não é. Se for, entra com um novo código nas listas de tipos e na regra do Delegado. & Antes da versão final \\ \hline
 \end{tabularx}
 \endgroup
 \fonte{Elaborado pelo autor.}
@@ -426,7 +436,7 @@ P-04 & Se o MVP sobe Fabric real ou usa \textit{mock}. \textbf{Decidida:} Fabric
      {\footnotesize rotas $\rightarrow$ casos de uso $\rightarrow$ repositórios, sobre domínio puro} \\[2pt]
      {\footnotesize sessão $\cdot$ permissões $\cdot$ \textbf{\textit{outbox} assíncrona} $\cdot$ verificador $\cdot$ auditoria}};
   \node[meia] (db) at (-3.9,-4.9)
-    {\textbf{MySQL 8.4} \\[1pt] {\footnotesize Estado operacional \\ SQL puro, dezesseis tabelas}};
+    {\textbf{MySQL 8.4} \\[1pt] {\footnotesize Estado operacional \\ SQL puro, dezessete tabelas}};
   \node[meia] (gw) at (3.9,-4.9)
     {\textbf{Wallet e Gateway} \\[1pt] {\footnotesize Node.js $\cdot$ SQLite cifrado \\ gateway sobre HTTPS}};
   \node[meia] (fab) at (3.9,-7.1)
@@ -460,12 +470,12 @@ teste do \textit{chaincode} garante que ela coincide com a política de custódi
 \begin{lstlisting}
 COLETA_REGISTRAR     REMESSA_CRIAR        REMESSA_RECEBER      REMESSA_RECUSAR
 PERICIA_INICIAR      LACRE_RESSELAR       LAUDO_EMITIR         GUARDA_REGISTRAR
-DESTINACAO_SOLICITAR DESTINACAO_APROVAR   DESTINACAO_RECUSAR
+DESTINACAO_DETERMINAR DESTINACAO_EXECUTAR DESTINACAO_REVOGAR
 \end{lstlisting}
 \end{minipage}
 
 \noindent
-Somente essas 11 operações são executáveis. O vocabulário aceito no escopo das credenciais de permissão ainda reserva nomes de versões anteriores (\texttt{PERICIA\_RECEBER}, \texttt{LACRE\_ROMPER} e \texttt{AMOSTRA\_*}); o \textit{chaincode} os rejeita na execução, e um teste automatizado garante essa rejeição.
+Somente essas 11 operações são emitidas pela aplicação (D-35). O \textit{chaincode} mantém ainda \texttt{DESTINACAO\_SOLICITAR}, \texttt{DESTINACAO\_APROVAR} e \texttt{DESTINACAO\_RECUSAR}, do fluxo da D-27, apenas para ler o histórico e recusar nova solicitação enquanto houver determinação pendente; a API e a interface deixaram de emiti-las, e um pedido desses tipos recebe 400. O vocabulário aceito no escopo das credenciais de permissão ainda reserva nomes de versões anteriores (\texttt{PERICIA\_RECEBER}, \texttt{LACRE\_ROMPER} e \texttt{AMOSTRA\_*}); o \textit{chaincode} os rejeita na execução, e um teste automatizado garante essa rejeição.
 
 \subsection{Endpoints do gateway consumidos pela aplicação}
 
@@ -577,7 +587,7 @@ armazena vestígios, apenas identificadores, resumos criptográficos e DIDs.
 \texttt{EmitirCredencialPermissaoV2} & Emite credencial de permissão vinculando titular, perfil e prazo & RF49 \\ \hline
 \texttt{RevogarCredencialV2} & Revoga credencial de permissão & RF50, RN17 \\ \hline
 \texttt{VerificarCredencial}, \texttt{ObterCredencial} & Confere vigência e revogação; lê a credencial & RF52 \\ \hline
-\texttt{RegistrarOperacaoAssinadaV1} & Executa uma das onze operações de custódia: valida esquema, credencial vigente, perfil, custodiante e RN16, e grava a transição de estado do ativo & RF13, RF16, RF35, RF51, RN16, RN19, RN21 \\ \hline
+\texttt{RegistrarOperacaoAssinadaV1} & Executa uma das operações de custódia (onze emitidas pela aplicação, mais três legadas de destinação mantidas para o histórico): valida esquema, credencial vigente, perfil, custodiante e RN16, e grava a transição de estado do ativo & RF13, RF16, RF35, RF51, RN16, RN19, RN21 \\ \hline
 \texttt{LerAtivo}, \texttt{HistoricoDoAtivo} & Estado e histórico de operações de um ativo, com o \texttt{txId} de cada uma & RF15, RF38 \\ \hline
 \end{tabularx}
 \endgroup
@@ -687,7 +697,10 @@ Anexo digital: foto, \textit{dump}, laudo & Volume local por SHA-256, com o \tex
 Laudo: conteúdo & MySQL & Texto longo e versionado \\ \hline
 Laudo: hash e vínculo ao vestígio & Fabric & RN13: laudo amarrado ao hash dos vestígios \\ \hline
 Trilha de auditoria de interface & MySQL, encadeada por hash & Volume alto demais para o ledger; mantém o mecanismo do DES v1.0 \\ \hline
-Descarte e destinação final & MySQL, com operações \texttt{DESTINACAO\_*} no ledger & Encerra a cadeia \\ \hline
+Destinação final: determinação, execução e revogação & MySQL, com operações \texttt{DESTINACAO\_DETERMINAR}, \texttt{\_EXECUTAR} e \texttt{\_REVOGAR} no ledger & Encerra a cadeia. No ledger: tipo, \textit{hash} da decisão, DIDs de quem determinou e de quem executou e \textit{hash} do encerramento \\ \hline
+Destinação: documento e local de encerramento, matrícula do executor, recibo, número da decisão, motivo da revogação & MySQL; o \textit{hash} do encerramento amarra os campos ao ledger & RN15; o verificador recalcula o \textit{hash} e acusa divergência se o banco for alterado por fora \\ \hline
+Atributos do vestígio por tipo (calibre, IMEI, placa) & MySQL; no ledger só o \textit{hash} opcional \texttt{atributosHash} & RN15: dado sensível de caso nunca em claro no ledger \\ \hline
+Vínculo do usuário ao procedimento e documento do vínculo & MySQL, com concessão e revogação na trilha encadeada & Controle de acesso da aplicação; não é fato de custódia \\ \hline
 Dados de transporte (motorista, placa, horários, condições) & MySQL; no ledger só o \textit{hash} opcional \texttt{transporteHash} & RN15: nenhum dado pessoal em claro \\ \hline
 \end{tabularx}
 \endgroup
@@ -711,8 +724,11 @@ Três fontes definiram perfis diferentes. A reconciliação adotada é a seguint
 Administrador & Administrador & Administrador & \texttt{admin} \\ \hline
 Central de Custódia & \naos & Central de custódia & \textbf{nenhum} \\ \hline
 Agente Coletor & Agente Coletor & \naos & \texttt{delegate} (aproximação) \\ \hline
+Delegado (Coletor com cargo Delegado) & \naos & Delegado & \texttt{delegate} \\ \hline
 Perito & Perito & Perito A e Perito B & \texttt{expert} \\ \hline
-Órgão externo & Auditor & Juiz, delegado, advogado & \texttt{judge}, \texttt{prosecutor}, \texttt{lawyer} \\ \hline
+Magistrado (Externo com cargo Juiz) & Auditor & Juiz & \texttt{judge} \\ \hline
+Ministério Público (Externo com cargo Ministério Público) & Auditor & \naos & \texttt{prosecutor} \\ \hline
+Defesa (Externo com cargo Advogado, instituição OAB ou DPE) & Auditor & Advogado & \texttt{lawyer} \\ \hline
 \end{tabularx}
 \endgroup
 \fonte{Elaborado pelo autor.}
@@ -751,15 +767,17 @@ Essa divisão importa por dois motivos:
 \textbf{Operação} & \textbf{Admin} & \textbf{Central} & \textbf{Coletor} & \textbf{Perito} & \textbf{Externo} \\ \hline
 Gerir usuários (gerar e ativar DID) & \sims & \naos & \naos & \naos & \naos \\ \hline
 Emitir credencial de permissão & \sims & \naos & \naos & \naos & \naos \\ \hline
-Cadastrar vestígio (FAV) & \naos & \sims & \sims & \naos & \naos \\ \hline
+Cadastrar vestígio (FAV) & \naos & \sims & \sims & \naos & MP \\ \hline
 Receber ou recusar vestígio & \naos & \sims & \naos & \sims & \naos \\ \hline
-Movimentar (remessa) & \naos & \sims & \sims & \sims & \naos \\ \hline
+Movimentar (remessa) & \naos & \sims & \sims & \sims & MP \\ \hline
 Iniciar perícia (rompe o lacre) & \naos & \naos & \naos & \sims & \naos \\ \hline
 Reselar & \naos & \naos & \naos & \sims & \naos \\ \hline
 Emitir laudo & \naos & \naos & \naos & \sims & \naos \\ \hline
 Arquivar & \naos & \sims & \naos & \naos & \naos \\ \hline
-Solicitar destinação final & \naos & \sims & \naos & \naos & \naos \\ \hline
-Autorizar destinação final (cargo Juiz) & \naos & \naos & \naos & \naos & \sims \\ \hline
+Determinar destinação final (D-35) & \naos & \naos & Del. & \naos & Juiz \\ \hline
+Executar destinação final (lançar o movimento na Central) & \naos & \sims & \naos & \naos & \naos \\ \hline
+Revogar determinação ainda não executada & \naos & \naos & Del. & \naos & Juiz \\ \hline
+Gerir vínculos usuário--procedimento (D-32) & \sims & \naos & \naos & \naos & \naos \\ \hline
 Consultar o arquivo & \sims & \sims & \naos & \sims & \sims \\ \hline
 Verificar integridade e consultar a trilha & \sims & \sims & \naos & \sims & \sims \\ \hline
 Gerar relatório e comprovante & \sims & \sims & \naos & \sims & \sims \\ \hline
@@ -776,8 +794,15 @@ ações; um teste compara as duas. A decisão final de cada operação de custó
 \textit{chaincode}. A Central deixou de emitir credencial de permissão (RN07: só o
 administrador), e o perito passou a poder movimentar para devolver o vestígio
 à Central (D-22). O administrador só gere identidade e audita: desde a versão 4.1 ele
-não autoriza destinação final (D-28), e entre os externos só o cargo Juiz a autoriza
-(D-29).
+não determina destinação final (D-28). Na coluna Coletor, \textquotedblleft Del.\textquotedblright{}
+vale só para o cargo Delegado, que determina apenas a devolução ao interessado e só em
+inquérito; o Agente coletor, sem cargo, nunca determina. Na coluna Externo,
+\textquotedblleft Juiz\textquotedblright{} vale só para o cargo Juiz (qualquer tipo de
+destinação e de procedimento), e \textquotedblleft MP\textquotedblright{} só para o cargo
+Ministério Público (D-38); o Advogado não pratica nenhum ato de custódia, e o Ministério
+Público e a Defesa nunca determinam destinação. A matriz mostra o teto do perfil; o cargo
+é imposto na API (D-31). Externo e Delegado só alcançam os procedimentos para os quais
+têm vínculo vigente (D-32), e cada consulta deles fica na trilha (D-33).
 
 
 % =====================================================================
@@ -839,7 +864,7 @@ RF14 & Registrar os DIDs de origem e destino de cada transferência & A & $\bull
 RF16 & Registrar recebimento ou recusa, com justificativa obrigatória na recusa e reversão ao estado anterior & A & $\bullet$ & Art. 158-B, VII \\ \hline
 RF39 & Registrar entrada e saída de vestígios na central de custódia & M & $\bullet$ & Art. 158-E \\ \hline
 RF40 & Controlar prazos de guarda na central, com alertas de vencimento & M & $\circ$ & Art. 158-E \\ \hline
-RF41 & Registrar descarte ou restituição do vestígio físico sem excluir o registro digital & M & $\bullet$ & Art. 158-B, X \\ \hline
+RF41 & Registrar a destinação final do vestígio físico (descarte, transferência definitiva, análise destrutiva, devolução ao interessado ou outros) em dois atos, determinação e execução (D-35), sem excluir o registro digital & A & $\bullet$ & Art. 158-B, X; Res. 478/2024-CONSEP \\ \hline
 RF42 & Classificar cada movimentação por fase e etapa legal & M & $\bullet$ & Art. 158-B, I a X \\ \hline
 RF57 & Exigir que a aprovação de um registro seja feita por ator distinto de quem o criou & N & $\bullet$ & D-14 \\ \hline
 \multicolumn{5}{|l|}{\textit{Processamento pericial}} \\ \hline
@@ -874,6 +899,13 @@ RF29 & Anexar documentos & M & $\bullet$ & --- \\ \hline
 RF20 & Gerar relatórios gerenciais & M & $\bullet$ & --- \\ \hline
 RF21 & Exportar relatórios em PDF & M & $\bullet$ & --- \\ \hline
 RF22 & Exportar relatórios em XML & A & $\circ$ & --- \\ \hline
+\multicolumn{5}{|l|}{\textit{Acesso por procedimento, atributos e destinação (acrescentados na versão 4.1)}} \\ \hline
+RF59 & Vincular usuário externo ou delegado a um procedimento, pelo administrador, com documento (\textit{hash} SHA-256) e validade opcional, e revogar o vínculo (D-32) & N & $\bullet$ & Res. 478/2024 \\ \hline
+RF60 & Restringir Externo e Delegado aos procedimentos com vínculo vigente e registrar na trilha cada consulta, permitida ou negada (D-32, D-33) & N & $\bullet$ & Art. 158-B; LGPD \\ \hline
+RF61 & Registrar atributos específicos por tipo de vestígio, validados por catálogo, com \textit{hash} opcional no ledger (D-37) & N & $\bullet$ & Art. 158-B, IV e V \\ \hline
+RF62 & Determinar a destinação final com a decisão anexada, por Magistrado (qualquer tipo) ou Delegado (devolução ao interessado, em inquérito) (D-35) & N & $\bullet$ & Res. 478/2024, art. 14 \\ \hline
+RF63 & Executar a destinação determinada na Central, registrando documento, local, data e hora, responsável, matrícula e recibo opcional, com \textit{hash} do encerramento no ledger (D-35) & N & $\bullet$ & Res. 478/2024 \\ \hline
+RF64 & Revogar a determinação de destinação ainda não executada, com justificativa (D-35) & N & $\bullet$ & --- \\ \hline
 \end{tabularx}
 \endgroup
 \fonte{Elaborado pelo autor.}
@@ -962,8 +994,10 @@ RN16 & Quem cria um registro não pode aprová-lo: criação e aprovação são 
 RN17 & Credencial de permissão expirada ou revogada bloqueia a ação, ainda que o ator esteja autenticado & N \\ \hline
 RN18 & O fracionamento preserva o rótulo de conjunto de origem; a unificação exige que todos os itens compartilhem o mesmo rótulo de conjunto (fora do MVP, junto com RF54 a RF56) & N \\ \hline
 RN19 & A recusa de um vestígio reverte o registro ao estado anterior e remove o solicitante, sem deixar o item em estado indefinido & N \\ \hline
-RN20 & A destinação final exige autorização judicial anexada e ator portador de credencial de magistrado & N \\ \hline
+RN20 & A destinação final exige decisão anexada, determinada por ator com cargo competente (Magistrado em qualquer tipo; Delegado só a devolução ao interessado e só em inquérito), e só se consuma quando a Central a executa; quem determina não executa (D-35) & N \\ \hline
 RN21 & Divergência na conferência do lacre no recebimento leva o vestígio ao estado de custódia comprometida, que é registrado, persiste em qualquer recebimento posterior (D-23) e não pode ser revertido silenciosamente & N \\ \hline
+RN22 & Externo e Delegado só acessam o procedimento para o qual têm vínculo vigente, concedido pelo administrador com documento e validade opcional; fora do vínculo o recurso é indistinguível de um inexistente (D-32) & N \\ \hline
+RN23 & Toda leitura feita por quem está sujeito a vínculo, permitida ou negada, é gravada na trilha encadeada; se o registro falhar, a leitura falha (D-33) & N \\ \hline
 \end{tabularx}
 \endgroup
 \fonte{Elaborado pelo autor.}
@@ -985,7 +1019,7 @@ RN21 & Divergência na conferência do lacre no recebimento leva o vestígio ao 
 7. Recebimento & Externa & RF16, RF37, RF57 & \texttt{REMESSA\_RECEBER} ou \texttt{REMESSA\_RECUSAR} \\ \hline
 8. Processamento & Interna & RF17--RF19, RF30, RF35 & \texttt{PERICIA\_INICIAR}, \texttt{LAUDO\_EMITIR} e \texttt{LACRE\_RESSELAR} \\ \hline
 9. Armazenamento & Interna & RF39 & \texttt{GUARDA\_REGISTRAR} \\ \hline
-10. Descarte & Interna & RF41, RN11, RN20 & \texttt{DESTINACAO\_SOLICITAR}, \texttt{DESTINACAO\_APROVAR} ou \texttt{DESTINACAO\_RECUSAR} \\ \hline
+10. Descarte & Interna & RF41, RN11, RN20 & \texttt{DESTINACAO\_DETERMINAR}, depois \texttt{DESTINACAO\_EXECUTAR} (ou \texttt{DESTINACAO\_REVOGAR}) \\ \hline
 Transversal & --- & RF15, RF23--RF25, RF42, RF48, RF52, RF53 & consulta, sem escrita \\ \hline
 \end{tabularx}
 \endgroup
@@ -998,7 +1032,7 @@ Transversal & --- & RF15, RF23--RF25, RF42, RF48, RF52, RF53 & consulta, sem esc
 
 O modelo do DES v1.0 tinha treze entidades e um dicionário de dados marcado
 como pendente. Esta seção o completa e o revisa sob a arquitetura de ledger. Na v4,
-o esquema é o das migrações 001 a 010 em \texttt{backend/api/migrations}.
+o esquema é o das migrações 001 a 014 em \texttt{backend/api/migrations}.
 
 \subsection{Entidades}
 
@@ -1021,7 +1055,8 @@ PERICIA & Solicitação, designação e execução do exame & Alterada \\ \hline
 AUDITORIA\_CABECA & Cabeça da trilha de auditoria: último registro e seu \textit{hash} & Nova \\ \hline
 LAUDO & Laudo versionado, assinado e vinculado ao hash dos vestígios & Mantida \\ \hline
 ARMAZENAMENTO & Guarda na central de custódia, com prazo e vencimento & Mantida \\ \hline
-DESCARTE & Registro de descarte ou restituição do vestígio físico & Mantida \\ \hline
+DESCARTE & Destinação final do vestígio físico: determinação, execução e revogação (D-35) & Alterada \\ \hline
+VINCULO\_PROCESSO & Vínculo vigente ou revogado de um usuário a um procedimento, com o documento que o fundamenta (D-32) & Nova \\ \hline
 CREDENCIAL & Espelho local das credenciais verificáveis emitidas no ledger & Nova \\ \hline
 REGISTRO\_LEDGER & \textit{Outbox}: fila idempotente e comprovante de ancoragem de cada operação assinada & Nova \\ \hline
 LOG\_AUDITORIA & Trilha local encadeada por hash & Mantida \\ \hline
@@ -1030,7 +1065,7 @@ LOG\_AUDITORIA & Trilha local encadeada por hash & Mantida \\ \hline
 \fonte{Elaborado pelo autor.}
 
 \medskip
-São dezesseis tabelas. A entidade PERMISSAO, com sua tabela associativa
+São dezessete tabelas, com a VINCULO\_PROCESSO acrescentada na versão 4.1. A entidade PERMISSAO, com sua tabela associativa
 PERFIL\_PERMISSAO, deixa de existir: o controle de acesso passa a ser exercido por
 credencial verificável emitida no ledger, não por tabela local de permissões
 (RNF05). A entidade OPERACAO\_AMOSTRA, prevista na v3, não foi criada porque
@@ -1076,7 +1111,8 @@ indicação em contrário.
 \texttt{key\_id}, \texttt{public\_key\_multibase} & VARCHAR & Chave pública vigente do DID \\ \hline
 \texttt{identidade\_estado} & VARCHAR(24) & Espelho do estado do DID no ledger \\ \hline
 \texttt{situacao} & VARCHAR(20) & GERADO, ATIVO, REVOGADO \\ \hline
-\texttt{cargo} & VARCHAR(20) & NULL. Somente para o perfil Externo: JUIZ, MINISTERIO\_PUBLICO ou ADVOGADO. Imutável depois de definido (migração 009) \\ \hline
+\texttt{cargo} & VARCHAR(20) & NULL. JUIZ, MINISTERIO\_PUBLICO ou ADVOGADO para o perfil Externo (migração 009); DELEGADO para o perfil Coletor (migração 012). Imutável depois de definido \\ \hline
+\texttt{instituicao} & VARCHAR(3) & NULL. OAB ou DPE, só para o cargo Advogado (migração 012) \\ \hline
 \texttt{criado\_em}, \texttt{ativado\_em} & DATETIME(6) & UTC; \texttt{ativado\_em} NULL até a ativação \\ \hline
 \end{tabularx}
 \endgroup
@@ -1099,6 +1135,26 @@ A mesma senha deriva a chave que cifra a chave Ed25519 do usuário na \textit{wa
 \texttt{orgao\_origem} & VARCHAR(80) & \\ \hline
 \texttt{data\_abertura} & DATE & \\ \hline
 \texttt{situacao} & ENUM & ATIVO, SUSPENSO, ENCERRADO \\ \hline
+\texttt{tipo} & VARCHAR(20) & NOT NULL, padrão PROCESSO. INQUERITO, PROCESSO, PIC ou NOTICIA\_DE\_FATO. Imutável (migrações 012 e 014; D-34) \\ \hline
+\end{tabularx}
+\endgroup
+\fonte{Elaborado pelo autor.}
+
+\medskip
+\begingroup
+\singlespacing\footnotesize
+\captionof{quadro}{Dicionário de dados: VINCULO\_PROCESSO}\label{qua:dd-vinculo}
+\begin{tabularx}{\textwidth}{|L{0.335\textwidth}|L{0.185\textwidth}|X|}
+\hline
+\texttt{id} & BIGINT & PK \\ \hline
+\texttt{interveniente\_id} & BIGINT & FK $\rightarrow$ INTERVENIENTE, NOT NULL. Externo ou Coletor com cargo Delegado \\ \hline
+\texttt{processo\_id} & BIGINT & FK $\rightarrow$ PROCESSO, NOT NULL \\ \hline
+\texttt{documento\_tipo}, \texttt{documento\_numero}, \texttt{documento\_nome} & VARCHAR & PORTARIA, OFICIO, PROCURACAO, DECISAO ou OUTRO; número opcional; nome do arquivo \\ \hline
+\texttt{documento\_sha256}, \texttt{documento\_tamanho} & CHAR(64), BIGINT & \textit{Hash} e tamanho do documento que fundamenta o vínculo \\ \hline
+\texttt{valida\_ate} & DATETIME(6) & NULL: sem validade. Passada a data, o vínculo deixa de valer \\ \hline
+\texttt{concedido\_por\_id}, \texttt{concedido\_em} & BIGINT, DATETIME(6) & Administrador que concedeu e quando \\ \hline
+\texttt{vigente} & TINYINT & 1 enquanto vigente; NULL depois de revogado. A chave única impede dois vínculos vigentes do mesmo usuário ao mesmo procedimento \\ \hline
+\texttt{revogado\_por\_id}, \texttt{revogado\_em} & BIGINT, DATETIME(6) & Obrigatórios quando revogado (verificação reforçada na migração 014). A revogação é definitiva: um novo vínculo exige nova concessão \\ \hline
 \end{tabularx}
 \endgroup
 \fonte{Elaborado pelo autor.}
@@ -1157,7 +1213,7 @@ A mesma senha deriva a chave que cifra a chave Ed25519 do usuário na \textit{wa
 \hline
 \texttt{id} & BIGINT & PK \\ \hline
 \texttt{vestigio\_id} & BIGINT & FK $\rightarrow$ VESTIGIO, NOT NULL \\ \hline
-\texttt{tipo} & ENUM & FOTOGRAFIA, DOCUMENTO, IMAGEM\_FORENSE, LAUDO, AUTORIZACAO, OUTRO \\ \hline
+\texttt{tipo} & ENUM & FOTOGRAFIA, DOCUMENTO, IMAGEM\_FORENSE, LAUDO, AUTORIZACAO (decisão da destinação), RECIBO (recibo do encerramento, migração 014), OUTRO. O RECIBO e a AUTORIZACAO nunca são lidos como anexo do cadastro, para não alterar o \textit{hash} do vestígio \\ \hline
 \texttt{nome\_arquivo} & VARCHAR(255) & NOT NULL \\ \hline
 \texttt{caminho\_relativo} & VARCHAR(500) & Convenção da Seção~\ref{sec:arquivamento} \\ \hline
 \texttt{tamanho\_bytes} & BIGINT & \\ \hline
@@ -1292,11 +1348,17 @@ A mesma senha deriva a chave que cifra a chave Ed25519 do usuário na \textit{wa
 \hline
 \texttt{id} & BIGINT & PK \\ \hline
 \texttt{vestigio\_id} & BIGINT & FK $\rightarrow$ VESTIGIO, NOT NULL \\ \hline
-\texttt{tipo} & ENUM & DESCARTE, RESTITUICAO \\ \hline
-\texttt{autorizacao\_anexo\_id} & BIGINT & FK $\rightarrow$ ANEXO, NOT NULL. Mandado judicial (RN20) \\ \hline
-\texttt{did\_magistrado} & VARCHAR(200) & NOT NULL \\ \hline
-\texttt{solicitado\_por\_id} & BIGINT & FK $\rightarrow$ INTERVENIENTE \\ \hline
-\texttt{aprovado\_por\_id} & BIGINT & FK $\rightarrow$ INTERVENIENTE. Deve diferir do solicitante (RN16) \\ \hline
+\texttt{tipo} & VARCHAR & DESCARTE, TRANSFERENCIA\_DEFINITIVA, ANALISE\_DESTRUTIVA, DEVOLUCAO\_INTERESSADO ou OUTROS (observação obrigatória). RESTITUICAO só em registros anteriores à migração 013. GUARDA\_CONTRAPROVA ainda não aceita \\ \hline
+\texttt{fluxo} & VARCHAR(12) & SOLICITACAO (fluxo da D-27, só registros antigos) ou DETERMINACAO (D-35) \\ \hline
+\texttt{situacao} & VARCHAR(12) & Fluxo novo: PENDENTE, DETERMINADA, EXECUTADA, REVOGADA ou FALHA. Fluxo antigo: PENDENTE, SOLICITADA, APROVADA, RECUSADA ou FALHA \\ \hline
+\texttt{autorizacao\_anexo\_id} & BIGINT & FK $\rightarrow$ ANEXO, NOT NULL. Decisão ou sentença anexada (RN20) \\ \hline
+\texttt{did\_magistrado} & VARCHAR(200) & NOT NULL. DID de quem determinou (ou aprovou, no fluxo antigo) \\ \hline
+\texttt{determinado\_por\_id}, \texttt{determinada\_em}, \texttt{determinacao\_operation\_id}, \texttt{numero\_documento\_decisao} & BIGINT, DATETIME(6), VARCHAR & Quem determinou, quando, a operação no ledger e o número da decisão. Imutáveis depois de gravados \\ \hline
+\texttt{executado\_por\_id}, \texttt{execucao\_operation\_id}, \texttt{executor\_matricula}, \texttt{data\_hora\_encerramento} & BIGINT, VARCHAR, DATETIME(6) & Central que executou, a operação no ledger, a matrícula copiada no momento da execução (pode ficar vazia) e a data e hora do encerramento. Verificação reforçada: o executor difere de quem determinou (RN16) \\ \hline
+\texttt{numero\_documento\_encerramento}, \texttt{local\_destinacao} & VARCHAR(60), VARCHAR(200) & Documento e local do encerramento, preenchidos uma única vez, na execução \\ \hline
+\texttt{recibo\_anexo\_id}, \texttt{encerramento\_hash} & BIGINT, CHAR(64) & Recibo opcional e \textit{hash} do encerramento, o mesmo valor que vai ao ledger \\ \hline
+\texttt{revogado\_por\_id}, \texttt{motivo\_revogacao} & BIGINT, TEXT & Quem revogou a determinação e por quê \\ \hline
+\texttt{solicitado\_por\_id}, \texttt{aprovado\_por\_id} & BIGINT & Só no fluxo antigo. RN16 vale entre os dois \\ \hline
 \texttt{executado\_em} & DATETIME(6) & \\ \hline
 \texttt{observacao} & TEXT & \\ \hline
 \end{tabularx}
@@ -1469,6 +1531,13 @@ INTERVENIENTE, e as duas últimas não mantêm chave estrangeira para o domínio
   DESCARTE justamente para que a RN16 seja verificável sobre o dado, e não apenas
   no código.
 
+  \item \textbf{Regras reforçadas no banco, não só no código.} A migração 014
+  acrescenta restrições \texttt{CHECK} (o executor da destinação difere de quem a
+  determinou; no fluxo novo não há solicitante) e recria o \textit{trigger} de
+  DESCARTE: a determinação é imutável, e documento, local e dados da execução são
+  preenchidos uma única vez. A mesma migração fecha uma brecha da 012, em que o
+  \texttt{CHECK} de VINCULO\_PROCESSO deixava passar uma revogação sem autor e sem data.
+
   \item \textbf{Ancoragem é estado, não efeito colateral.} O campo
   \texttt{estado} de REGISTRO\_LEDGER é o que a interface lê para mostrar
   pendente, ancorado ou falho (RF53). Sem essa coluna, uma falha de rede no
@@ -1478,7 +1547,7 @@ INTERVENIENTE, e as duas últimas não mantêm chave estrangeira para o domínio
 \subsection{Notas de implementação}
 
 \begin{itemize}[leftmargin=1.4em,itemsep=2pt]
-  \item Acesso por SQL puro (\texttt{mysql2}), sem ORM; as migrações são arquivos \texttt{.sql} numerados (001 a 010), aplicados por \texttt{backend/api/scripts/migrate.js}.
+  \item Acesso por SQL puro (\texttt{mysql2}), sem ORM; as migrações são arquivos \texttt{.sql} numerados (001 a 014), aplicados por \texttt{backend/api/scripts/migrate.js}.
   \item Charset \texttt{utf8mb4} em todo o esquema, para aceitar acentuação e caracteres fora do plano básico.
   \item \texttt{DATETIME(6)} em vez de \texttt{TIMESTAMP}: a faixa de \texttt{TIMESTAMP} termina em 2038 e o registro digital é perpétuo (RN11).
   \item Colunas de hash como \texttt{CHAR(64)}, não \texttt{VARCHAR}: o comprimento de um SHA-256 em hexadecimal é fixo.
@@ -1495,9 +1564,10 @@ INTERVENIENTE, e as duas últimas não mantêm chave estrangeira para o domínio
 \hline
 \textbf{Entidade} & \textbf{Requisitos atendidos} \\ \hline
 INTERVENIENTE, PERFIL & RF01, RF03, RF04, RF47, RF48, RN07 \\ \hline
-PROCESSO & RF05, RF27 \\ \hline
+PROCESSO & RF05, RF27, D-34 \\ \hline
+VINCULO\_PROCESSO & RF59, RF60, RN22, RN23 \\ \hline
 TIPO\_VESTIGIO & RF26, RF42 \\ \hline
-VESTIGIO & RF06--RF10, RF31--RF33, RF42, RN01, RN12 \\ \hline
+VESTIGIO & RF06--RF10, RF31--RF33, RF42, RF61, RN01, RN12 \\ \hline
 ANEXO & RF11, RF29, RF36, RF37, RN09 \\ \hline
 LACRE & RF12, RF34, RF35, RN10, RN21 \\ \hline
 MOVIMENTACAO & RF13, RF14, RF16, RF57, RN02, RN16, RN19 \\ \hline
@@ -1505,7 +1575,7 @@ PERICIA & RF17, RF18 \\ \hline
 AUDITORIA\_CABECA & RF43, RF44, RN14 \\ \hline
 LAUDO & RF19, RF30, RN05, RN13 \\ \hline
 ARMAZENAMENTO & RF39, RF40 \\ \hline
-DESCARTE & RF41, RN11, RN20 \\ \hline
+DESCARTE & RF41, RF62--RF64, RN11, RN16, RN20 \\ \hline
 CREDENCIAL & RF49, RF50, RN17 \\ \hline
 REGISTRO\_LEDGER & RF15, RF45, RF51--RF53, RN15 \\ \hline
 LOG\_AUDITORIA & RF23--RF25, RF43, RF44, RN03, RN06, RN14 \\ \hline
@@ -1531,16 +1601,16 @@ consta da v3.
 T-01 & Login & Usuário e senha. A pessoa entra direto no painel do seu perfil; a identidade e a chave ficam por trás (D-20). \\ \hline
 T-02 & Dashboard & Barra lateral retrátil, barra de navegação superior e área central. Conteúdo varia por perfil. \\ \hline
 \multicolumn{3}{|l|}{\textit{Central de Custódia}} \\ \hline
-T-03 & Cadastro de vestígio (FAV) & Formulário com local e instante da coleta. Calcula o SHA-256 do vestígio e submete \texttt{COLETA\_REGISTRAR}. \\ \hline
+T-03 & Cadastro de vestígio (FAV) & Formulário com local e instante da coleta e os atributos próprios do tipo de vestígio (D-37). Calcula o SHA-256 do vestígio e submete \texttt{COLETA\_REGISTRAR}. Disponível também ao Ministério Público (D-38). \\ \hline
 T-04 & Recebimento & Lista de itens em trânsito, com tipo e descrição do vestígio. Antes de registrar, o sistema confere o lacre e, se não conferir, pergunta se o usuário quer corrigir ou prosseguir mesmo assim (a custódia passa a comprometida). Registra a chegada, as condições e a intercorrência do transporte. Recusar com justificativa. \\ \hline
 T-05 & Movimentações & Remessa para perícia ou arquivamento, com origem, destino e assinatura da transferência, e os dados de transporte: saída, motorista, placa e código de rastreamento. \\ \hline
 T-06 & Arquivo & Inventário do que está guardado. Busca por hash, processo, responsável ou categoria. Sem alerta de prazo de guarda (RF40 fora do MVP). \\ \hline
-T-07 & Destinação final & Descarte ou restituição em duas etapas: a Central solicita com a decisão judicial anexada, e o órgão externo com cargo de Juiz aprova ou recusa. Encerra a cadeia. \\ \hline
+T-07 & Destinação final & Três blocos (D-35). \textit{Determinar}: o Magistrado ou o Delegado escolhe o vestígio visível e o tipo permitido ao seu cargo e anexa a decisão. \textit{Autorizadas aguardando execução}: a Central executa informando documento e local, com recibo opcional; responsável e matrícula vêm da sessão; a autoridade competente pode revogar. \textit{Concluídas}: quem decidiu, quem executou, matrícula, documento, local, data e hora e recibo. Encerra a cadeia. \\ \hline
 T-08 & Relatórios & Relatório por processo e comprovante por vestígio (\textit{hash}, carimbo UTC, transação e bloco de cada evento). PDF pela impressão do navegador; XML fora do MVP. \\ \hline
 \multicolumn{3}{|l|}{\textit{Perito}} \\ \hline
 T-09 & Perícia & Passo a passo em quatro etapas: iniciar a perícia (rompe o lacre, com justificativa), emitir laudo (e novas versões), resselar e devolver à Central. \\ \hline
 \multicolumn{3}{|l|}{\textit{Administração}} \\ \hline
-T-10 & Gestão de usuários & Criar usuário (DID gerado e ativado internamente; cargo obrigatório para o perfil externo), redefinir senha, emitir e revogar credencial de permissão. \\ \hline
+T-10 & Gestão de usuários & Criar usuário (DID gerado e ativado internamente; cargo obrigatório para o perfil externo e opcional para o Coletor, que pode ser Delegado; instituição OAB ou DPE para o Advogado), redefinir senha, emitir e revogar credencial de permissão e gerir os vínculos do usuário aos procedimentos (botão \textquotedblleft Vínculos\textquotedblright: conceder com documento e validade opcional, revogar). \\ \hline
 T-11 & Auditoria e verificador & Linha do tempo por vestígio e verificação que recalcula o \textit{hash} e compara com o ledger (resultado Íntegro ou Divergente), mais a conferência de um arquivo contra o anexo registrado. O verificador independente é a ferramenta de linha de comando da Seção~\ref{sec:componentes}. \\ \hline
 \end{tabularx}
 \endgroup
@@ -1697,7 +1767,7 @@ das transições de estado admitidas.
   \draw[->] (reb.north) -- (9.9,1.0) -- node[rot, above]{\itshape arquivamento direto} (1.65,1.0)
             -- (1.65,-4.2) -- (arm.west);
 
-  \draw[->] (arm) -- node[rot, right]{\itshape autorização judicial} (des);
+  \draw[->] (arm) -- node[rot, right]{\itshape determinação e execução} (des);
 \end{tikzpicture}
 \caption{Máquina de estados do vestígio}
 \label{fig:estados}
@@ -1707,6 +1777,11 @@ das transições de estado admitidas.
 Não existe transição que remova o vestígio do sistema. O estado
 \textit{Descartado} encerra o ciclo do objeto físico, mas o registro digital é
 perpétuo, conforme RN11.
+
+A determinação de destinação (D-35) não muda o estado do vestígio: ele só passa de
+Armazenado a Descartado quando a Central executa. Enquanto houver determinação
+pendente, a destinação antiga não pode ser solicitada, e a revogação devolve o vestígio
+ao curso normal.
 
 A figura não desenha as devoluções à Central (D-22): a partir de Recebido,
 Periciado e CustodiaComprometida o vestígio pode voltar a EmTransporte, e a recusa
@@ -1720,7 +1795,7 @@ CustodiaComprometida persiste em qualquer recebimento posterior (D-23); suas
 \label{sec:escopo}
 
 O que está dentro do escopo é definido requisito a requisito pela coluna MVP da
-Seção~\ref{sec:requisitos}: 51 dos 58 requisitos funcionais na v4 (56 na v3). Ficam
+Seção~\ref{sec:requisitos}: 57 dos 64 requisitos funcionais na v4.1 (51 de 58 na v4.0; 56 na v3). Ficam
 de fora RF22, RF40, RF46, RF54, RF55, RF56 e RF58. Esta seção registra o que fica
 de fora, e por quê.
 
@@ -1745,6 +1820,13 @@ IPFS privado distribuído & Cortado (P-01); o volume local por SHA-256 resolve o
 Armazenamento de binários em nuvem & Proposta de evolução (volume de terabytes, objetos imutáveis, URL assinada); ver \texttt{docs/proposta-armazenamento-em-nuvem.md} \\ \hline
 Cripto-exclusão (\textit{crypto-shredding}) & Aparece no mockup; é tema de artigo, não de MVP \\ \hline
 Monitoramento ambiental de armazenamento & Recomendação do MJSP fora do alcance de um trabalho individual \\ \hline
+Guarda para contraprova como tipo de destinação & A semântica não está definida (o vestígio deixa a Central ou permanece guardado e marcado?). A API recusa o tipo (400); exige novo \textit{deploy} do \textit{chaincode} quando for feito \\ \hline
+Gatilho da análise destrutiva no laudo & Hoje é um tipo de destinação determinado pelo Magistrado. O ideal, apontado pelo orientador, é o perito encerrar a custódia ao emitir o laudo, com justificativa e lacre vazio; exige nova transição assinada pelo perito \\ \hline
+Guarda provisória com prazo de 60 dias e devolução à autoridade requisitante (Resolução 478, arts.~9º e 11) & O sistema supõe que todo vestígio nasce ligado a um procedimento instaurado e não tem cadastro de procedimento, nem alerta de prazo (RF40). A devolução exige que o Coletor ou o Delegado receba remessa, o que muda o \textit{chaincode} \\ \hline
+Sigilo, vista dos autos e habilitação concedida pela própria autoridade & Hoje só o administrador concede o vínculo (D-32); os pontos de extensão estão reservados na API \\ \hline
+Descrição textual da não conformidade do lacre; local, data e hora do rompimento informados pelo usuário; matrícula na linha do tempo (Resolução 478, art.~6º, §4º, e art.~8º, §§3º e 4º) & Hoje a conferência registra só o resultado (\texttt{lacreConfere}) e o rompimento guarda justificativa, autor e instante da confirmação. Incluir esses campos exige \textit{hash} novo ou \textit{chaincode} \\ \hline
+Ícone de \textquotedblleft autorização de descarte\textquotedblright{} na ficha do procedimento & Sugestão do orientador; a T-02 já mostra o selo \textquotedblleft Destinação autorizada\textquotedblright{} por vestígio \\ \hline
+Determinação de destinação em lote por procedimento e download da decisão & Fora do escopo; a mesma decisão pode ser reaproveitada por \textit{hash}, sem duplicar o arquivo \\ \hline
 Rede de consórcio multi-institucional real & Executada como rede de teste local, com duas organizações e um \textit{orderer}; o \textit{gateway} usa uma única identidade Fabric (Org1MSP) \\ \hline
 \end{tabularx}
 \endgroup
@@ -1859,7 +1941,7 @@ ASP.NET (versões v0.1 a v0.15) foi descontinuado e serviu de referência de reg
 Toda implementação deve ter base nesta documentação técnica, e qualquer extensão
 fora dela exige aprovação explícita \textbf{antes} de ser codificada. A v4 existe
 porque a implementação divergiu da v3 em pontos deliberados, listados nas decisões
-D-19 a D-30 e nos requisitos com marcação \textbf{A}, e essas divergências
+D-19 a D-38 e nos requisitos com marcação \textbf{A}, e essas divergências
 precisam de aprovação formal antes de serem tratadas como definitivas.
 
 A razão é a rastreabilidade: a documentação técnica é o que o avaliador lê, e
@@ -1942,7 +2024,11 @@ CT-06 & Iniciar perícia com perfil não autorizado & Operação negada & RN10 &
 CT-07 & Devolver vestígio com lacre rompido sem reselar & Remessa e guarda recusadas (\texttt{CC\_LACRE\_ROMPIDO}); reselagem vincula o lacre novo ao anterior & RF35, RN10 & Aprovado (e2e) \\ \hline
 CT-08 & Tentar excluir registro por qualquer perfil & Exclusão indisponível na aplicação e negada pelo banco & RN03, RNF11 & Automatizado \\ \hline
 CT-09 & Corrigir laudo emitido & Nova versão criada, anterior preservada & RN05 & Automatizado \\ \hline
-CT-10 & Registrar destinação final & Vestígio encerrado, registro permanece consultável & RF41, RN11 & Aprovado (ao vivo, 25/11) \\ \hline
+CT-10 & Determinar e executar a destinação final & O Magistrado ou o Delegado determina com a decisão anexada; a Central executa com documento, local e recibo; vestígio encerrado, registro consultável, \textit{hash} do encerramento conferido pelo verificador & RF41, RF62, RF63, RN11 & Automatizado; ao vivo pendente \\ \hline
+CT-19 & Executar a destinação por quem a determinou, ou determinar fora do cargo ou do tipo & Operação negada (RN16 no ledger; 403 \texttt{CARGO\_SEM\_PERMISSAO} na API): Delegado só devolução em inquérito; Ministério Público e Defesa nunca & RN16, RN20, D-34 & Automatizado \\ \hline
+CT-20 & Acessar procedimento sem vínculo vigente & 404 idêntico ao de recurso inexistente; listas filtradas; consulta negada registrada na trilha & RN22, RN23 & Automatizado \\ \hline
+CT-21 & Alterar no banco o local ou o documento do encerramento & Verificador acusa divergência (\textit{hash} do encerramento) & RF63 & Automatizado \\ \hline
+CT-22 & Ministério Público cadastra e encaminha uma FAV; Juiz e Advogado tentam & Aceito para o Ministério Público; 403 para os demais & RF06, D-38 & Automatizado; ao vivo pendente \\ \hline
 CT-11 & Aprovar ato que o próprio ator criou & Operação negada & RN16 & Automatizado \\ \hline
 CT-12 & Agir com credencial expirada ou revogada & Ação bloqueada mesmo com sessão autenticada & RN17 & Automatizado \\ \hline
 CT-13 & Fracionar e unificar amostra & Novos rótulos sob o mesmo rótulo de conjunto & RN18 & Fora do MVP \\ \hline
@@ -1975,7 +2061,7 @@ testados com a rede ou a aplicação interrompidas.}
 \end{alineas}
 
 \nota{Situação dos critérios na v4: (a) as dez etapas estão implementadas, mas a
-a destinação final foi percorrida no ledger real em 25/11/2026; (b)
+a destinação final em três atos (D-35) está implantada no ledger real desde 26/11/2026, mas ainda não foi percorrida ao vivo; (b)
 a imutabilidade é coberta por testes, inclusive no MySQL real; (c) a taxa de detecção
 de adulteração não foi medida; (d) a reconstituição por terceiro foi verificada em um
 vestígio, pelo verificador externo; (e) a ausência de perda sob indisponibilidade da
@@ -1988,7 +2074,7 @@ rede não foi testada.}
 Esta seção separa o que foi exercitado de verdade do que apenas existe no código.
 Nenhum número de desempenho é apresentado: a ferramenta de medição não foi construída.
 
-\begin{quadroabnt}{qua:validacao}{Situação de validação por funcionalidade, em 08/11/2026 e 25/11/2026}
+\begin{quadroabnt}{qua:validacao}{Situação de validação por funcionalidade, em 08/11/2026, 25/11/2026 e 26/11/2026}
 \begin{tabularx}{\textwidth}{|L{0.30\textwidth}|X|L{0.22\textwidth}|}
 \hline
 \textbf{Funcionalidade} & \textbf{Evidência} & \textbf{Situação} \\ \hline
@@ -2002,10 +2088,11 @@ Identidade, usuários e troca obrigatória de senha & Passo inicial do teste de 
 Verificador externo (Org2) & Pacote íntegro: íntegro (saída 0); descrição alterada: divergente (saída 1); ativo inexistente: divergente (saída 1); arquivo ausente: saída 2 & Validado ao vivo \\ \hline
 Trilha de auditoria local & \texttt{verificar-trilha}: 188 registros, cadeia e cabeça conferem & Validado ao vivo \\ \hline
 Roteiro pelas telas, modo api & Percorrido pelo autor sem erro nos registros da API, da \textit{wallet} e do \textit{gateway}; a \textit{outbox} publicou todas as operações sem falha & Validado ao vivo; resultado visual não registrado \\ \hline
-Destinação final em duas etapas (T-07) & Percorrida em 25/11/2026 no ledger real: a Central solicita, o administrador e o externo com cargo Advogado não veem aprovar nem recusar, e o externo com cargo Juiz aprova & Validado ao vivo \\ \hline
+Destinação final em duas etapas (T-07, fluxo da D-27) & Percorrida em 25/11/2026 no ledger real: a Central solicita, o administrador e o externo com cargo Advogado não veem aprovar nem recusar, e o externo com cargo Juiz aprova. Fluxo substituído pela D-35 & Validado ao vivo (fluxo substituído) \\ \hline
+Destinação final em três atos, vínculo ao procedimento, papéis jurídicos, atributos por tipo, recusa com motivos e Ministério Público cadastrando FAV (D-31 a D-38) & Migrações 011 a 014 aplicadas no banco real e \textit{chaincode} em sequência 3 implantado em 26/11/2026, com Org1MSP e Org2MSP aprovando; migração 014 aplicada também em um MySQL 8.4 descartável pela revisão, com os testes de integração do banco; \textit{outbox} sem falha e trilha íntegra (114 registros) após o reinício. O roteiro pelas telas (determinar, executar, revogar, 404 fora do vínculo, Delegado, Ministério Público) ainda não foi percorrido & Implantado; validação ao vivo pendente \\ \hline
 Cargo do externo, conferência prévia do lacre e dados de transporte & Roteiro pelas telas em 25/11/2026 sobre a rede e o banco recriados (migrações 001 a 010), com a outbox sem falha e a trilha local íntegra & Validado ao vivo \\ \hline
 Arquivo (T-06) & Coberto por testes automatizados & Não percorrido no ledger real \\ \hline
-Suítes automatizadas em 25/11/2026 & API 270 testes (268 passam, 2 ignorados sem MySQL), \textit{chaincode} 100, frontend 128, \textit{gateway} 27, \textit{wallet} 28, verificador externo 15 e módulo compartilhado 15 & Validado \\ \hline
+Suítes automatizadas em 26/11/2026 & API 347 testes (345 passam, 2 ignorados sem MySQL), \textit{chaincode} 119, frontend 157, \textit{gateway} 28, \textit{wallet} 28, verificador externo 17 e módulo compartilhado 15; \textit{build} do frontend. Os testes de integração com MySQL real (61) passaram em um banco descartável, com uma falha intermitente anterior à etapa 2 no teste de duas instâncias da API & Validado \\ \hline
 Simulação de adulteração do banco & Comando existe e é coberto por testes & Não executado ao vivo \\ \hline
 Impressão em PDF (T-08) e conferência visual das telas & Somente construção e roteiro & Não registrado \\ \hline
 Resiliência: \textit{gateway} derrubado no meio de uma operação & Planejado & Não testado (CT-17, CT-18) \\ \hline
@@ -2032,6 +2119,9 @@ Fatia 4 & Ciclo de custódia & Remessa, recebimento, recusa, perícia, laudo e g
 Fatia 5a & Destinação e endurecimento & Destinação em duas etapas, Arquivo, HTTPS do \textit{gateway}, limite de tentativas de login & Concluída \\ \hline
 Fatia 6 & Perícia, relatórios e verificador externo & T-09, reselagem, T-08, \texttt{txId} e bloco, \texttt{verificar-trilha}, verificador externo & Concluída \\ \hline
 Fatia 7 & Ambiente Fabric & \texttt{fabric-up}, \texttt{fabric-reset}, versões fixadas & Concluída \\ \hline
+Ajustes de 25/11 & Entrega do protótipo & Administrador sem autorizar destinação, cargo do externo, dados de transporte, conferência prévia do lacre, ferramenta de medição de latência (D-28 a D-30) & Entregue \\ \hline
+Etapa 1 & Perfis jurídicos e vínculo & Delegado, Magistrado, Ministério Público e Defesa; vínculo ao procedimento com documento; consulta registrada; tipo do procedimento; recusa com motivos; atributos por tipo (D-31 a D-34, D-36, D-37; migrações 011 a 013) & Implantada; validação ao vivo pendente \\ \hline
+Etapa 2 & Destinação em três atos e MP & Determinar, executar e revogar; \textit{hash} do encerramento; Ministério Público cadastrando FAV; PIC e notícia de fato (D-35, D-38; migração 014; \textit{chaincode} sequência 3) & Implantada; validação ao vivo pendente \\ \hline
 --- & Medição & Vazão, latência, conflitos, detecção de adulteração, crescimento do \textit{ledger} & Pendente \\ \hline
 --- & Armazenamento em nuvem & Proposta documentada; não implementada & Evolução \\ \hline
 \end{tabularx}
@@ -2042,8 +2132,10 @@ camada de \textit{ledger} está em operação: o \textit{chaincode} \texttt{cust
 foi implantado na rede Fabric 3.1.5 e o ciclo de custódia foi exercitado ao vivo
 (Quadro~\ref{qua:validacao}). O que permanece pendente é a medição de desempenho e
 de detecção de adulteração, a validação de resiliência e a conferência visual final.
-O escopo congela em 20/11/2026; a medição está planejada para 21 a 27/11 e o
-documento e o ensaio da apresentação para 28 a 30/11.
+Por decisão do grupo em 24/11/2026, o protótipo foi entregue em 25/11, o único teste
+quantitativo exigido é o de latência, a aceitação com usuários (TAM) fica registrada só
+como planejamento metodológico e o texto de qualificação e a documentação ficam prontos
+em 30/11.
 
 % =====================================================================
 \section{Riscos e pontos de atenção}
@@ -2079,14 +2171,19 @@ R-11 & \textit{Wallet} custodial amplia a superfície de confiança: a senha pas
 Quem controla o servidor e captura a senha do usuário pode assinar por ele. O não-repúdio é custodiado, não absoluto. Mitigação parcial: chave cifrada por derivação da senha, sem rota de exportação, sessões curtas, \textit{wallet} só em \textit{loopback}. Declarar como limitação \\ \hline
 R-12 & O \textit{gateway} usa uma única identidade Fabric (Org1MSP) e a rede tem um só \textit{orderer} &
 Sem independência real entre organizações; o verificador externo lê pelo peer da Org2, mas as escritas passam pela Org1. Declarar como limitação do ambiente de teste \\ \hline
-R-13 & Ausência de medição própria até a janela de 21 a 27/11 &
-Não afirmar desempenho, taxa de detecção ou conflitos sem medição. Construir a ferramenta antes do congelamento de escopo (R-01) \\ \hline
+R-13 & Ausência de medição própria de latência &
+Não afirmar desempenho, taxa de detecção ou conflitos sem medição. A ferramenta de latência (\texttt{npm run medir:latencia}) existe, mas ainda não foi executada; vazão, conflitos de versão e escalabilidade ficam como trabalho futuro (R-01) \\ \hline
 R-14 & Dependência da versão do Docker e das imagens Fabric &
 Versões fixadas em \texttt{versoes.env}; a imagem \texttt{fabric-nodeenv} usada na construção do \textit{chaincode} é de tag móvel. Registrar as versões no ambiente de cada medição \\ \hline
 R-15 & Armazenamento de provas em volume local não escala a terabytes &
 Proposta de armazenamento de objetos em nuvem, com imutabilidade e URL assinada, documentada como evolução; depende de decisão sobre sigilo, LGPD e redundância \\ \hline
 R-16 & A conferência prévia do lacre responde ao destinatário da remessa se o número informado confere, o que permite tentativa e erro, e o \textit{hash} de transporte cobre campos de pouca variação (placa, motorista) &
 O acesso é limitado a quem recebe a remessa e tem o lacre em mãos; o \textit{hash} só identifica quem já conhece os dados. Não há limite de tentativas específico: declarar como risco residual \\ \hline
+R-17 & O cargo (Juiz, Delegado, Ministério Público, Advogado) é imposto na API, e o \textit{chaincode} só conhece o perfil da credencial: quem chamar o \textit{chaincode} direto com uma credencial de Externo ou de Coletor não é barrado pelo cargo, e agora o perfil Externo também cadastra e encaminha vestígio (D-31, D-38) &
+A API é a única porta de escrita da aplicação e o \textit{gateway} só escuta em \textit{loopback}. Declarar como limitação; evolução: credencial de permissão por cargo (subgrupo \texttt{did:legal} correspondente) \\ \hline
+R-18 & Qualquer autoridade competente para o tipo pode revogar uma determinação de destinação ainda não executada, inclusive uma determinada por outra autoridade (P-05) &
+Cada revogação é assinada, vai ao ledger e exige vínculo vigente e justificativa; o orientador decide se a regra se restringe a quem determinou \\ \hline
+R-19 & O \textit{chaincode} não tem \textit{rollback}: a sequência 3 já está implantada e só pode ser corrigida por nova sequência & Roteiro ao vivo antes da demonstração; mudanças de \textit{chaincode} previstas (guarda para contraprova, devolução à autoridade requisitante) agrupadas em um único novo \textit{deploy} \\ \hline
 \end{tabularx}
 \endgroup
 \fonte{Elaborado pelo autor.}
