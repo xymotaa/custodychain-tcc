@@ -440,9 +440,9 @@ test('B2: login guarda o cargo na sessão; criarUsuario envia o cargo só quando
   assert.ok(!('cargo' in JSON.parse(chamadas[0].body)));
 });
 
-test('T-04: conferirLacre faz POST em /conferir-lacre só com o número informado e devolve { confere }', async () => {
-  falso(resposta(200, { confere: false }));
-  assert.deepEqual(await http.conferirLacre({ vestigioId: 'v 1', lacreInformado: 'LAC-1' }), { confere: false });
+test('T-04: conferirLacre faz POST em /conferir-lacre só com o número informado e devolve { confere, podeProsseguir }', async () => {
+  falso(resposta(200, { confere: false, podeProsseguir: false }));
+  assert.deepEqual(await http.conferirLacre({ vestigioId: 'v 1', lacreInformado: 'LAC-1' }), { confere: false, podeProsseguir: false });
   assert.equal(chamadas[0].url, '/api/vestigios/v%201/conferir-lacre');
   assert.equal(chamadas[0].method, 'POST');
   assert.deepEqual(JSON.parse(chamadas[0].body), { lacreInformado: 'LAC-1' });

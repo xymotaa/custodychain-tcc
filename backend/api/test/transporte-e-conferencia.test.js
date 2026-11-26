@@ -27,8 +27,9 @@ test('conferir-lacre: devolve só o booleano, sem gravar nada, e só a quem rece
     const estadoAntes = await ler(api, cookies.central, vestigioId);
 
     const confere = await conferir(api, cookies.central, vestigioId, { lacreInformado: ` ${LACRE.toLowerCase()} ` });
-    assert.deepEqual([confere.status, confere.corpo], [200, { confere: true }]);
-    assert.deepEqual((await conferir(api, cookies.central, vestigioId, { lacreInformado: 'LAC-ERRADO-1' })).corpo, { confere: false });
+    assert.deepEqual([confere.status, confere.corpo], [200, { confere: true, podeProsseguir: true }]);
+    // Entrada inicial na Central: lacre divergente não pode prosseguir (só a recusa).
+    assert.deepEqual((await conferir(api, cookies.central, vestigioId, { lacreInformado: 'LAC-ERRADO-1' })).corpo, { confere: false, podeProsseguir: false });
 
     assert.equal(api.banco.ledger.linhas.length, linhasAntes, 'nenhuma operação na outbox');
     assert.equal(api.eventosDeAuditoria.length, auditoriasAntes, 'nenhuma auditoria de escrita');

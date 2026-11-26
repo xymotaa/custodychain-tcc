@@ -36,11 +36,12 @@
     { chave: 'estado', rotulo: 'Estado' },
   ];
 
+  const DETALHAMENTO_DE_LACRE_DIVERGENTE = 'O lacre informado na conferência não confere com o registrado.';
   const OPCOES_SIM_NAO = [{ valor: 'sim', rotulo: 'Sim' }, { valor: 'nao', rotulo: 'Não' }];
 
   let dialogo = $state(null); // { modo: 'aceitar' | 'recusar', vestigio }
   let aberto = $state(false);
-  let etapa = $state('formulario'); // 'formulario' | 'divergencia' (aviso de lacre que não confere)
+  let etapa = $state('formulario'); // 'formulario' | 'divergencia' (lacre não confere: pode prosseguir) | 'recusaObrigatoria' (entrada inicial: só recusar)
   let lacreInformado = $state('');
   let chegadaEm = $state(instanteLocalAgora());
   let condicoesAdequadas = $state('sim');
@@ -98,9 +99,9 @@
       return;
     }
     if (Object.keys(errosDaChegadaAtual).length) return;
-    const { confere } = await conferirLacre({ vestigioId: dialogo.vestigio.id, lacreInformado });
+    const { confere, podeProsseguir } = await conferirLacre({ vestigioId: dialogo.vestigio.id, lacreInformado });
     if (!confere) {
-      etapa = 'divergencia';
+      etapa = podeProsseguir ? 'divergencia' : 'recusaObrigatoria';
       return;
     }
     await registrarRecebimento();
@@ -109,6 +110,13 @@
   const registrarRecebimento = () => registrar({
     vestigioId: dialogo.vestigio.id, tipo: 'receber', lacreInformado, transporte: chegadaDoFormulario(),
   });
+
+  /** Entrada inicial com lacre divergente: leva ao formulário de recusa, com o motivo já descrito no detalhamento (editável). */
+  function recusarPorLacreDivergente() {
+    const { vestigio } = dialogo;
+    abrir('recusar', vestigio);
+    detalhamento = DETALHAMENTO_DE_LACRE_DIVERGENTE;
+  }
 
   async function prosseguirMesmoAssim() {
     enviando = true;
@@ -190,9 +198,14 @@
   </Card>
 </div>
 
-<Modal bind:aberto titulo={dialogo?.modo === 'recusar' ? 'Recusar recebimento' : etapa === 'divergencia' ? 'Lacre não confere' : 'Conferir lacre e aceitar'}>
+<Modal bind:aberto titulo={dialogo?.modo === 'recusar' ? 'Recusar recebimento' : etapa === 'divergencia' || etapa === 'recusaObrigatoria' ? 'Lacre não confere' : 'Conferir lacre e aceitar'}>
   {#if dialogo}
-    {#if etapa === 'divergencia'}
+    {#if etapa === 'recusaObrigatoria'}
+      <div role="alert" class="flex items-start gap-2 border border-l-4 border-border border-l-danger bg-surface p-3">
+        <span class="text-danger"><Icon nome="shield-alert" tamanho={18} /></span>
+        <p class="text-sm text-text">O lacre informado não confere com o registrado. Na chegada inicial do vestígio o recebimento não pode prosseguir: recuse a remessa, que volta ao responsável de origem. Se foi erro de digitação, corrija o número.</p>
+      </div>
+    {:else if etapa === 'divergencia'}
       <div role="alert" class="flex items-start gap-2 border border-l-4 border-border border-l-rose bg-surface p-3">
         <span class="text-rose"><Icon nome="shield-alert" tamanho={18} /></span>
         <p class="text-sm text-text">O lacre informado não confere com o registrado. Corrija se foi erro de digitação. Prosseguir mesmo assim torna a custódia comprometida.</p>
@@ -235,7 +248,10 @@
     {/if}
   {/if}
   {#snippet rodape()}
-    {#if etapa === 'divergencia'}
+    {#if etapa === 'recusaObrigatoria'}
+      <Button variante="secundaria" desabilitado={enviando} onclick={() => (etapa = 'formulario')}>Corrigir</Button>
+      <Button variante="perigo" onclick={recusarPorLacreDivergente}>Recusar remessa</Button>
+    {:else if etapa === 'divergencia'}
       <Button variante="secundaria" desabilitado={enviando} onclick={() => (etapa = 'formulario')}>Corrigir</Button>
       <Button variante="secundaria" classe="border-rose text-rose" carregando={enviando} onclick={prosseguirMesmoAssim}>Prosseguir mesmo assim</Button>
     {:else}

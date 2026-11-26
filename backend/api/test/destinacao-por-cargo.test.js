@@ -13,7 +13,7 @@ const {
 } = require('../suporte-teste/elencoDeAcesso');
 const {
   podeDecidirDestinacao, TIPOS_DE_DESTINACAO, TIPOS_QUE_O_DELEGADO_DETERMINA, TIPO_DE_DESTINACAO_ANTERIOR, TIPOS_DE_PROCEDIMENTO,
-  MENSAGEM_DO_DELEGADO_NO_INQUERITO, MENSAGEM_FORA_DO_INQUERITO,
+  MENSAGEM_DO_DELEGADO_NO_INQUERITO, MENSAGEM_FORA_DO_INQUERITO, podeRevogarDeterminacao,
 } = require('../src/domain/destinacao');
 const { CARGOS } = require('../src/domain/cargos');
 const { ativoNoLedger } = require('../suporte-teste/cenarioDeVestigios');
@@ -40,6 +40,40 @@ test('domínio: a matriz cargo x procedimento x tipo (juiz determina tudo; deleg
   assert.deepEqual(TIPOS_QUE_O_DELEGADO_DETERMINA, ['DEVOLUCAO_INTERESSADO']);
   assert.deepEqual(podeDecidirDestinacao({ cargo: CARGOS.DELEGADO, procedimentoTipo: 'INQUERITO', tipoDestinacao: 'DESCARTE' }), { permitido: false, mensagem: MENSAGEM_DO_DELEGADO_NO_INQUERITO });
   assert.deepEqual(podeDecidirDestinacao({ cargo: CARGOS.DELEGADO, procedimentoTipo: 'PIC', tipoDestinacao: 'DEVOLUCAO_INTERESSADO' }), { permitido: false, mensagem: MENSAGEM_FORA_DO_INQUERITO });
+});
+
+test('domínio da revogação: o juiz revoga qualquer determinação; o delegado só a própria; os demais cargos nunca', () => {
+  const doJuiz = { id: '10', cargo: CARGOS.JUIZ };
+  const doDelegado = { id: '20', cargo: CARGOS.DELEGADO };
+  assert.equal(podeRevogarDeterminacao({ ator: doJuiz, determinante: doDelegado }).permitido, true);
+  assert.equal(podeRevogarDeterminacao({ ator: doJuiz, determinante: doJuiz }).permitido, true);
+  assert.equal(podeRevogarDeterminacao({ ator: doDelegado, determinante: doDelegado }).permitido, true);
+  assert.match(podeRevogarDeterminacao({ ator: doDelegado, determinante: doJuiz }).mensagem, /determinada pelo magistrado/);
+  assert.match(podeRevogarDeterminacao({ ator: doDelegado, determinante: { id: '21', cargo: CARGOS.DELEGADO } }).mensagem, /que ele mesmo determinou/);
+  assert.equal(podeRevogarDeterminacao({ ator: doDelegado, determinante: null }).permitido, false, 'sem determinante: só o magistrado');
+  for (const cargo of [CARGOS.MINISTERIO_PUBLICO, CARGOS.ADVOGADO, undefined, null]) {
+    assert.equal(podeRevogarDeterminacao({ ator: { id: '20', cargo }, determinante: { id: '20', cargo } }).permitido, false, `${cargo}`);
+  }
+});
+
+test('revogação: o Juiz revoga a determinação do Delegado; o Delegado revoga a própria, mas NUNCA a do Juiz (403 com mensagem clara)', async () => {
+  await comElencoDeAcesso({}, async ({ api, elenco }) => {
+    await elenco.vincular('delegado', [INQUERITO_AROEIRA]);
+    await elenco.vincular('juiz', [INQUERITO_AROEIRA]);
+    const doDelegado = await armazenarEm({ api, elenco }, INQUERITO_AROEIRA);
+    await determinarDestinacao({ api, elenco }, doDelegado, { papel: 'delegado' });
+    await executar(api, elenco.cookies.juiz, doDelegado, { tipo: 'revogarDeterminacao', justificativa: JUSTIFICATIVA });
+    assert.equal((await vestigioDe(api, elenco.cookies.juiz, doDelegado)).destinacao, null, 'o juiz revogou a determinação do delegado');
+
+    const doJuiz = await armazenarEm({ api, elenco }, INQUERITO_AROEIRA);
+    await determinarDestinacao({ api, elenco }, doJuiz, { papel: 'juiz', tipoDestinacao: 'DEVOLUCAO_INTERESSADO' });
+    const negada = await revogar(api, elenco.cookies.delegado, doJuiz);
+    assert.deepEqual(resumo(negada), [403, 'CARGO_SEM_PERMISSAO']);
+    assert.equal(negada.corpo.mensagem, 'Esta destinação foi determinada pelo magistrado: o delegado não pode revogá-la.');
+    assert.equal((await vestigioDe(api, elenco.cookies.administrador, doJuiz)).destinacao.situacao, 'DETERMINADA', 'nada mudou');
+    await executar(api, elenco.cookies.juiz, doJuiz, { tipo: 'revogarDeterminacao', justificativa: JUSTIFICATIVA });
+    assert.equal((await vestigioDe(api, elenco.cookies.juiz, doJuiz)).destinacao, null, 'o juiz revoga a própria');
+  });
 });
 
 test('inquérito: o Delegado determina a devolução ao interessado e a Central executa; os dados do encerramento ficam só no MySQL', async () => {

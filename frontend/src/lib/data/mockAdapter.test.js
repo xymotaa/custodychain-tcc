@@ -94,10 +94,32 @@ test('transferir e receber com lacre correto leva a Recebido', async () => {
   assert.equal(depois.responsavelId, 'u-central');
 });
 
-test('RN21: lacre divergente leva a CustodiaComprometida e fica registrado', async () => {
+test('lacre divergente na ENTRADA INICIAL: só a recusa; nada é gravado e a nova tentativa com o lacre certo recebe', async () => {
   const v = await cadastrarComoColetor();
   await api.registrarEvento({ vestigioId: v.id, tipo: 'transferir', destinoId: 'u-central' });
   await entrar('central');
+  assert.deepEqual(await api.conferirLacre({ vestigioId: v.id, lacreInformado: 'LAC-0000' }), { confere: false, podeProsseguir: false });
+  const eventosAntes = (await api.linhaDoTempo(v.id)).length;
+  await assert.rejects(api.registrarEvento({ vestigioId: v.id, tipo: 'receber', lacreInformado: 'LAC-0000' }), /recuse a remessa/);
+  assert.equal((await api.obterVestigio(v.id)).estado, E.EM_TRANSPORTE);
+  assert.equal((await api.linhaDoTempo(v.id)).length, eventosAntes);
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'recusar', motivos: ['VESTIGIO_INCOMPATIVEL'], detalhamento: 'O lacre informado não confere.' });
+  assert.equal((await api.obterVestigio(v.id)).estado, E.COLETADO);
+  await entrar('coletor');
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'transferir', destinoId: 'u-central' });
+  await entrar('central');
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'receber', lacreInformado: 'LAC-9001' });
+  assert.equal((await api.obterVestigio(v.id)).estado, E.RECEBIDO);
+});
+
+test('RN21: lacre divergente DEPOIS da entrada inicial prossegue como não conformidade e fica registrado', async () => {
+  const v = await cadastrarComoColetor();
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'transferir', destinoId: 'u-central' });
+  await entrar('central');
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'receber', lacreInformado: 'LAC-9001' });
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'transferir', destinoId: 'u-perito' });
+  await entrar('perito');
+  assert.deepEqual(await api.conferirLacre({ vestigioId: v.id, lacreInformado: 'LAC-0000' }), { confere: false, podeProsseguir: true });
   await api.registrarEvento({ vestigioId: v.id, tipo: 'receber', lacreInformado: 'LAC-0000' });
   assert.equal((await api.obterVestigio(v.id)).estado, E.CUSTODIA_COMPROMETIDA);
   const ultimo = (await api.linhaDoTempo(v.id)).at(-1);
@@ -109,9 +131,12 @@ test('S1: remessa seguinte com lacre conferido não restaura a custódia comprom
   const v = await cadastrarComoColetor();
   await api.registrarEvento({ vestigioId: v.id, tipo: 'transferir', destinoId: 'u-central' });
   await entrar('central');
-  await api.registrarEvento({ vestigioId: v.id, tipo: 'receber', lacreInformado: 'LAC-0000' });
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'receber', lacreInformado: 'LAC-9001' });
   await api.registrarEvento({ vestigioId: v.id, tipo: 'transferir', destinoId: 'u-perito' });
   await entrar('perito');
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'receber', lacreInformado: 'LAC-0000' });
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'transferir', destinoId: 'u-central' });
+  await entrar('central');
   await api.registrarEvento({ vestigioId: v.id, tipo: 'receber', lacreInformado: 'LAC-9001' });
   assert.equal((await api.obterVestigio(v.id)).estado, E.CUSTODIA_COMPROMETIDA);
 });
@@ -506,6 +531,21 @@ test('destinação (mock): o delegado determina só a devolução ao interessado
   assert.equal((await api.obterVestigio(pendente.id)).estado, E.DESCARTADO);
 });
 
+test('revogação (mock): o juiz revoga a determinação do delegado; o delegado não revoga a do juiz e a mensagem diz por quê', async () => {
+  await entrar('externo');
+  const doDelegado = (await api.listarVestigios()).find((v) => v.destinacao?.situacao === 'DETERMINADA');
+  assert.equal(doDelegado.destinacao.determinante.id, 'u-delegado');
+  await api.registrarEvento({ vestigioId: doDelegado.id, tipo: 'revogarDeterminacao', justificativa: 'O magistrado revoga a determinação do delegado.' });
+  assert.equal((await api.obterVestigio(doDelegado.id)).destinacao, null);
+  await api.registrarEvento(pedido(doDelegado, { tipoDestinacao: 'DEVOLUCAO_INTERESSADO' }));
+  await entrar('delegado');
+  await assert.rejects(
+    api.registrarEvento({ vestigioId: doDelegado.id, tipo: 'revogarDeterminacao', justificativa: 'O delegado tenta revogar a do juiz.' }),
+    /determinada pelo magistrado: o delegado não pode revogá-la/,
+  );
+  assert.equal((await api.obterVestigio(doDelegado.id)).destinacao.situacao, 'DETERMINADA');
+});
+
 test('seed v6: há um Armazenado de processo sem destinação (o Juiz determina) e o MP cadastra e encaminha à Central', async () => {
   await entrar('externo');
   assert.ok(await armazenadoDaCentral(), 'o Juiz tem um vestígio para determinar a destinação');
@@ -531,8 +571,8 @@ const CHEGADA = { chegadaEm: '2026-10-01T12:00:00.000Z', condicoesAdequadas: tru
 test('T-04: conferirLacre só devolve o booleano, sem alterar nada, e só ao destinatário da remessa em trânsito', async () => {
   const id = await emTransito();
   const antes = JSON.stringify(await api.linhaDoTempo(id));
-  assert.deepEqual(await api.conferirLacre({ vestigioId: id, lacreInformado: ' lac-transp ' }), { confere: true });
-  assert.deepEqual(await api.conferirLacre({ vestigioId: id, lacreInformado: 'LAC-ERRADO' }), { confere: false });
+  assert.deepEqual(await api.conferirLacre({ vestigioId: id, lacreInformado: ' lac-transp ' }), { confere: true, podeProsseguir: true });
+  assert.deepEqual(await api.conferirLacre({ vestigioId: id, lacreInformado: 'LAC-ERRADO' }), { confere: false, podeProsseguir: false });
   assert.equal(JSON.stringify(await api.linhaDoTempo(id)), antes);
   assert.equal((await api.obterVestigio(id)).estado, E.EM_TRANSPORTE);
   await assert.rejects(api.conferirLacre({ vestigioId: id, lacreInformado: '' }), /lacre/);

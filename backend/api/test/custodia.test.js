@@ -255,12 +255,13 @@ test('S1: uma remessa seguinte com lacre conferido não restaura a custódia com
   await comElenco({}, async ({ api, elenco }) => {
     const { cookies, id } = elenco;
     const vestigioId = await cadastrarColetado(api, cookies.coletor);
-    await executar(api, cookies.coletor, vestigioId, { tipo: 'transferir', destinoId: id('central') });
-    await executar(api, cookies.central, vestigioId, { tipo: 'receber', lacreInformado: LACRE_ERRADO });
+    await receberNaCentral({ api, elenco }, vestigioId);
     await executar(api, cookies.central, vestigioId, { tipo: 'transferir', destinoId: id('perito') });
-    await executar(api, cookies.perito, vestigioId, { tipo: 'receber', lacreInformado: LACRE });
+    await executar(api, cookies.perito, vestigioId, { tipo: 'receber', lacreInformado: LACRE_ERRADO });
+    await executar(api, cookies.perito, vestigioId, { tipo: 'transferir', destinoId: id('central') });
+    await executar(api, cookies.central, vestigioId, { tipo: 'receber', lacreInformado: LACRE });
 
-    const atual = await ler(api, cookies.perito, vestigioId);
+    const atual = await ler(api, cookies.central, vestigioId);
     assert.equal(atual.estado, 'CustodiaComprometida');
     const ledger = await ativoNoLedger(api, api.banco.vestigios.linhas[0].assetRef);
     assert.equal(ledger.estado, 'CustodiaComprometida');
@@ -269,21 +270,22 @@ test('S1: uma remessa seguinte com lacre conferido não restaura a custódia com
   });
 });
 
-test('D8/RN21: o lacre digitado nunca é persistido; lacre errado leva a CustodiaComprometida e só o booleano é guardado', async () => {
+test('D8/RN21: o lacre digitado nunca é persistido; lacre errado após a entrada inicial leva a CustodiaComprometida e só o booleano é guardado', async () => {
   await comElenco({}, async ({ api, elenco }) => {
     const { cookies, id } = elenco;
     const vestigioId = await cadastrarColetado(api, cookies.coletor);
-    await executar(api, cookies.coletor, vestigioId, { tipo: 'transferir', destinoId: id('central') });
-    await executar(api, cookies.central, vestigioId, { tipo: 'receber', lacreInformado: LACRE_ERRADO });
+    await receberNaCentral({ api, elenco }, vestigioId);
+    await executar(api, cookies.central, vestigioId, { tipo: 'transferir', destinoId: id('perito') });
+    await executar(api, cookies.perito, vestigioId, { tipo: 'receber', lacreInformado: LACRE_ERRADO });
 
-    const atual = await ler(api, cookies.central, vestigioId);
-    assert.deepEqual([atual.estado, atual.responsavelId], ['CustodiaComprometida', id('central')]);
-    assert.equal(api.banco.custodia.movimentacoes[0].lacreConfere, false);
-    const linha = await linhaDoTempo(api, cookies.central, vestigioId);
-    assert.deepEqual(linha.at(-1).detalhes, { origemId: id('coletor'), lacreConferido: false });
+    const atual = await ler(api, cookies.perito, vestigioId);
+    assert.deepEqual([atual.estado, atual.responsavelId], ['CustodiaComprometida', id('perito')]);
+    assert.equal(api.banco.custodia.movimentacoes[1].lacreConfere, false);
+    const linha = await linhaDoTempo(api, cookies.perito, vestigioId);
+    assert.deepEqual(linha.at(-1).detalhes, { origemId: id('central'), lacreConferido: false });
     assert.deepEqual([linha.at(-1).de, linha.at(-1).para], ['EmTransporte', 'CustodiaComprometida']);
     const ledger = await ativoNoLedger(api, api.banco.vestigios.linhas[0].assetRef);
-    assert.deepEqual([ledger.estado, ledger.custodianDid], ['CustodiaComprometida', api.repositorio.usuarios.get(id('central')).did]);
+    assert.deepEqual([ledger.estado, ledger.custodianDid], ['CustodiaComprometida', api.repositorio.usuarios.get(id('perito')).did]);
     const resultado = await integridade(api, cookies.administrador, vestigioId);
     assert.equal(resultado.integro, true, JSON.stringify(resultado.divergencias));
 
@@ -293,8 +295,48 @@ test('D8/RN21: o lacre digitado nunca é persistido; lacre errado leva a Custodi
     assert.ok(!tudoNoBanco.includes(LACRE_ERRADO), 'o número digitado não está em nenhuma tabela, comando, auditoria ou log');
 
     // D2: da custódia comprometida o vestígio segue para guarda (ou volta à estrada).
+    await executar(api, cookies.perito, vestigioId, { tipo: 'transferir', destinoId: id('central') });
+    await executar(api, cookies.central, vestigioId, { tipo: 'receber', lacreInformado: LACRE });
     await executar(api, cookies.central, vestigioId, { tipo: 'armazenar' });
     assert.equal((await ler(api, cookies.central, vestigioId)).estado, 'Armazenado');
+  });
+});
+
+test('lacre divergente na ENTRADA INICIAL na Central: 409 LACRE_DIVERGENTE_NA_ENTRADA, nada muda e só a recusa resta; a nova tentativa com o lacre certo recebe', async () => {
+  await comElenco({}, async ({ api, elenco }) => {
+    const { cookies, id } = elenco;
+    const vestigioId = await cadastrarColetado(api, cookies.coletor);
+    await executar(api, cookies.coletor, vestigioId, { tipo: 'transferir', destinoId: id('central') });
+    const linhasAntes = api.banco.ledger.linhas.length;
+
+    const resposta = await enviar(api, cookies.central, vestigioId, { tipo: 'receber', lacreInformado: LACRE_ERRADO });
+    assert.deepEqual([resposta.status, resposta.corpo.codigo], [409, 'LACRE_DIVERGENTE_NA_ENTRADA']);
+    assert.match(resposta.corpo.mensagem, /recuse a remessa/);
+    assert.ok(!JSON.stringify(resposta.corpo).includes(LACRE), 'o número registrado não vaza na mensagem');
+    assert.equal(api.banco.ledger.linhas.length, linhasAntes, 'nenhuma operação foi enfileirada');
+    assert.equal((await ler(api, cookies.central, vestigioId)).estado, 'EmTransporte');
+
+    await executar(api, cookies.central, vestigioId, { tipo: 'recusar', motivos: ['VESTIGIO_INCOMPATIVEL'], detalhamento: 'O lacre informado não confere com o registrado.' });
+    assert.equal((await ler(api, cookies.central, vestigioId)).estado, 'Coletado');
+    await executar(api, cookies.coletor, vestigioId, { tipo: 'transferir', destinoId: id('central') });
+    const erradoDeNovo = await enviar(api, cookies.central, vestigioId, { tipo: 'receber', lacreInformado: LACRE_ERRADO });
+    assert.equal(erradoDeNovo.corpo.codigo, 'LACRE_DIVERGENTE_NA_ENTRADA', 'a recusa devolve a Coletado: continua sendo entrada inicial');
+    await executar(api, cookies.central, vestigioId, { tipo: 'receber', lacreInformado: LACRE });
+    assert.equal((await ler(api, cookies.central, vestigioId)).estado, 'Recebido');
+  });
+});
+
+test('lacre divergente DEPOIS da entrada inicial (Central recebendo de volta da perícia): prossegue como não conformidade e vai a CustodiaComprometida', async () => {
+  await comElenco({}, async ({ api, elenco }) => {
+    const { cookies, id } = elenco;
+    const vestigioId = await cadastrarColetado(api, cookies.coletor);
+    await periciar({ api, elenco }, vestigioId);
+    await resselar({ api, elenco }, vestigioId);
+    await executar(api, cookies.perito, vestigioId, { tipo: 'transferir', destinoId: id('central') });
+    const conferencia = await api.chamar('POST', `/api/vestigios/${vestigioId}/conferir-lacre`, { corpo: { lacreInformado: LACRE_ERRADO }, cookie: cookies.central });
+    assert.deepEqual(conferencia.corpo, { confere: false, podeProsseguir: true });
+    await executar(api, cookies.central, vestigioId, { tipo: 'receber', lacreInformado: LACRE_ERRADO });
+    assert.equal((await ler(api, cookies.central, vestigioId)).estado, 'CustodiaComprometida');
   });
 });
 

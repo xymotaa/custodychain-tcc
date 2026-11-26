@@ -34,6 +34,13 @@ const estadoAposRecebimento = (estadoAnterior, lacreConfere) => (
   estadoAnterior === E.CUSTODIA_COMPROMETIDA || !lacreConfere ? E.CUSTODIA_COMPROMETIDA : E.RECEBIDO
 );
 
+/**
+ * Entrada inicial na Central: a remessa saiu de COLETADO, isto é, nenhum recebimento ainda iniciou a cadeia (a recusa devolve o
+ * vestígio a COLETADO, então a nova tentativa continua sendo entrada inicial). Aqui o lacre divergente é motivo de RECUSA;
+ * depois dela (remessas de Recebido, Periciado ou CustodiaComprometida) é não conformidade (RN21). Usa só dado já gravado.
+ */
+const ehEntradaInicial = (estadoAnterior) => estadoAnterior === E.COLETADO;
+
 const podeTransitar = (de, para) => Boolean(TRANSICOES[de]?.includes(para));
 
 /** Etapa (1 a 10 do art. 158-B) e fase (externa/interna) de cada estado, gravadas em vestigio.etapa_atual/fase_atual. */
@@ -49,4 +56,4 @@ const ETAPA_E_FASE_POR_ESTADO = Object.freeze({
   [E.DESCARTADO]: { etapa: 10, fase: 'INTERNA' },
 });
 
-module.exports = { ESTADOS_DO_VESTIGIO, TRANSICOES, podeTransitar, estadoAposRecebimento, ETAPA_E_FASE_POR_ESTADO };
+module.exports = { ESTADOS_DO_VESTIGIO, TRANSICOES, podeTransitar, estadoAposRecebimento, ehEntradaInicial, ETAPA_E_FASE_POR_ESTADO };

@@ -66,6 +66,12 @@ export function estadoAposRecusa(estadoAnterior) {
 }
 
 /**
+ * Entrada inicial na Central: a remessa saiu de COLETADO (nenhum recebimento iniciou a cadeia; a recusa devolve a COLETADO).
+ * Aí o lacre divergente só permite RECUSAR; depois é não conformidade (RN21). Espelho de ehEntradaInicial da API.
+ */
+export const ehEntradaInicial = (estadoAnterior) => estadoAnterior === ESTADOS.COLETADO;
+
+/**
  * RN21 + S1: lacre divergente compromete a custódia, e a custódia comprometida não é "lavada" por uma remessa
  * seguinte com lacre conferido. Espelho de estadoAposRecebimento do chaincode e da API (teste de paridade).
  */

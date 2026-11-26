@@ -111,7 +111,27 @@ export function decisaoDeDestinacao(usuario, procedimentoTipo, tipoDestinacao) {
   return { permitido: false, mensagem: 'Somente o magistrado ou, no inquérito, o delegado determinam a destinação.' };
 }
 
-/** O usuário pode determinar (ou revogar) a destinação deste vestígio? (a API é quem decide). */
+/**
+ * `{ permitido, mensagem? }`: quem REVOGA a determinação (espelho de podeRevogarDeterminacao da API): o magistrado revoga qualquer
+ * uma, inclusive a do delegado; o delegado só a que ele mesmo determinou (pelo id do determinante), nunca a do magistrado.
+ */
+export function decisaoDeRevogacao(usuario, determinante) {
+  if (usuario?.cargo === CARGOS.JUIZ) return { permitido: true };
+  if (usuario?.cargo !== CARGOS.DELEGADO) return { permitido: false, mensagem: 'Somente o magistrado ou o delegado que determinou a destinação podem revogá-la.' };
+  if (determinante?.id !== undefined && determinante.id === usuario.id) return { permitido: true };
+  return {
+    permitido: false,
+    mensagem: determinante?.cargo === CARGOS.JUIZ
+      ? 'Esta destinação foi determinada pelo magistrado: o delegado não pode revogá-la.'
+      : 'O delegado só revoga a destinação que ele mesmo determinou.',
+  };
+}
+
+/** O usuário pode revogar a determinação aguardando execução deste vestígio? (a API é quem decide). */
+export const podeRevogarDestinacao = (usuario, vestigio) =>
+  podeUsuario(usuario, 'autorizarDestinacao') && decisaoDeRevogacao(usuario, vestigio?.destinacao?.determinante).permitido;
+
+/** O usuário pode determinar a destinação deste vestígio? (a API é quem decide). */
 export const podeDecidirDestinacao = (usuario, vestigio, tipoDestinacao = vestigio?.destinacao?.tipo) =>
   podeUsuario(usuario, 'autorizarDestinacao') && decisaoDeDestinacao(usuario, vestigio?.procedimentoTipo, tipoDestinacao).permitido;
 

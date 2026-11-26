@@ -21,7 +21,7 @@
 //   listarLaudos(vestigioId)           -> { laudos: [{ versao, hashLaudo, conteudo, emitidoEm, vigente }], geradoEm, simulado }
 //   relatorioDoProcesso(processoId)    -> { processo, itens, resumo, geradoEm, simulado }   (T-08; só pseudônimo, laudo só versão e hash)
 //   comprovanteDoVestigio(vestigioId)  -> { vestigio, verificacao, eventos (txId e bloco), laudoVigente, geradoEm, simulado }
-//   conferirLacre({ vestigioId, lacreInformado }) -> { confere }: consulta de leitura antes de `receber` (T-04); o número registrado nunca sai do servidor
+//   conferirLacre({ vestigioId, lacreInformado }) -> { confere, podeProsseguir }: consulta de leitura antes de `receber` (T-04); o número registrado nunca sai do servidor
 //   transferir aceita `transporte` { saidaEm, motorista, placa, codigoRastreamento }; receber aceita `transporte` { chegadaEm, condicoesAdequadas, houveIntercorrencia, descricaoIntercorrencia } (RF13/RF14)
 //   listarUsuarios() / criarUsuario({ nome, login, senha, perfil, cargo, instituicao, matricula })
 //                                      `cargo`: Órgão externo = JUIZ | MINISTERIO_PUBLICO | ADVOGADO (obrigatório); Agente coletor = DELEGADO (opcional);

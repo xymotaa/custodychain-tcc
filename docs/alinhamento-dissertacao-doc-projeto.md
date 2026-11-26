@@ -94,14 +94,15 @@ Origem: mensagens do Rodrigo de 25/11 (Resolução 478/2024-CONSEP, FAV, não co
 - **Ícone de autorização de descarte** no procedimento (sugestão do Rodrigo): a T-02 mostra o selo por vestígio.
 - A **vigência da Res. 478** (Decreto 4.052/2024, 120 dias após a publicação) e a base de acesso da Defesa (CPP e Súmula Vinculante 14) são só citação.
 
-### G. Perguntas em aberto para o Rodrigo
-1. Quem pode revogar uma determinação não executada: só quem a determinou, ou qualquer autoridade competente? (hoje a segunda; P-05 da v4.1)
-2. "Depósito" (art. 14) é um tipo de destinação separado da devolução ao interessado? (hoje não; P-06)
-3. Um lacre diferente da FAV na entrada da Central é **recusa** ou só **não conformidade**? (hoje: o aviso "não confere, prosseguir?" registra a não conformidade e segue; a recusa é um ato explícito com motivo)
-4. Os "motivos de encerramento" da imagem que não carregou: lista para o projeto.
+### G. Respostas do Rodrigo em 26/11/2026 e o que ainda está aberto
+1. **Revogação:** "Delegado obedece juiz". Feito: o Magistrado revoga qualquer determinação; o Delegado só a que ele determinou (P-05 decidida; D-35).
+2. **Depósito:** é um tipo distinto, em que o vestígio **fica guardado na Central** até a destinação ou o descarte. Aberto: exige mudança de chaincode (a execução atual leva a Descartado), a fazer junto com a guarda para contraprova em um novo deploy (P-06; R-19).
+3. **Lacre divergente:** na chegada inicial é **recusa**; depois de iniciada a cadeia pela Central é **não conformidade**. Feito: a API não deixa prosseguir na entrada inicial (409 `LACRE_DIVERGENTE_NA_ENTRADA`); depois, segue como não conformidade (RN21 revisada; D-39).
+4. **Ainda aberto:** os "motivos de encerramento" da imagem que não carregou, e se entra um motivo de recusa "lacre ou embalagem divergente" entre os oito (P-07).
 
 ### Situação em 26/11/2026
 - Etapa 1 (D-31 a D-34, D-36, D-37): code e review aprovados, implantada; falta validação ao vivo.
 - Etapa 2 (D-35, D-38): code e review aprovados, implantada (chaincode sequência 3 e migração 014); falta validação ao vivo.
+- Ajustes de 26/11 (revogação por cargo e lacre na entrada inicial, D-39): code e review aprovados, API reiniciada; sem chaincode nem migração; falta validação ao vivo.
 - A v4.1 e este alinhamento estão atualizados; a v4.1 não foi compilada (compilar no Overleaf antes de enviar).
 - Pendentes do projeto: medição de latência (executa o usuário), roteiro ao vivo e o commit.

@@ -3,13 +3,13 @@
 // `db` representa o banco administrável (mutável por quem o administra);
 // `ledger` representa o registro ancorado (só recebe hashes, nunca é reescrito).
 // Sem DOM, armazenamento ou sessão: quem chama fornece ator e instante.
-import { ESTADOS, transitar, estadoAposRecusa, estadoAposRecebimento } from '../domain/estados.js';
+import { ESTADOS, transitar, estadoAposRecusa, estadoAposRecebimento, ehEntradaInicial } from '../domain/estados.js';
 import {
   dadosAncoraveis, gerarRotulos, exigirAprovadorDistinto, lacresConferem, TIPOS_DE_DESTINACAO, CATEGORIA_DO_TIPO, MOTIVOS_DE_RECUSA,
   TIPO_DE_DESTINACAO_QUE_EXIGE_OBSERVACAO, ROTULO_DO_MOTIVO_DE_RECUSA, LIMITE_DO_DETALHAMENTO_DA_RECUSA,
 } from '../domain/vestigio.js';
 import { sha256DeObjeto, sha256Hex } from '../crypto/hash.js';
-import { pode, podeUsuario, sujeitoAVinculo, decisaoDeDestinacao, CARGOS } from '../policy.js';
+import { pode, podeUsuario, sujeitoAVinculo, decisaoDeDestinacao, decisaoDeRevogacao, CARGOS } from '../policy.js';
 import { errosDaSaida, saidaNormalizada, errosDaChegada, chegadaNormalizada } from '../domain/transporte.js';
 import { normalizarAtributos, camposDoTipo } from '../domain/atributos.js';
 
@@ -88,13 +88,11 @@ export function obterVisivel(base, vestigioId, ator, em) {
 }
 
 /**
- * Trava final de quem determina ou revoga a destinação, por cargo, tipo do procedimento e tipo da destinação (a API aplica a
- * mesma regra). Sem tipo (revogação sem determinação aguardando), quem determina recebe o erro da ausência dela.
+ * Trava final de quem determina a destinação, por cargo, tipo do procedimento e tipo da destinação (a API aplica a mesma regra).
  */
 function exigirCargoQueDetermina(base, vestigio, ator, tipoDestinacao) {
   const decisao = decisaoDeDestinacao(ator, tipoDoProcedimento(base, vestigio.processoId), tipoDestinacao);
-  const cargoQueDetermina = ator.cargo === CARGOS.JUIZ || ator.cargo === CARGOS.DELEGADO;
-  exigir(decisao.permitido || (cargoQueDetermina && tipoDestinacao === undefined), decisao.mensagem);
+  exigir(decisao.permitido, decisao.mensagem);
 }
 
 function exigirTexto(valor, campo) {
@@ -185,6 +183,8 @@ const comandos = {
         && Object.keys(errosDaChegada(transporte, Date.parse(em))).length === 0, 'Dados de chegada inválidos.');
     }
     const lacreConfere = lacresConferem(lacreVigenteDe(vestigio), lacreInformado);
+    exigir(lacreConfere || !ehEntradaInicial(transferencia.estadoAnterior),
+      'O lacre não confere com o registrado. Na chegada inicial o recebimento não pode prosseguir: recuse a remessa.');
     const novoEstado = transitar(vestigio.estado, estadoAposRecebimento(transferencia.estadoAnterior, lacreConfere));
     const detalhes = { origemId: transferencia.origemId, lacreConferido: lacreConfere, ...(transporte ? { transporte: chegadaNormalizada(transporte) } : {}) };
     // RN21: divergência fica registrada e não é revertida silenciosamente.
@@ -293,11 +293,14 @@ const comandos = {
     };
   },
 
-  // 3) A autoridade competente REVOGA a determinação enquanto não executada; a destinação some e pode ser determinada de novo.
+  // 3) O magistrado REVOGA qualquer determinação e o delegado só a própria, enquanto não executada; a destinação some e pode ser
+  // determinada de novo.
   async [TIPOS_EVENTO.REVOGAR_DETERMINACAO](base, vestigio, ator, { justificativa }) {
     exigirAcao(ator, 'autorizarDestinacao');
-    exigirCargoQueDetermina(base, vestigio, ator, vestigio.destinacao?.tipo);
-    exigirDeterminacaoAguardando(vestigio);
+    exigir(ator.cargo === CARGOS.JUIZ || ator.cargo === CARGOS.DELEGADO, decisaoDeRevogacao(ator).mensagem);
+    const determinacao = exigirDeterminacaoAguardando(vestigio);
+    const decisao = decisaoDeRevogacao(ator, determinacao.determinante);
+    exigir(decisao.permitido, decisao.mensagem);
     exigir(typeof justificativa === 'string' && justificativa.trim().length >= JUSTIFICATIVA_MINIMA, `Informe a justificativa da revogação com pelo menos ${JUSTIFICATIVA_MINIMA} caracteres.`);
     return { novoEstado: vestigio.estado, destinacao: null, detalhes: { justificativa: justificativa.trim() } };
   },
@@ -316,7 +319,8 @@ export function conferirLacreDaRemessa(base, vestigioId, lacreInformado, ator) {
   const vestigio = obter(base, vestigioId);
   exigirTransferenciaParaMim(vestigio, ator);
   exigirTexto(lacreInformado, 'o número do lacre conferido');
-  return { confere: lacresConferem(lacreVigenteDe(vestigio), lacreInformado) };
+  const confere = lacresConferem(lacreVigenteDe(vestigio), lacreInformado);
+  return { confere, podeProsseguir: confere || !ehEntradaInicial(vestigio.transferencia.estadoAnterior) };
 }
 
 function exigirDeterminacaoAguardando(vestigio) {

@@ -10,9 +10,11 @@
 //   4. a outbox publica e a TX2 (projetores.js) aplica estado, custodiante, perícia, armazenamento e lacre.
 // Destinação final (Res. 478, três atos): `determinarDestinacao` (a autoridade, com a decisão anexada; o cargo e o tipo do
 // procedimento decidem quem pode), `executarDestinacao` (a Central custodiante, com o vestígio Armazenado; RN16: não é quem
-// determinou) e `revogarDeterminacao` (a autoridade, enquanto não executada). Só a execução leva o vestígio FÍSICO a
+// determinou) e `revogarDeterminacao` (o magistrado, ou o delegado só a que ele determinou, enquanto não executada). Só a execução leva o vestígio FÍSICO a
 // Descartado (RN11: o registro digital e os anexos são perpétuos; nada é excluído). O fluxo antigo (solicitar, aprovar,
 // recusar) permanece só no chaincode e na leitura do histórico: não há mais evento da API para ele.
+// Lacre divergente: na entrada inicial na Central (remessa que saiu de Coletado) o recebimento é recusado (409
+// LACRE_DIVERGENTE_NA_ENTRADA); depois, prosseguir registra a não conformidade e leva a CustodiaComprometida (RN21).
 // Conferência de lacre: o número digitado é comparado AQUI com lacre.numero do MySQL e descartado; ao ledger e ao
 // banco vai somente o booleano `lacreConfere` (D8).
 'use strict';
@@ -21,7 +23,7 @@ const crypto = require('node:crypto');
 const { requisicaoInvalida, conflito, ErroAplicacao } = require('../domain/erros');
 const { exigirPermissao, pode } = require('../domain/permissoes');
 const { perfilParaFrontend } = require('../domain/perfis');
-const { ESTADOS_DO_VESTIGIO: E, podeTransitar, estadoAposRecebimento } = require('../domain/estadosDoVestigio');
+const { ESTADOS_DO_VESTIGIO: E, podeTransitar, estadoAposRecebimento, ehEntradaInicial } = require('../domain/estadosDoVestigio');
 const { calcularHashDoVestigio } = require('../domain/hashVestigio');
 const { hashDoLaudo, hashDosVestigios, lacresConferem } = require('../domain/laudo');
 const { montarEnvelopeDeOperacao } = require('../domain/envelopeAssinado');
@@ -30,7 +32,7 @@ const { hashCanonico } = require('../../../shared/c14n.cjs');
 const { comWallet } = require('./errosDeServico');
 const { nomeSeguroDeArquivo } = require('../domain/nomeDeArquivo');
 const {
-  TIPOS_DE_DESTINACAO, TIPO_DA_ETAPA_2, FLUXOS_DE_DESTINACAO, podeDecidirDestinacao, ehAutoridadeDeDestinacao, hashDoEncerramento,
+  TIPOS_DE_DESTINACAO, TIPO_DA_ETAPA_2, FLUXOS_DE_DESTINACAO, podeDecidirDestinacao, podeRevogarDeterminacao, ehAutoridadeDeDestinacao, hashDoEncerramento,
 } = require('../domain/destinacao');
 const { MOTIVOS_DE_RECUSA, LIMITE_DETALHAMENTO, motivosNormalizados, hashDaRecusa } = require('../domain/recusa');
 const { normalizarTransporteDeSaida, normalizarTransporteDeChegada, hashDoTransporte } = require('../domain/transporte');
@@ -81,6 +83,13 @@ function exigirLacreIntacto(vestigio) {
   }
 }
 
+/** Na entrada inicial na Central o lacre divergente não pode ser aceito: só resta recusar (T-04). Depois, é não conformidade (RN21). */
+function exigirLacreConferidoNaEntradaInicial(remessa, lacreConfere) {
+  if (!lacreConfere && ehEntradaInicial(remessa.estadoAnterior)) {
+    throw conflito('LACRE_DIVERGENTE_NA_ENTRADA', 'O lacre não confere com o registrado. Na chegada inicial o recebimento não pode prosseguir: recuse a remessa.');
+  }
+}
+
 function exigirTransicao(vestigio, para) {
   if (!podeTransitar(vestigio.estado, para)) {
     throw transicaoInvalida(`Esta ação não é possível com o vestígio em ${vestigio.estado}.`);
@@ -106,15 +115,20 @@ function exigirDeterminacaoAguardando(vestigio) {
 }
 
 /**
- * Trava final de quem determina ou revoga a destinação, pelo CARGO e pelo tipo do procedimento e da destinação (camada de
- * aplicação: o chaincode só conhece o perfil da VC). O Agente coletor sem cargo, o MP e a defesa nunca determinam. Sem tipo
- * (revogação sem determinação aguardando), quem determina recebe o erro certo, o da ausência dela (409).
+ * Trava final de quem DETERMINA a destinação, pelo CARGO e pelo tipo do procedimento e da destinação (camada de aplicação:
+ * o chaincode só conhece o perfil da VC). O Agente coletor sem cargo, o MP e a defesa nunca determinam. A revogação tem regra
+ * própria (`exigirPoderRevogar`).
  */
 function exigirCargoQueDetermina(ator, vestigio, tipoDestinacao) {
   const decisao = podeDecidirDestinacao({ cargo: ator.cargo, procedimentoTipo: vestigio.procedimentoTipo, tipoDestinacao });
   if (decisao.permitido) return;
-  if (ehAutoridadeDeDestinacao(ator) && tipoDestinacao === undefined) return;
   throw proibido('CARGO_SEM_PERMISSAO', decisao.mensagem);
+}
+
+/** Magistrado revoga qualquer determinação; delegado só a própria (domain/destinacao.js). */
+function exigirPoderRevogar(ator, determinacao) {
+  const decisao = podeRevogarDeterminacao({ ator, determinante: determinacao.determinante });
+  if (!decisao.permitido) throw proibido('CARGO_SEM_PERMISSAO', decisao.mensagem);
 }
 
 /** Texto opcional e aparado, ou null se ausente; fora do limite é 400. */
@@ -209,6 +223,7 @@ function criarCasosDeUsoDeCustodia({
         // O número digitado é usado só nesta comparação: não vai ao banco, ao comando nem ao ledger.
         // R1: confere-se o lacre VIGENTE (o do cadastro pode ter sido substituído numa reselagem).
         const lacreConfere = lacresConferem(vestigio.lacreVigente, parametros.lacreInformado);
+        exigirLacreConferidoNaEntradaInicial(remessa, lacreConfere);
         // Dados da chegada (RF14): opcionais na API; no ledger vai só o hash (RN15).
         const chegada = parametros.transporte === undefined ? null : normalizarTransporteDeChegada(parametros.transporte, agora());
         return {
@@ -386,8 +401,9 @@ function criarCasosDeUsoDeCustodia({
     revogarDeterminacao: {
       acao: 'autorizarDestinacao', operacao: 'DESTINACAO_REVOGAR', evento: EVENTOS.VESTIGIO_DESTINACAO_REVOGAR, parametros: ['justificativa'],
       async preparar({ vestigio, ator, parametros }) {
-        exigirCargoQueDetermina(ator, vestigio, vestigio.destinacao?.tipo);
+        if (!ehAutoridadeDeDestinacao(ator)) throw proibido('CARGO_SEM_PERMISSAO', podeRevogarDeterminacao({ ator }).mensagem);
         const determinacao = exigirDeterminacaoAguardando(vestigio);
+        exigirPoderRevogar(ator, determinacao);
         const motivo = justificativaValida(parametros.justificativa, 'da revogação');
         return {
           payload: { determinacaoOperationId: determinacao.determinacaoOperationId, justificativaHash: sha256DoTexto(motivo) },
@@ -490,16 +506,18 @@ function criarCasosDeUsoDeCustodia({
   }
 
   /**
-   * T-04: confere o lacre ANTES de registrar o recebimento, sem gravar nada (nem auditoria). Responde só o booleano
-   * (D8: o número do lacre registrado nunca sai da API) e só a quem pode receber esta remessa, o que limita o uso
-   * da consulta como oráculo do número.
+   * T-04: confere o lacre ANTES de registrar o recebimento, sem gravar nada (nem auditoria). Responde só booleanos
+   * (D8: o número do lacre registrado nunca sai da API): `confere` e `podeProsseguir` (se, divergindo o lacre, o recebimento
+   * ainda pode seguir como não conformidade; false na entrada inicial, onde só cabe recusar). Só a quem pode receber esta
+   * remessa, o que limita o uso da consulta como oráculo do número.
    */
   async function conferirLacre({ ator, vestigioId, lacreInformado }) {
     exigirPermissao(ator, 'receber');
     if (!textoValido(lacreInformado, LIMITE_LACRE)) throw requisicaoInvalida('Informe o número do lacre conferido.');
     const vestigio = await exigirVestigio(unidade, vestigioId);
-    exigirRemessaParaMim(vestigio, ator);
-    return { confere: lacresConferem(vestigio.lacreVigente, lacreInformado) };
+    const remessa = exigirRemessaParaMim(vestigio, ator);
+    const confere = lacresConferem(vestigio.lacreVigente, lacreInformado);
+    return { confere, podeProsseguir: confere || !ehEntradaInicial(remessa.estadoAnterior) };
   }
 
   return { registrarEvento, listarDestinatarios, conferirLacre };

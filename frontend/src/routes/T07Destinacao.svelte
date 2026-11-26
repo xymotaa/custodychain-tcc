@@ -28,7 +28,7 @@
   import { TIPOS_DE_DESTINACAO, TIPO_DE_DESTINACAO_QUE_EXIGE_OBSERVACAO } from '../lib/domain/vestigio.js';
   import { sha256DeArquivo } from '../lib/crypto/hash.js';
   import {
-    podeUsuario, podeDecidirDestinacao, decisaoDeDestinacao, destinacaoAutorizada, sujeitoAVinculo, ROTULO_PROCEDIMENTO, ROTULO_PERFIL, ROTULO_CARGO,
+    podeUsuario, podeDecidirDestinacao, podeRevogarDestinacao, decisaoDeRevogacao, decisaoDeDestinacao, destinacaoAutorizada, sujeitoAVinculo, ROTULO_PROCEDIMENTO, ROTULO_PERFIL, ROTULO_CARGO,
   } from '../lib/policy.js';
   import { ROTULO_DESTINACAO, formatarTamanho, formatarDataHora, instanteLocalAgora, paraIsoUtc } from '../lib/format.js';
   import { sessao } from '../lib/stores/session.js';
@@ -227,8 +227,10 @@
             {:else if podeExecutar && v.responsavelId === $sessao.id && v.destinacao.determinante?.id !== $sessao.id}
               <Button tamanho="sm" icone="check" onclick={() => abrir('executar', v)}>Executar</Button>
             {/if}
-            {#if podeDecidirDestinacao($sessao, v)}
+            {#if podeRevogarDestinacao($sessao, v)}
               <Button tamanho="sm" variante="secundaria" onclick={() => abrir('revogar', v)}>Revogar</Button>
+            {:else if podeUsuario($sessao, 'autorizarDestinacao')}
+              <span class="text-xs text-muted">{decisaoDeRevogacao($sessao, v.destinacao.determinante).mensagem}</span>
             {/if}
           {/snippet}
         </DataTable>

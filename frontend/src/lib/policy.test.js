@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PERFIS as P, CARGOS as C, menuDoPerfil, pode, podeUsuario, pendenciasDoUsuario, podeDecidirDestinacao, rotuloDoUsuario, sujeitoAVinculo,
+  PERFIS as P, CARGOS as C, menuDoPerfil, pode, podeUsuario, pendenciasDoUsuario, podeDecidirDestinacao, podeRevogarDestinacao, rotuloDoUsuario, sujeitoAVinculo,
   permiteRota, ROTAS, ACOES_POR_CARGO, TIPOS_QUE_O_DELEGADO_DETERMINA, decisaoDeDestinacao, destinacaoAutorizada,
 } from './policy.js';
 
@@ -116,6 +116,23 @@ test('decisão de destinação: juiz determina tudo; delegado só devolução ao
   assert.equal(podeDecidirDestinacao(delegado, v('PROCESSO', 'DEVOLUCAO_INTERESSADO')), false);
   for (const sem of [usuario(P.EXTERNO, C.MINISTERIO_PUBLICO), usuario(P.EXTERNO, C.ADVOGADO), usuario(P.COLETOR), usuario(P.ADMINISTRADOR), usuario(P.CENTRAL)]) {
     assert.equal(podeDecidirDestinacao(sem, v('INQUERITO', 'DEVOLUCAO_INTERESSADO')), false, `${sem.perfil} ${sem.cargo}`);
+  }
+});
+
+test('revogação: o juiz revoga qualquer determinação; o delegado só a própria e nunca a do juiz; MP, defesa e agente nunca', () => {
+  const juiz = usuario(P.EXTERNO, C.JUIZ, 'u-juiz');
+  const delegado = usuario(P.COLETOR, C.DELEGADO, 'u-delegado');
+  const outroDelegado = usuario(P.COLETOR, C.DELEGADO, 'u-outro');
+  const determinadaPor = (determinante) => ({ procedimentoTipo: 'INQUERITO', destinacao: { tipo: 'DEVOLUCAO_INTERESSADO', determinante } });
+  const doJuiz = determinadaPor({ id: 'u-juiz', cargo: C.JUIZ });
+  const doDelegado = determinadaPor({ id: 'u-delegado', cargo: C.DELEGADO });
+  assert.equal(podeRevogarDestinacao(juiz, doDelegado), true);
+  assert.equal(podeRevogarDestinacao(juiz, doJuiz), true);
+  assert.equal(podeRevogarDestinacao(delegado, doDelegado), true);
+  assert.equal(podeRevogarDestinacao(delegado, doJuiz), false);
+  assert.equal(podeRevogarDestinacao(outroDelegado, doDelegado), false);
+  for (const sem of [usuario(P.EXTERNO, C.MINISTERIO_PUBLICO, 'u-juiz'), usuario(P.EXTERNO, C.ADVOGADO), usuario(P.COLETOR, undefined, 'u-delegado'), usuario(P.CENTRAL)]) {
+    assert.equal(podeRevogarDestinacao(sem, doJuiz), false, `${sem.perfil} ${sem.cargo}`);
   }
 });
 

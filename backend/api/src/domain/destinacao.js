@@ -46,6 +46,27 @@ function podeDecidirDestinacao({ cargo, procedimentoTipo, tipoDestinacao }) {
   return { permitido: false, mensagem: 'Somente o magistrado ou, no inquérito, o delegado determinam a destinação.' };
 }
 
+const MENSAGEM_REVOGAR_DETERMINACAO_DO_MAGISTRADO = 'Esta destinação foi determinada pelo magistrado: o delegado não pode revogá-la.';
+const MENSAGEM_REVOGAR_DETERMINACAO_DE_OUTRO_DELEGADO = 'O delegado só revoga a destinação que ele mesmo determinou.';
+const MENSAGEM_REVOGAR_SEM_CARGO = 'Somente o magistrado ou o delegado que determinou a destinação podem revogá-la.';
+
+/**
+ * Quem pode REVOGAR uma determinação ("o delegado obedece ao juiz", confirmado em 26/11 por Rodrigo): o magistrado revoga
+ * qualquer uma, inclusive a do delegado; o delegado só revoga a que ELE MESMO determinou (comparação pelo id do determinante,
+ * dado já guardado em `descarte.determinado_por_id`), nunca a do magistrado nem a de outro delegado. Regra única: a API e o
+ * espelho do frontend (policy.js) seguem esta.
+ * `ator` = `{ id, cargo }`; `determinante` = `{ id, cargo }` de quem determinou (ou null em registro sem determinante).
+ */
+function podeRevogarDeterminacao({ ator, determinante }) {
+  if (ator?.cargo === CARGOS.JUIZ) return { permitido: true };
+  if (ator?.cargo !== CARGOS.DELEGADO) return { permitido: false, mensagem: MENSAGEM_REVOGAR_SEM_CARGO };
+  if (determinante?.id !== undefined && determinante.id === ator.id) return { permitido: true };
+  return {
+    permitido: false,
+    mensagem: determinante?.cargo === CARGOS.JUIZ ? MENSAGEM_REVOGAR_DETERMINACAO_DO_MAGISTRADO : MENSAGEM_REVOGAR_DETERMINACAO_DE_OUTRO_DELEGADO,
+  };
+}
+
 /** Quem tem cargo para determinar alguma destinação (juiz ou delegado); a regra fina por tipo e procedimento é `podeDecidirDestinacao`. */
 const ehAutoridadeDeDestinacao = (ator) => ator?.cargo === CARGOS.JUIZ || ator?.cargo === CARGOS.DELEGADO;
 
@@ -68,5 +89,5 @@ function hashDoEncerramento({
 
 module.exports = {
   TIPOS_DE_PROCEDIMENTO, TIPOS_DE_DESTINACAO, TIPO_DE_DESTINACAO_ANTERIOR, TIPO_DA_ETAPA_2, FLUXOS_DE_DESTINACAO,
-  TIPOS_QUE_O_DELEGADO_DETERMINA, MENSAGEM_DO_DELEGADO_NO_INQUERITO, MENSAGEM_FORA_DO_INQUERITO, podeDecidirDestinacao, ehAutoridadeDeDestinacao, hashDoEncerramento,
+  TIPOS_QUE_O_DELEGADO_DETERMINA, MENSAGEM_DO_DELEGADO_NO_INQUERITO, MENSAGEM_FORA_DO_INQUERITO, podeDecidirDestinacao, podeRevogarDeterminacao, ehAutoridadeDeDestinacao, hashDoEncerramento,
 };
