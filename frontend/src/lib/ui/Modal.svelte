@@ -47,7 +47,7 @@
       aria-labelledby={idTitulo}
       tabindex="-1"
       onkeydown={aoTeclar}
-      class="relative flex max-h-[90vh] w-full max-w-lg flex-col rounded border border-border bg-surface"
+      class="relative flex max-h-[90vh] w-full max-w-4xl flex-col rounded border border-border bg-surface"
     >
       <header class="flex items-center justify-between gap-3 border-b border-border bg-surface px-4 py-2">
         <h2 id={idTitulo} class="text-sm font-semibold text-text">{titulo}</h2>
