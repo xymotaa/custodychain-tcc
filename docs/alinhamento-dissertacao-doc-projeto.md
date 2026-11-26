@@ -1,6 +1,6 @@
 # Alinhamento: dissertação (Rodrigo) × documentação técnica v4 × projeto
 
-Data da conferência: 24/11/2026. Fontes: PDF de qualificação do Rodrigo (v. 19.11.26), `docs/documentação versão 4.md` e o código do repositório. Conferência por leitura e busca de termos; o LaTeX das duas não foi compilado.
+Data da conferência: 24/11/2026; atualizado em 26/11/2026 com as etapas 1 e 2. Fontes: PDF de qualificação do Rodrigo (v. 19.11.26), `docs/documentação versão 4.md` (v4.1) e o código do repositório. Conferência por leitura e busca de termos; o LaTeX das duas não foi compilado.
 
 Regra combinada: o que falta na dissertação, o Rodrigo edita; o que está na dissertação e não no projeto entra no projeto; depois a documentação técnica e o projeto ficam alinhados entre si.
 
@@ -57,3 +57,51 @@ Regra combinada: o que falta na dissertação, o Rodrigo edita; o que está na d
 - **A1** continua válido: escrever "17 rotas (16 sob /v2 e /saude)".
 - **C4** (medição de latência): script `npm run medir:latencia` criado; execução depende do usuário digitar a senha.
 - A v4.1 não foi compilada: compilar no Overleaf antes de enviar ao Rodrigo.
+
+## Atualização de 26/11/2026: etapas 1 e 2 (perfis jurídicos, vínculo e destinação em três atos)
+
+Origem: mensagens do Rodrigo de 25/11 (Resolução 478/2024-CONSEP, FAV, não conformidades, encerramento) e as respostas dele às duas regras "a confirmar". Tudo abaixo está na v4.1 (D-31 a D-38, RF59 a RF64, RN22 e RN23). Implantado em 26/11 (migrações 011 a 014, chaincode em sequência 3); **validação ao vivo pendente**.
+
+### D. O que o Rodrigo confirmou (nenhuma ação na dissertação, só conferir o texto)
+| # | Ponto | Resposta dele | No projeto |
+|---|---|---|---|
+| D1 | Delegado e destinação | Art. 14: a Autoridade Policial só decide restituição ou depósito; descarte exige autorização judicial (CPP 158-B X) | Delegado só determina `DEVOLUCAO_INTERESSADO`, e só em inquérito |
+| D2 | Juiz em inquérito | Inquérito é pré-processo; o Juiz fica com acesso a tudo desde que habilitado; só o Delegado fica restrito a inquérito | Juiz determina em qualquer procedimento com vínculo vigente |
+| D3 | Ordem da destinação | A decisão autoriza; a destinação ocorre quando a Central lança o movimento (devolve, arquiva, descarta) | Fluxo invertido: a autoridade determina, a Central executa (D-35) |
+| D4 | Dados do encerramento | Documento, local, data, hora, responsável e matrícula; recibo opcional; sem assinatura de quem recebeu | Registrados na execução; `encerramentoHash` no ledger |
+
+### E. Para o Rodrigo editar na dissertação (o texto atual diverge do projeto)
+| # | Onde | Problema | Correção |
+|---|---|---|---|
+| E1 | Figura 6 e texto sobre perfis | Só descreve "Órgão Externo/Juiz" | Descrever os quatro papéis jurídicos: Delegado (Coletor com cargo), Magistrado, Ministério Público e Defesa (Externo com cargo; instituição OAB ou DPE). Agente coletor sem cargo |
+| E2 | Fluxo de destinação (Figura 6, critério b) | "Central solicita, Juiz autoriza" | Reescrever: a autoridade determina com a decisão anexada; a Central executa; quem determina não executa (RN16). Mencionar revogação da determinação ainda não executada |
+| E3 | Tipos de destinação | Lista da v3 (descarte e restituição) | Res. 478: descarte, transferência definitiva, análise destrutiva, devolução ao interessado e outros. Guarda para contraprova fica como trabalho futuro |
+| E4 | Controle de acesso | Sem menção a vínculo | Externo e Delegado só veem os procedimentos vinculados pelo administrador, com documento e validade opcional (RN22); cada consulta é gravada na trilha (RN23). O administrador só gere identidade e vínculos e audita |
+| E5 | Tipo de procedimento | Só processo | Inquérito, processo, PIC e notícia de fato (Res. 478, art. 9º, §1º) |
+| E6 | Figura 5 e quadro de operações | Se citar 11 operações | Continuam 11 emitidas pela aplicação, mas a lista mudou: saem `DESTINACAO_SOLICITAR/APROVAR/RECUSAR` e entram `DESTINACAO_DETERMINAR/EXECUTAR/REVOGAR`. O chaincode mantém as três antigas só para o histórico |
+| E7 | Cadastro de vestígio | FAV só por Coletor e Central | O Ministério Público também cadastra FAV e encaminha à Central (Res. 478, art. 8º e 9º; lacre do MP é verde) |
+| E8 | Atributos do vestígio | Descrição genérica | Atributos por tipo (12 tipos: arma de fogo, celular, veículo etc.), com `atributosHash` opcional no ledger |
+| E9 | Recusa de remessa | Justificativa livre | Ao menos um de oito motivos enumerados, com detalhamento opcional; ao ledger vai só o hash (D-36) |
+| E10 | Contagens | 58 RF, 51 no MVP; 16 tabelas; migrações 001 a 008 ou 010 | 64 RF, 57 no MVP; 17 tabelas; migrações 001 a 014 |
+| E11 | Rotas | "17 rotas" (A1) | Sem mudança: a destinação nova reaproveita `POST /api/vestigios/:id/eventos`; as rotas de vínculo são da API da aplicação, não do gateway `/v2` |
+
+### F. Fica de fora do projeto e deve aparecer na dissertação como trabalho futuro
+- **Guarda para contraprova** (semântica indefinida: o vestígio sai da Central ou fica marcado?).
+- **Gatilho da análise destrutiva no laudo**: o perito encerraria a custódia ao emitir o laudo, com justificativa e lacre vazio. Hoje é um tipo de destinação determinado pelo Magistrado.
+- **Guarda provisória de 60 dias e devolução à autoridade requisitante** (Res. 478, arts. 9º e 11): exige cadastro de procedimento, alerta de prazo e mudança de chaincode.
+- **Sigilo, vista e habilitação pela própria autoridade**; hoje só o administrador concede vínculo.
+- **Não conformidade e rompimento do lacre com os campos da Res. 478** (descrição, local, data e hora informados, matrícula, finalidade): hoje só o resultado da conferência e a justificativa do rompimento; exige hash novo ou chaincode.
+- **Ícone de autorização de descarte** no procedimento (sugestão do Rodrigo): a T-02 mostra o selo por vestígio.
+- A **vigência da Res. 478** (Decreto 4.052/2024, 120 dias após a publicação) e a base de acesso da Defesa (CPP e Súmula Vinculante 14) são só citação.
+
+### G. Perguntas em aberto para o Rodrigo
+1. Quem pode revogar uma determinação não executada: só quem a determinou, ou qualquer autoridade competente? (hoje a segunda; P-05 da v4.1)
+2. "Depósito" (art. 14) é um tipo de destinação separado da devolução ao interessado? (hoje não; P-06)
+3. Um lacre diferente da FAV na entrada da Central é **recusa** ou só **não conformidade**? (hoje: o aviso "não confere, prosseguir?" registra a não conformidade e segue; a recusa é um ato explícito com motivo)
+4. Os "motivos de encerramento" da imagem que não carregou: lista para o projeto.
+
+### Situação em 26/11/2026
+- Etapa 1 (D-31 a D-34, D-36, D-37): code e review aprovados, implantada; falta validação ao vivo.
+- Etapa 2 (D-35, D-38): code e review aprovados, implantada (chaincode sequência 3 e migração 014); falta validação ao vivo.
+- A v4.1 e este alinhamento estão atualizados; a v4.1 não foi compilada (compilar no Overleaf antes de enviar).
+- Pendentes do projeto: medição de latência (executa o usuário), roteiro ao vivo e o commit.
