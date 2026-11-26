@@ -124,17 +124,14 @@
 
 <Modal bind:aberto titulo={`Vínculos de ${usuario?.nome ?? ''}`}>
   <div class="space-y-4">
-    <p class="text-sm text-muted">
-      {usuario?.nome} só enxerga os procedimentos listados aqui. Cada vínculo exige o documento que o justifica.
-      {#if ehSimulado}<SimuladoBadge />{/if}
-    </p>
+    {#if ehSimulado}<p><SimuladoBadge /></p>{/if}
 
     {#if status === 'carregando'}
       <Skeleton linhas={3} />
     {:else if status === 'erro'}
       <ErrorState mensagem={erroDaLista} ontentar={carregar} />
     {:else if vinculos.length === 0}
-      <EmptyState icone="lock" titulo="Nenhum procedimento vinculado" descricao="Sem vínculo, o usuário não enxerga nenhum vestígio." />
+      <EmptyState icone="lock" titulo="Nenhum procedimento vinculado" />
     {:else}
       <ul class="divide-y divide-border rounded border border-border" aria-label="Vínculos do usuário">
         {#each vinculos as vinculo (vinculo.id)}
@@ -166,10 +163,10 @@
           <Select rotulo="Tipo do documento" opcoes={opcoesDocumento} bind:value={tipoDocumento} obrigatorio />
           <Input rotulo="Número do documento (opcional)" bind:value={numeroDocumento} maxlength={60} autocomplete="off" />
         </div>
-        <FileInput rotulo="Documento" ajuda="O arquivo fica no servidor; só o hash dele é registrado no vínculo." onselecionar={escolherArquivo} />
+        <FileInput rotulo="Documento" onselecionar={escolherArquivo} />
         {#if calculando}<p class="text-xs text-muted">Calculando o hash…</p>
         {:else if documento}<HashDisplay hash={documento.sha256} rotulo="SHA-256" />{/if}
-        <Input rotulo="Válido até (opcional)" type="datetime-local" bind:value={validaAte} min={instanteLocalAgora()} ajuda="Em branco, o vínculo vale até ser revogado." />
+        <Input rotulo="Válido até (opcional)" type="datetime-local" bind:value={validaAte} min={instanteLocalAgora()} />
         {#if erro}<p role="alert" class="text-sm font-medium text-danger">{erro}</p>{/if}
       </form>
     {/if}
