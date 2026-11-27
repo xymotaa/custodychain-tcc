@@ -2,9 +2,9 @@
 <script>
   import Icon from './Icon.svelte';
   import StatusBadge from './StatusBadge.svelte';
-  import HashDisplay from './HashDisplay.svelte';
   import { VISUAL_ESTADO } from './estadoVisual.js';
   import { formatarDataHora, rotuloEvento, linhasDoTransporte } from '../format.js';
+  import TabelaDePares from './TabelaDePares.svelte';
 
   /** integridade: [{ seq, ok }] opcional, vindo de verificarIntegridade */
   let { eventos, integridade = null } = $props();
@@ -51,14 +51,13 @@
         {#each DETALHES as [campo, rotulo]}
           {#if evento.detalhes?.[campo]}<p class="mt-2 break-words rounded bg-surface-2 px-2 py-1 text-sm text-text"><span class="text-muted">{rotulo}:</span> {Array.isArray(evento.detalhes[campo]) ? evento.detalhes[campo].join('; ') : evento.detalhes[campo]}</p>{/if}
         {/each}
-        {#if evento.detalhes?.transporte}
-          <dl class="mt-2 grid grid-cols-1 gap-x-4 gap-y-0.5 rounded bg-surface-2 px-2 py-1 text-sm sm:grid-cols-2" aria-label="Dados de transporte">
-            {#each linhasDoTransporte(evento.detalhes.transporte) as [rotulo, valor]}
-              <div class="break-words"><dt class="inline text-muted">{rotulo}:</dt> <dd class="inline text-text">{valor}</dd></div>
-            {/each}
-          </dl>
-        {/if}
-        <div class="mt-2"><HashDisplay hash={evento.hash} rotulo="hash" /></div>
+        <div class="mt-2">
+          <TabelaDePares
+            pares={evento.detalhes?.transporte ? linhasDoTransporte(evento.detalhes.transporte).map(([rotulo, valor]) => ({ rotulo, valor })) : []}
+            extras={[{ rotulo: 'Hash', hash: evento.hash }]}
+            rotuloTabela="Dados do evento"
+          />
+        </div>
       </div>
     </li>
   {/each}
