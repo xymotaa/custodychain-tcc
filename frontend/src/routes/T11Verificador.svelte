@@ -266,7 +266,7 @@
   <ConfirmDialog
     bind:aberto={confirmarAdulteracao}
     titulo="Simular adulteração do banco"
-    mensagem="Isto altera a descrição do vestígio diretamente no banco simulado, como faria quem administra o banco. O hash ancorado permanece intacto. Use «Reiniciar demonstração» para restaurar."
+    mensagem="Isto altera a descrição do vestígio diretamente no banco simulado, como faria quem administra o banco. O hash ancorado permanece intacto."
     rotuloConfirmar="Alterar o banco"
     perigo
     carregando={adulterando}

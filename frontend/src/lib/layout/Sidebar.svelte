@@ -7,7 +7,6 @@
   import { caminhoAtual } from '../router.js';
   import { menuDoPerfil, ROTULO_PERFIL } from '../policy.js';
 
-  let { onreiniciar } = $props();
 
   const itens = $derived($sessao ? menuDoPerfil($sessao) : []);
   // No celular a barra é sempre "cheia" (gaveta); só o desktop usa o modo de ícones.
@@ -83,15 +82,6 @@
     >
       <Icon nome={ehEscuro ? 'sun' : 'moon'} tamanho={16} />
       <span class={rotulo}>{ehEscuro ? 'Tema claro' : 'Tema escuro'}</span>
-    </button>
-    <button
-      type="button"
-      onclick={onreiniciar}
-      title={compacta ? 'Reiniciar demonstração' : undefined}
-      class="flex h-8 w-full items-center gap-2 whitespace-nowrap pl-[13px] pr-3 text-sm text-muted hover:bg-surface-2 hover:text-text"
-    >
-      <Icon nome="refresh" tamanho={16} />
-      <span class={rotulo}>Reiniciar demonstração</span>
     </button>
     <button
       type="button"
