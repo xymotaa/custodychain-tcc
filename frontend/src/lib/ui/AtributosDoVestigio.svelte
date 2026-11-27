@@ -18,14 +18,14 @@
         <tbody>
           {#each inicio as linha (linha.rotulo)}
             <tr>
-              <th scope="row" class="w-1/6 border border-border bg-surface-2 px-2 py-1.5 text-left align-top font-normal text-muted">{linha.rotulo}</th>
+              <th scope="row" class="w-1/6 border border-border px-2 py-1.5 text-left align-top font-normal text-muted">{linha.rotulo}</th>
               <td colspan="3" class={['break-words border border-border px-2 py-1.5 align-top text-text', linha.mono ? 'font-mono font-bold' : 'font-medium']}>{linha.valor}</td>
             </tr>
           {/each}
           {#each linhas as linha, i (i)}
             <tr>
               {#each linha as item (item.chave)}
-                <th scope="row" class="w-1/6 border border-border bg-surface-2 px-2 py-1.5 text-left align-top font-normal text-muted">{item.rotulo}</th>
+                <th scope="row" class="w-1/6 border border-border px-2 py-1.5 text-left align-top font-normal text-muted">{item.rotulo}</th>
                 <td class="w-1/3 break-words border border-border px-2 py-1.5 align-top font-medium text-text">{item.valor}</td>
               {/each}
               {#if linha.length === 1}<td colspan="2" class="border border-border"></td>{/if}
@@ -33,7 +33,7 @@
           {/each}
           {#each extras as extra (extra.rotulo)}
             <tr>
-              <th scope="row" class="w-1/6 border border-border bg-surface-2 px-2 py-1.5 text-left align-top font-normal text-muted">{extra.rotulo}</th>
+              <th scope="row" class="w-1/6 border border-border px-2 py-1.5 text-left align-top font-normal text-muted">{extra.rotulo}</th>
               <td colspan="3" class="break-words border border-border px-2 py-1.5 align-top font-medium text-text">{extra.valor}</td>
             </tr>
           {/each}

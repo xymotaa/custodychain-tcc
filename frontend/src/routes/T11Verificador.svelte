@@ -203,7 +203,7 @@
         </div>
       </dl>
 
-      <div class="mt-3 border border-border bg-surface-2 p-2 text-sm">
+      <div class="mt-3 text-sm">
         <p class="font-medium text-text">Dado atual no banco</p>
         <div class="mt-2"><AtributosDoVestigio tipo={vestigio.tipo} atributos={vestigio.atributos} extras={[{ rotulo: 'Descrição', valor: vestigio.descricao }, { rotulo: 'Lacre', valor: vestigio.lacre }, { rotulo: 'Responsável', valor: nomeDe(vestigio.responsavelId) }]} /></div>
       </div>

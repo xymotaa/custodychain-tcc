@@ -213,7 +213,7 @@
       </div>
     {:else}
       <form id="form-recebimento" onsubmit={confirmar} class="space-y-4" novalidate>
-        <div class="rounded bg-surface-2 px-3 py-2 text-sm">
+        <div class="text-sm">
           <AtributosDoVestigio tipo={dialogo.vestigio.tipo} atributos={dialogo.vestigio.atributos} inicio={[{ rotulo: 'Rótulo (RE)', valor: dialogo.vestigio.rotuloRE, mono: true }, { rotulo: 'Tipo', valor: dialogo.vestigio.tipo }]} extras={dialogo.vestigio.descricao ? [{ rotulo: 'Descrição', valor: dialogo.vestigio.descricao }] : []} />
         </div>
         {#if dialogo.modo === 'aceitar'}
