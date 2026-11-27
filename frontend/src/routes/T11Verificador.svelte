@@ -133,7 +133,7 @@
         {#snippet celula(v, coluna)}
           {#if coluna.chave === 'estado'}<StatusBadge estado={v.estado} />
           {:else if coluna.chave === 'processoId'}{pseudonimoDe(v.processoId)}
-          {:else if coluna.chave === 'verificar'}<Button variante="secundaria" icone="shield-check" classe="w-full" href={`#/verificador/${v.id}`}>Verificar</Button>
+          {:else if coluna.chave === 'verificar'}<Button icone="shield-check" classe="w-full" href={`#/verificador/${v.id}`}>Verificar</Button>
           {:else if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span>{#if v.simulado}<span class="ml-2"><SimuladoBadge /></span>{:else if v.ancoragem && v.ancoragem !== 'ANCORADO'}<span class="ml-2 text-xs text-warning">{rotuloAncoragem(v.ancoragem)}</span>{/if}
           {:else}{v[coluna.chave]}{/if}
         {/snippet}

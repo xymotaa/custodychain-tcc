@@ -94,7 +94,7 @@
           {#if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span>{#if v.simulado}<span class="ml-2"><SimuladoBadge /></span>{/if}
           {:else if coluna.chave === 'atributos'}
             {#if v.atributos}<AtributosDoVestigio tipo={v.tipo} atributos={v.atributos} />{:else}<span class="text-muted">Nenhuma</span>{/if}
-          {:else if coluna.chave === 'verificar'}<Button variante="secundaria" icone="shield-check" classe="w-full whitespace-nowrap" onclick={() => navegar(`/verificador/${v.id}`)}>Verificar</Button>
+          {:else if coluna.chave === 'verificar'}<Button icone="shield-check" classe="w-full whitespace-nowrap" onclick={() => navegar(`/verificador/${v.id}`)}>Verificar</Button>
           {:else if coluna.chave === 'hashVestigio'}<HashDisplay hash={v.hashVestigio} />
           {:else if coluna.chave === 'anexo'}
             {#if v.anexo}<span class="inline-flex max-w-full items-center gap-2 align-middle"><HashDisplay hash={v.anexo.sha256} /><span class="max-w-40 truncate text-xs text-muted" title={v.anexo.nome}>{v.anexo.nome}</span></span>{:else}<span class="text-muted">Sem anexo</span>{/if}

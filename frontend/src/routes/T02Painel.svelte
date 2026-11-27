@@ -64,7 +64,7 @@
         <DataTable colunas={colunasPendencias} linhas={comPendencia} chave="rotulo" rotuloTabela="Pendências do seu perfil" moldura={false} alturaDaJanela={false} porPagina={comPendencia.length}>
           {#snippet celula(pendencia, coluna)}
             {#if coluna.chave === 'quantidade'}<span class="font-semibold tabular-nums">{pendencia.vestigios.length}</span>
-            {:else if coluna.chave === 'abrir'}<Button variante="secundaria" classe="w-full" href={`#${pendencia.caminho}`}>Abrir</Button>
+            {:else if coluna.chave === 'abrir'}<Button classe="w-full" href={`#${pendencia.caminho}`}>Abrir</Button>
             {:else}{pendencia.rotulo}{/if}
           {/snippet}
         </DataTable>
@@ -92,7 +92,7 @@
             {:else if coluna.chave === 'processoId'}{pseudonimoDe(v.processoId)}
             {:else if coluna.chave === 'responsavelId'}{nomeDe(v.responsavelId)}
             {:else if coluna.chave === 'simulado'}{#if v.simulado}<SimuladoBadge />{:else}{rotuloAncoragem(v.ancoragem)}{/if}
-            {:else if coluna.chave === 'verificar'}<Button variante="secundaria" classe="w-full" href={`#/verificador/${v.id}`}>Verificar</Button>
+            {:else if coluna.chave === 'verificar'}<Button classe="w-full" href={`#/verificador/${v.id}`}>Verificar</Button>
             {:else if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span>
             {:else}{v[coluna.chave]}{/if}
           {/snippet}
