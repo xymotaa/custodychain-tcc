@@ -185,7 +185,6 @@
               </li>
             {/each}
           </ul>
-          <p class="mt-2 text-xs text-muted">No ledger consta apenas o hash destes dados; o texto fica no banco da aplicação.</p>
         </Card>
       {/if}
     </article>

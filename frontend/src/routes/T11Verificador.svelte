@@ -211,7 +211,6 @@
       {#if suportaSimularAdulteracao}
         <div class="mt-4 flex flex-col items-start gap-3 border-t border-border pt-4 sm:flex-row sm:items-center">
           <Button variante="perigo" icone="database" onclick={() => (confirmarAdulteracao = true)}>Simular adulteração do banco</Button>
-          <p class="min-w-0 text-xs text-muted sm:flex-1">Altera o dado no banco simulado sem passar pelo ledger. O hash registrado não muda, então a verificação passa a apontar divergência.</p>
         </div>
       {/if}
     </Card>

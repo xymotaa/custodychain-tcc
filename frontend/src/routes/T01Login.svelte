@@ -51,7 +51,6 @@
       <div class="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-5 px-5 pb-10">
         <div>
           <h2 class="text-xl font-semibold text-text">Entrar</h2>
-          <p class="text-sm text-muted">Acesse com o usuário e a senha fornecidos pelo administrador.</p>
         </div>
 
         <form onsubmit={entrar} class="space-y-4">

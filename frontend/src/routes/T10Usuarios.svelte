@@ -178,7 +178,7 @@
 <Modal bind:aberto={resetAberto} titulo="Redefinir senha">
   <form id="form-reset" onsubmit={redefinir} class="space-y-4" novalidate>
     <p class="text-sm text-muted">{alvoDoReset?.nome}: defina uma senha provisória (mínimo de 12 caracteres). A chave dele é substituída e ele precisa trocar a senha no próximo acesso.</p>
-    <Input rotulo="Senha provisória" type="password" bind:value={senhaProvisoria} autocomplete="new-password" ajuda="Até a troca, o administrador conhece a senha que abre a chave do usuário." obrigatorio />
+    <Input rotulo="Senha provisória" type="password" bind:value={senhaProvisoria} autocomplete="new-password" obrigatorio />
     {#if erroDoReset}<p role="alert" class="text-sm font-medium text-danger">{erroDoReset}</p>{/if}
   </form>
   {#snippet rodape()}
@@ -191,15 +191,13 @@
   <form id="form-usuario" onsubmit={criar} class="space-y-4" novalidate>
     <Input rotulo="Nome completo" bind:value={nome} obrigatorio />
     <Input rotulo="Usuário (login)" bind:value={login} autocomplete="off" obrigatorio />
-    <Input rotulo="Senha" type="password" bind:value={senha} autocomplete="new-password" ajuda="Na demonstração, use apenas senhas fictícias." obrigatorio />
+    <Input rotulo="Senha" type="password" bind:value={senha} autocomplete="new-password" obrigatorio />
     <Select rotulo="Perfil" opcoes={opcoesPerfil} bind:value={perfil} obrigatorio />
     {#if regraDoPerfil}
       <Select
         rotulo={regraDoPerfil.obrigatorio ? 'Cargo' : 'Cargo (opcional)'} opcoes={opcoesCargo} bind:value={cargo} obrigatorio={regraDoPerfil.obrigatorio}
         placeholder={regraDoPerfil.obrigatorio ? 'Selecione…' : 'Agente coletor (sem cargo)'}
-        ajuda={perfil === PERFIS.EXTERNO
-          ? 'Magistrado decide a destinação; Ministério Público e Defesa consultam, verificam e geram relatório. O acesso depende dos vínculos a procedimentos.'
-          : 'O Delegado cadastra e movimenta, e decide a devolução ao interessado em inquérito. Sem cargo, é Agente coletor. O acesso do Delegado depende dos vínculos.'}
+       
       />
       {#if cargo === CARGOS.ADVOGADO}
         <Select rotulo="Instituição (opcional)" opcoes={opcoesInstituicao} bind:value={instituicao} placeholder="Não informada" />

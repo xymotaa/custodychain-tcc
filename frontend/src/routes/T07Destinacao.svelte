@@ -28,7 +28,7 @@
   import { TIPOS_DE_DESTINACAO, TIPO_DE_DESTINACAO_QUE_EXIGE_OBSERVACAO } from '../lib/domain/vestigio.js';
   import { sha256DeArquivo } from '../lib/crypto/hash.js';
   import {
-    podeUsuario, podeDecidirDestinacao, podeRevogarDestinacao, decisaoDeRevogacao, decisaoDeDestinacao, destinacaoAutorizada, sujeitoAVinculo, ROTULO_PROCEDIMENTO, ROTULO_PERFIL, ROTULO_CARGO,
+    podeUsuario, podeDecidirDestinacao, podeRevogarDestinacao, decisaoDeRevogacao, decisaoDeDestinacao, destinacaoAutorizada, ROTULO_PROCEDIMENTO, ROTULO_PERFIL, ROTULO_CARGO,
   } from '../lib/policy.js';
   import { ROTULO_DESTINACAO, formatarTamanho, formatarDataHora, instanteLocalAgora, paraIsoUtc } from '../lib/format.js';
   import { sessao } from '../lib/stores/session.js';
@@ -176,9 +176,6 @@
 {:else}
   {@const { pseudonimoDe } = carga.dados}
   <div class="space-y-4">
-    {#if sujeitoAVinculo($sessao) && !podeDeterminar}
-      <p class="text-sm text-muted">Determinar a destinação cabe ao magistrado ou, no inquérito e somente na devolução ao interessado, ao delegado. Você consulta as destinações dos procedimentos vinculados a você.</p>
-    {/if}
 
     {#if podeDeterminar}
       <Card titulo="Determinar destinação" semPadding>
@@ -274,31 +271,28 @@
       <p class="text-sm text-muted">{dialogo.vestigio.rotuloRE} · {dialogo.vestigio.tipo}</p>
       {#if dialogo.modo === 'determinar'}
         <Select rotulo="Destinação" opcoes={opcoesDoTipo} bind:value={tipoDestinacao} obrigatorio />
-        <Input rotulo="Número do documento da decisão (opcional)" bind:value={numeroDocumentoDecisao} maxlength={60} autocomplete="off" ajuda="Fica só no banco de dados." />
-        <FileInput rotulo="Decisão" ajuda="O arquivo fica no servidor; só o hash dele vai ao ledger." onselecionar={escolherArquivo} />
+        <Input rotulo="Número do documento da decisão (opcional)" bind:value={numeroDocumentoDecisao} maxlength={60} autocomplete="off" />
+        <FileInput rotulo="Decisão" onselecionar={escolherArquivo} />
         {#if calculando}<p class="text-xs text-muted">Calculando o hash…</p>
         {:else if anexo}<HashDisplay hash={anexo.sha256} rotulo="SHA-256" />{/if}
         <Textarea
           rotulo={tipoDestinacao === TIPO_DE_DESTINACAO_QUE_EXIGE_OBSERVACAO ? 'Observação' : 'Observação (opcional)'}
           bind:value={observacao}
           obrigatorio={tipoDestinacao === TIPO_DE_DESTINACAO_QUE_EXIGE_OBSERVACAO}
-          ajuda={tipoDestinacao === TIPO_DE_DESTINACAO_QUE_EXIGE_OBSERVACAO ? 'Obrigatória em "outros": descreva a destinação. Fica só no banco de dados.' : 'Fica só no banco de dados; nunca vai ao ledger.'}
+         
         />
       {:else if dialogo.modo === 'executar'}
-        <p class="text-sm text-muted">
-          Executar baixa o vestígio físico ({ROTULO_DESTINACAO[dialogo.vestigio.destinacao.tipo].toLowerCase()}). O registro digital e os anexos permanecem na cadeia.
-        </p>
         <HashDisplay hash={dialogo.vestigio.destinacao.anexo.sha256} rotulo="Decisão" />
-        <Input rotulo="Número do documento de encerramento" bind:value={numeroDocumentoEncerramento} maxlength={60} autocomplete="off" ajuda="Termo ou ofício que encerra a destinação. Fica só no banco de dados." obrigatorio />
+        <Input rotulo="Número do documento de encerramento" bind:value={numeroDocumentoEncerramento} maxlength={60} autocomplete="off" obrigatorio />
         <Input rotulo="Local da destinação" bind:value={localDestinacao} maxlength={200} autocomplete="off" obrigatorio />
-        <Input rotulo="Data e hora do encerramento" type="datetime-local" bind:value={dataHoraEncerramento} max={instanteLocalAgora()} ajuda="Horário local deste navegador; é registrado em UTC." obrigatorio />
-        <Input rotulo="Responsável pelo encerramento" value={$sessao.nome} readonly ajuda="Quem está executando, pela sessão." />
-        <Input rotulo="Matrícula" value={$sessao.matricula ?? '—'} readonly ajuda="Copiada do seu cadastro." />
-        <FileInput rotulo="Recibo (opcional)" ajuda="O arquivo fica no servidor; só o hash dele entra no encerramento registrado no ledger." onselecionar={escolherArquivo} />
+        <Input rotulo="Data e hora do encerramento" type="datetime-local" bind:value={dataHoraEncerramento} max={instanteLocalAgora()} obrigatorio />
+        <Input rotulo="Responsável pelo encerramento" value={$sessao.nome} readonly />
+        <Input rotulo="Matrícula" value={$sessao.matricula ?? '—'} readonly />
+        <FileInput rotulo="Recibo (opcional)" onselecionar={escolherArquivo} />
         {#if calculando}<p class="text-xs text-muted">Calculando o hash…</p>
         {:else if anexo}<HashDisplay hash={anexo.sha256} rotulo="SHA-256" />{/if}
       {:else}
-        <Textarea rotulo="Justificativa da revogação" bind:value={justificativa} ajuda="Obrigatória. O vestígio segue como está e a autoridade pode determinar de novo." obrigatorio />
+        <Textarea rotulo="Justificativa da revogação" bind:value={justificativa} obrigatorio />
       {/if}
       {#if erro}<p role="alert" class="text-sm font-medium text-danger">{erro}</p>{/if}
     </form>

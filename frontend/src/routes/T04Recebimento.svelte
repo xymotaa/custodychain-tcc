@@ -217,7 +217,7 @@
           <AtributosDoVestigio tipo={dialogo.vestigio.tipo} atributos={dialogo.vestigio.atributos} inicio={[{ rotulo: 'Rótulo (RE)', valor: dialogo.vestigio.rotuloRE, mono: true }, { rotulo: 'Tipo', valor: dialogo.vestigio.tipo }]} extras={dialogo.vestigio.descricao ? [{ rotulo: 'Descrição', valor: dialogo.vestigio.descricao }] : []} />
         </div>
         {#if dialogo.modo === 'aceitar'}
-          <Input rotulo="Número do lacre conferido" maiusculas bind:value={lacreInformado} ajuda="Digite o número lido no lacre físico. Se divergir do registrado, você será avisado antes de concluir." autocomplete="off" obrigatorio {erro} />
+          <Input rotulo="Número do lacre conferido" maiusculas bind:value={lacreInformado} autocomplete="off" obrigatorio {erro} />
           <fieldset class="space-y-3 border-t border-border pt-3">
             <legend class="text-sm font-semibold text-text">Dados da chegada (transporte)</legend>
             <Input rotulo="Data e hora de chegada" type="datetime-local" bind:value={chegadaEm} max={instanteLocalAgora()} erro={errosDoTransporte.chegadaEm} obrigatorio />
@@ -238,10 +238,9 @@
                 <span>{ROTULO_DO_MOTIVO_DE_RECUSA[motivo]}</span>
               </label>
             {/each}
-            <p class="text-xs text-muted">Marque ao menos um. O item volta ao estado anterior e ao responsável de origem.</p>
             {#if erro}<p role="alert" class="text-sm font-medium text-danger">{erro}</p>{/if}
           </fieldset>
-          <Textarea rotulo="Detalhamento (opcional)" bind:value={detalhamento} linhas={3} maxlength={LIMITE_DO_DETALHAMENTO_DA_RECUSA} ajuda="Texto livre; fica só no banco de dados, nunca no ledger." />
+          <Textarea rotulo="Detalhamento (opcional)" bind:value={detalhamento} linhas={3} maxlength={LIMITE_DO_DETALHAMENTO_DA_RECUSA} />
         {/if}
       </form>
     {/if}

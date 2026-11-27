@@ -179,11 +179,11 @@
       <div class="space-y-4">
         <Select rotulo="Processo" opcoes={opcoesProcesso} bind:value={processoId} erro={erros.processoId} obrigatorio />
         <Select rotulo="Tipo de vestígio" opcoes={TIPOS} bind:value={tipo} onchange={(evento) => reiniciarAtributos(evento.currentTarget.value)} erro={erros.tipo} obrigatorio />
-        <Textarea rotulo="Descrição" bind:value={descricao} erro={erros.descricao} ajuda="Descreva o estado e as características visíveis." obrigatorio />
+        <Textarea rotulo="Descrição" bind:value={descricao} erro={erros.descricao} obrigatorio />
         <Input rotulo="Número do lacre" maiusculas bind:value={lacre} erro={erros.lacre} placeholder="Ex.: LAC-2001" autocomplete="off" obrigatorio />
         <Input rotulo="Local da coleta" bind:value={localColeta} erro={erros.localColeta} maxlength="200" placeholder="Ex.: Sala 3, Delegacia Central" autocomplete="off" obrigatorio />
-        <Input rotulo="Data e hora da coleta" type="datetime-local" bind:value={dataHoraColeta} max={instanteLocalAgora()} erro={erros.dataHoraColeta} ajuda="Horário local deste navegador; é registrado em UTC." obrigatorio />
-        <FileInput rotulo="Anexo (opcional)" ajuda={ehSimulado ? 'O arquivo não sai do navegador: apenas o hash dele é registrado.' : 'O arquivo é guardado no servidor; no ledger vai apenas o hash dele.'} onselecionar={selecionarAnexo} />
+        <Input rotulo="Data e hora da coleta" type="datetime-local" bind:value={dataHoraColeta} max={instanteLocalAgora()} erro={erros.dataHoraColeta} obrigatorio />
+        <FileInput rotulo="Anexo (opcional)" onselecionar={selecionarAnexo} />
       </div>
     </Card>
 
@@ -192,13 +192,13 @@
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {#each camposDoTipoEscolhido as campo (campo.chave)}
             {#if campo.tipo === 'escolha'}
-              <Select rotulo={campo.rotulo} opcoes={campo.opcoes.map((o) => ({ valor: o, rotulo: o }))} bind:value={atributosDigitados[campo.chave]} erro={errosDosAtributos[campo.chave]} ajuda={campo.ajuda} obrigatorio={campo.obrigatorio} />
+              <Select rotulo={campo.rotulo} opcoes={campo.opcoes.map((o) => ({ valor: o, rotulo: o }))} bind:value={atributosDigitados[campo.chave]} erro={errosDosAtributos[campo.chave]} obrigatorio={campo.obrigatorio} />
             {:else if campo.tipo === 'booleano'}
-              <Select rotulo={campo.rotulo} opcoes={OPCOES_SIM_NAO} placeholder="Não informado" bind:value={atributosDigitados[campo.chave]} erro={errosDosAtributos[campo.chave]} ajuda={campo.ajuda} obrigatorio={campo.obrigatorio} />
+              <Select rotulo={campo.rotulo} opcoes={OPCOES_SIM_NAO} placeholder="Não informado" bind:value={atributosDigitados[campo.chave]} erro={errosDosAtributos[campo.chave]} obrigatorio={campo.obrigatorio} />
             {:else if campo.tipo === 'numero' || campo.tipo === 'decimal'}
-              <Input rotulo={campo.rotulo} inputmode={campo.tipo === 'numero' ? 'numeric' : 'decimal'} bind:value={atributosDigitados[campo.chave]} erro={errosDosAtributos[campo.chave]} ajuda={campo.ajuda} obrigatorio={campo.obrigatorio} autocomplete="off" />
+              <Input rotulo={campo.rotulo} inputmode={campo.tipo === 'numero' ? 'numeric' : 'decimal'} bind:value={atributosDigitados[campo.chave]} erro={errosDosAtributos[campo.chave]} obrigatorio={campo.obrigatorio} autocomplete="off" />
             {:else}
-              <Input rotulo={campo.rotulo} maiusculas={campo.maiusculas === true} maxlength={campo.tamanhoMaximo ?? 120} bind:value={atributosDigitados[campo.chave]} erro={errosDosAtributos[campo.chave]} ajuda={campo.ajuda} obrigatorio={campo.obrigatorio} autocomplete="off" />
+              <Input rotulo={campo.rotulo} maiusculas={campo.maiusculas === true} maxlength={campo.tamanhoMaximo ?? 120} bind:value={atributosDigitados[campo.chave]} erro={errosDosAtributos[campo.chave]} obrigatorio={campo.obrigatorio} autocomplete="off" />
             {/if}
           {/each}
         </div>
@@ -225,7 +225,7 @@
           <div>
             <p class="mb-1.5 text-sm font-medium text-text">Hash das características</p>
             {#if atributosHash}<HashDisplay hash={atributosHash} completo />
-            {:else}<p class="text-sm text-muted">Preencha os campos obrigatórios do tipo para calcular. Só o hash vai ao ledger.</p>{/if}
+            {:else}<p class="text-sm text-muted">Preencha os campos obrigatórios do tipo para calcular.</p>{/if}
           </div>
         {/if}
         <Button tipo="submit" carregando={enviando} desabilitado={!hashVestigio || calculandoAnexo} classe="w-full" icone="lock">

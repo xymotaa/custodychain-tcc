@@ -302,22 +302,17 @@
   <Modal bind:aberto titulo={ROTULO_ACAO[acaoAberta] ?? ''}>
     <form id="form-pericia" onsubmit={confirmar} class="space-y-4" novalidate>
       {#if acaoAberta === 'iniciarPericia'}
-        <p class="text-sm text-muted">Iniciar a perícia rompe o lacre do vestígio. O motivo fica registrado no servidor e só o hash dele vai ao ledger.</p>
         <Textarea rotulo="Justificativa do rompimento do lacre" bind:value={texto} obrigatorio erro={erroForm} ajuda="Mínimo de 10 caracteres." />
       {:else if acaoAberta === 'resselar'}
-        <p class="text-sm text-muted">Registre o número do novo lacre aplicado depois da perícia. A Central conferirá este número ao receber o vestígio.</p>
         <Input rotulo="Número do novo lacre" maiusculas bind:value={texto} obrigatorio erro={erroForm} autocomplete="off" placeholder="Ex.: LAC-3001" />
       {:else if acaoAberta === 'emitirLaudo'}
-        <p class="text-sm text-muted">O laudo fica registrado com o hash do PDF. Uma nova versão não apaga a anterior.</p>
-        <FileInput rotulo="Laudo (PDF)" accept="application/pdf" ajuda="O PDF fica no servidor; só o hash dele vai ao ledger." erro={erroForm} onselecionar={escolherLaudo} />
+        <FileInput rotulo="Laudo (PDF)" accept="application/pdf" erro={erroForm} onselecionar={escolherLaudo} />
         {#if calculando}<p class="text-xs text-muted">Calculando o hash…</p>
         {:else if laudo}
           <p class="break-all text-xs text-muted">{laudo.nome} ({formatarTamanho(laudo.tamanho)})</p>
           <HashDisplay hash={laudo.sha256} rotulo="SHA-256" />
-          {#if !suportaDownloadDeLaudo}<p class="text-xs text-muted">Modo simulado: o arquivo não é guardado, só o hash fica registrado.</p>{/if}
         {/if}
       {:else if acaoAberta === 'devolver'}
-        <p class="text-sm text-muted">A Central precisa conferir o lacre para receber o vestígio de volta.</p>
         <Select rotulo="Central de destino" opcoes={destinatarios.map((u) => ({ valor: u.id, rotulo: u.nome }))} bind:value={destinoId} obrigatorio erro={erroForm} />
       {/if}
     </form>
