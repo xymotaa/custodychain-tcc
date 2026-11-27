@@ -213,9 +213,7 @@
     {:else}
       <form id="form-recebimento" onsubmit={confirmar} class="space-y-4" novalidate>
         <div class="rounded bg-surface-2 px-3 py-2 text-sm">
-          <p class="font-medium text-text"><span class="font-mono text-xs">{dialogo.vestigio.rotuloRE}</span> · {dialogo.vestigio.tipo}</p>
-          {#if dialogo.vestigio.descricao}<p class="mt-1 text-muted">{dialogo.vestigio.descricao}</p>{/if}
-          <div class="mt-2"><AtributosDoVestigio tipo={dialogo.vestigio.tipo} atributos={dialogo.vestigio.atributos} /></div>
+          <AtributosDoVestigio tipo={dialogo.vestigio.tipo} atributos={dialogo.vestigio.atributos} inicio={[{ rotulo: 'Rótulo (RE)', valor: dialogo.vestigio.rotuloRE, mono: true }, { rotulo: 'Tipo', valor: dialogo.vestigio.tipo }]} extras={dialogo.vestigio.descricao ? [{ rotulo: 'Descrição', valor: dialogo.vestigio.descricao }] : []} />
         </div>
         {#if dialogo.modo === 'aceitar'}
           <Input rotulo="Número do lacre conferido" maiusculas bind:value={lacreInformado} ajuda="Digite o número lido no lacre físico. Se divergir do registrado, você será avisado antes de concluir." autocomplete="off" obrigatorio {erro} />
