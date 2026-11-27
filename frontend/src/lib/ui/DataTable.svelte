@@ -1,32 +1,51 @@
 <!-- Autoria: Lucas Barros Mota (2026) -->
-<!-- Tabela a partir de 768px; lista de cartões abaixo disso. Só linhas horizontais, sem borda por célula.
-     moldura={false}: para uso dentro de <Card semPadding>, que já traz a moldura do painel. -->
+<!-- Tabela a partir de 768px; lista de cartões abaixo disso. Grade de planilha no corpo: borda em todas as células; o cabeçalho fica sem grade.
+     moldura={false}: para uso dentro de <Card semPadding>, que já traz a moldura do painel.
+     Altura fixa no desktop: por padrão preenche a janela (sem rolar a página), com mínimo de 18rem; alturaDaJanela={false}
+     usa só o espaço de porPagina linhas (telas com mais de uma tabela). Acima de porPagina itens aparece o paginador "‹ 1 2 3 ›". -->
 <script>
   /**
-   * colunas: [{ chave, rotulo }]; celula(linha, coluna) opcional para conteúdo customizado;
+   * colunas: [{ chave, rotulo, largura? }] (largura: valor CSS, ex. '11rem'); celula(linha, coluna) opcional para conteúdo customizado;
    * acoes(linha) opcional para botões por linha.
    */
-  let { colunas, linhas, chave = 'id', celula, acoes, rotuloTabela = 'Tabela de dados', moldura = true } = $props();
+  let { colunas, linhas, chave = 'id', celula, acoes, rotuloTabela = 'Tabela de dados', moldura = true, porPagina = 12, alturaDaJanela = true } = $props();
+
+  let pagina = $state(1);
+  const totalPaginas = $derived(Math.max(1, Math.ceil(linhas.length / porPagina)));
+  const atual = $derived(Math.min(Math.max(pagina, 1), totalPaginas));
+  const visiveis = $derived(linhas.slice((atual - 1) * porPagina, atual * porPagina));
+  const inicio = $derived(linhas.length === 0 ? 0 : (atual - 1) * porPagina + 1);
+  const fim = $derived(Math.min(atual * porPagina, linhas.length));
+
+  /** Números das páginas: todas até 7; acima disso, primeira, última e vizinhas da atual, com reticências. */
+  const numeros = $derived.by(() => {
+    if (totalPaginas <= 7) return Array.from({ length: totalPaginas }, (_, i) => i + 1);
+    const base = [...new Set([1, totalPaginas, atual - 1, atual, atual + 1])].filter((n) => n >= 1 && n <= totalPaginas).sort((a, b) => a - b);
+    return base.flatMap((n, i) => (i > 0 && n - base[i - 1] > 1 ? ['…', n] : [n]));
+  });
 </script>
 
 {#snippet valor(linha, coluna)}
   {#if celula}{@render celula(linha, coluna)}{:else}{linha[coluna.chave]}{/if}
 {/snippet}
 
-<div class={['hidden overflow-x-auto md:block', moldura && 'rounded border border-border bg-surface']}>
-  <table class="w-full text-left text-sm">
+<div
+  class={['hidden overflow-auto md:block', moldura && 'rounded border border-border bg-surface']}
+  style={alturaDaJanela ? 'height: max(18rem, calc(100dvh - 17rem))' : `min-height: calc(2.25rem + ${porPagina} * 2.75rem)`}
+>
+  <table class="w-full border-collapse text-left text-sm">
     <caption class="sr-only">{rotuloTabela}</caption>
-    <thead class="border-b border-border bg-surface text-xs text-muted">
+    <thead class="bg-surface text-xs text-muted">
       <tr>
-        {#each colunas as coluna (coluna.chave)}<th scope="col" class="px-3 py-2 font-semibold">{coluna.rotulo}</th>{/each}
+        {#each colunas as coluna (coluna.chave)}<th scope="col" class="px-3 py-2 font-semibold" style={coluna.largura ? `width: ${coluna.largura}` : undefined}>{coluna.rotulo}</th>{/each}
         {#if acoes}<th scope="col" class="px-3 py-2 text-right font-semibold">Ações</th>{/if}
       </tr>
     </thead>
-    <tbody class="divide-y divide-border">
-      {#each linhas as linha (linha[chave])}
+    <tbody class="[&_td:first-child]:border-l-0 [&_td:last-child]:border-r-0">
+      {#each visiveis as linha (linha[chave])}
         <tr class="hover:bg-surface-2/60">
-          {#each colunas as coluna (coluna.chave)}<td class="px-3 py-2 align-middle">{@render valor(linha, coluna)}</td>{/each}
-          {#if acoes}<td class="px-3 py-1.5 text-right"><div class="flex justify-end gap-2">{@render acoes(linha)}</div></td>{/if}
+          {#each colunas as coluna (coluna.chave)}<td class="border border-border px-3 py-2 align-middle">{@render valor(linha, coluna)}</td>{/each}
+          {#if acoes}<td class="border border-border px-3 py-1.5 text-right"><div class="flex justify-end gap-2">{@render acoes(linha)}</div></td>{/if}
         </tr>
       {/each}
     </tbody>
@@ -34,7 +53,7 @@
 </div>
 
 <ul class={['space-y-2 md:hidden', !moldura && 'p-3']} aria-label={rotuloTabela}>
-  {#each linhas as linha (linha[chave])}
+  {#each visiveis as linha (linha[chave])}
     <li class="rounded border border-border bg-surface p-2">
       <dl class="space-y-1">
         {#each colunas as coluna (coluna.chave)}
@@ -48,3 +67,20 @@
     </li>
   {/each}
 </ul>
+
+{#if totalPaginas > 1}
+  <nav class="flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2 text-xs text-muted" aria-label="Paginação de {rotuloTabela}">
+    <span>{inicio}–{fim} de {linhas.length}</span>
+    <div class="flex items-center gap-1">
+      <button type="button" class="grid h-7 min-w-7 place-items-center rounded border border-border px-1.5 text-text hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40" disabled={atual === 1} onclick={() => (pagina = atual - 1)} aria-label="Página anterior">‹</button>
+      {#each numeros as n, i (i)}
+        {#if n === '…'}
+          <span class="px-1" aria-hidden="true">…</span>
+        {:else}
+          <button type="button" class={['grid h-7 min-w-7 place-items-center rounded border px-1.5', n === atual ? 'border-primary bg-primary font-semibold text-primary-fg' : 'border-border text-text hover:bg-surface-2']} aria-current={n === atual ? 'page' : undefined} aria-label="Página {n}" onclick={() => (pagina = n)}>{n}</button>
+        {/if}
+      {/each}
+      <button type="button" class="grid h-7 min-w-7 place-items-center rounded border border-border px-1.5 text-text hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40" disabled={atual === totalPaginas} onclick={() => (pagina = atual + 1)} aria-label="Próxima página">›</button>
+    </div>
+  </nav>
+{/if}

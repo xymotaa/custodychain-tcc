@@ -185,7 +185,7 @@
         {#if paraDeterminar.length === 0}
           <div class="p-3"><EmptyState icone="archive" titulo="Nenhum vestígio para destinar" descricao="Os vestígios dos procedimentos vinculados a você, sem destinação em andamento, aparecem aqui." /></div>
         {:else}
-          <DataTable colunas={colunasParaDeterminar} linhas={paraDeterminar} rotuloTabela="Vestígios sem destinação" moldura={false}>
+          <DataTable porPagina={6} alturaDaJanela={false} colunas={colunasParaDeterminar} linhas={paraDeterminar} rotuloTabela="Vestígios sem destinação" moldura={false}>
             {#snippet celula(v, coluna)}
               {#if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span>
               {:else if coluna.chave === 'processo'}{pseudonimoDe(v.processoId)}{#if v.procedimentoTipo} <span class="text-muted">({ROTULO_PROCEDIMENTO[v.procedimentoTipo]})</span>{/if}
@@ -204,7 +204,7 @@
       {#if autorizadas.length === 0}
         <div class="p-3"><EmptyState icone="clipboard-check" titulo="Nenhuma destinação aguardando execução" descricao="Quando a autoridade determinar uma destinação, ela aparecerá aqui até a Central executá-la." /></div>
       {:else}
-        <DataTable colunas={colunasAutorizadas} linhas={autorizadas} rotuloTabela="Destinações autorizadas" moldura={false}>
+        <DataTable porPagina={6} alturaDaJanela={false} colunas={colunasAutorizadas} linhas={autorizadas} rotuloTabela="Destinações autorizadas" moldura={false}>
           {#snippet celula(v, coluna)}
             {#if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span> <span class="text-muted">· {v.tipo}</span>
               <span class="block text-xs text-muted">{pseudonimoDe(v.processoId)}{#if v.procedimentoTipo} ({ROTULO_PROCEDIMENTO[v.procedimentoTipo]}){/if}</span>
@@ -241,7 +241,7 @@
       {#if concluidas.length === 0}
         <div class="p-3"><EmptyState icone="ban" titulo="Nenhuma destinação concluída" /></div>
       {:else}
-        <DataTable colunas={colunasConcluidas} linhas={concluidas} rotuloTabela="Destinações concluídas" moldura={false}>
+        <DataTable porPagina={6} alturaDaJanela={false} colunas={colunasConcluidas} linhas={concluidas} rotuloTabela="Destinações concluídas" moldura={false}>
           {#snippet celula(v, coluna)}
             {#if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span> <span class="text-muted">· {v.tipo}</span>
             {:else if coluna.chave === 'destinacao'}{ROTULO_DESTINACAO[v.destinacao.tipo]} <StatusBadge estado={v.estado} />{#if v.simulado}<span class="ml-2"><SimuladoBadge /></span>{/if}
