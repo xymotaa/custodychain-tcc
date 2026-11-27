@@ -8,7 +8,7 @@ import {
   consultarArquivo as consultarArquivoNaBase, processoVisivel, obterVisivel, comProcedimento,
 } from './mockCore.js';
 import { definirSessao, limparSessao, usuarioLogado } from '../stores/session.js';
-import { pode, CARGOS_POR_PERFIL, INSTITUICOES, sujeitoAVinculo } from '../policy.js';
+import { pode, perfisDeDestinoDe, CARGOS_POR_PERFIL, INSTITUICOES, sujeitoAVinculo } from '../policy.js';
 import { montarComprovante, montarRelatorioDoProcesso } from './relatorios.js';
 
 // v6: a base anterior (destinação em duas etapas, sem determinação e execução) é descartada sozinha ao abrir a demonstração.
@@ -103,7 +103,8 @@ export const verificarIntegridade = (vestigioId) => comBase((b) => {
 
 /** Candidatos a destinatário: usuários que podem receber, menos quem está logado. */
 export const listarDestinatarios = () =>
-  comBase((b) => b.db.usuarios.filter((u) => u.id !== usuarioLogado().id && pode(u.perfil, 'receber')).map(semSenha));
+  comBase((b) => b.db.usuarios.filter((u) => u.id !== usuarioLogado().id && pode(u.perfil, 'receber')
+    && perfisDeDestinoDe(usuarioLogado()).includes(u.perfil)).map(semSenha));
 
 export const consultarArquivo = (filtros) => comBase((b) => consultarArquivoNaBase(b, viaRede(filtros ?? {}), usuarioLogado()));
 

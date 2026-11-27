@@ -194,7 +194,7 @@
 \end{tabular}
 
 \vfill
-{\large 8 de novembro de 2026\par}
+{\large 27 de novembro de 2026\par}
 \end{titlepage}
 
 % =====================================================================
@@ -1460,6 +1460,7 @@ fila é varrida por \texttt{(estado, criado\_em)}.
   \node[ent]     (pro) at (-5.0,2.4) {PROCESSO};
   \node[ent]     (anx) at (5.0,2.4)  {ANEXO};
   \node[ent]     (itv) at (-5.0,0)   {INTERVENIENTE};
+  \node[ent]     (vin) at (-5.0,4.7) {VINCULO\_PROCESSO};
   \node[central] (ves) at (0,0)      {VESTIGIO};
   \node[ent]     (lac) at (5.0,0)    {LACRE};
   \node[ent]     (tip) at (-5.0,-2.4){TIPO\_VESTIGIO};
@@ -1474,6 +1475,8 @@ fila é varrida por \texttt{(estado, criado\_em)}.
   \draw (pro) -- (ves);
   \draw (anx) -- (ves);
   \draw (itv) -- (ves);
+  \draw (vin) -- (pro);
+  \draw (vin.west) -- (-7.6,4.7) -- (-7.6,0) -- (itv.west);
   \draw (lac) -- (ves);
   \draw (tip) -- (ves);
   \draw (mov) -- (ves);
@@ -1607,7 +1610,7 @@ T-03 & Cadastro de vestígio (FAV) & Formulário com local e instante da coleta 
 T-04 & Recebimento & Lista de itens em trânsito, com tipo e descrição do vestígio. Antes de registrar, o sistema confere o lacre e, se não conferir, pergunta se o usuário quer corrigir ou prosseguir mesmo assim (a custódia passa a comprometida). Registra a chegada, as condições e a intercorrência do transporte. Recusar com justificativa. \\ \hline
 T-05 & Movimentações & Remessa para perícia ou arquivamento, com origem, destino e assinatura da transferência, e os dados de transporte: saída, motorista, placa e código de rastreamento. \\ \hline
 T-06 & Arquivo & Inventário do que está guardado. Busca por hash, processo, responsável ou categoria. Sem alerta de prazo de guarda (RF40 fora do MVP). \\ \hline
-T-07 & Destinação final & Três blocos (D-35). \textit{Determinar}: o Magistrado ou o Delegado escolhe o vestígio visível e o tipo permitido ao seu cargo e anexa a decisão. \textit{Autorizadas aguardando execução}: a Central executa informando documento e local, com recibo opcional; responsável e matrícula vêm da sessão; a autoridade competente pode revogar. \textit{Concluídas}: quem decidiu, quem executou, matrícula, documento, local, data e hora e recibo. Encerra a cadeia. \\ \hline
+T-07 & Destinação final & Três blocos (D-35). \textit{Determinar}: o Magistrado ou o Delegado escolhe o vestígio visível e o tipo permitido ao seu cargo e anexa a decisão. \textit{Autorizadas aguardando execução}: a Central executa informando documento e local, com recibo opcional; responsável e matrícula vêm da sessão; o Magistrado revoga qualquer determinação e o Delegado só a que ele mesmo determinou. \textit{Concluídas}: quem decidiu, quem executou, matrícula, documento, local, data e hora e recibo. Encerra a cadeia. \\ \hline
 T-08 & Relatórios & Relatório por processo e comprovante por vestígio (\textit{hash}, carimbo UTC, transação e bloco de cada evento). PDF pela impressão do navegador; XML fora do MVP. \\ \hline
 \multicolumn{3}{|l|}{\textit{Perito}} \\ \hline
 T-09 & Perícia & Passo a passo em quatro etapas: iniciar a perícia (rompe o lacre, com justificativa), emitir laudo (e novas versões), resselar e devolver à Central. \\ \hline
@@ -2094,7 +2097,7 @@ Destinação final em duas etapas (T-07, fluxo da D-27) & Percorrida em 25/11/20
 Destinação final em três atos, vínculo ao procedimento, papéis jurídicos, atributos por tipo, recusa com motivos e Ministério Público cadastrando FAV (D-31 a D-38) & Migrações 011 a 014 aplicadas no banco real e \textit{chaincode} em sequência 3 implantado em 26/11/2026, com Org1MSP e Org2MSP aprovando; migração 014 aplicada também em um MySQL 8.4 descartável pela revisão, com os testes de integração do banco; \textit{outbox} sem falha e trilha íntegra (114 registros) após o reinício. O roteiro pelas telas (determinar, executar, revogar, 404 fora do vínculo, Delegado, Ministério Público) ainda não foi percorrido & Implantado; validação ao vivo pendente \\ \hline
 Cargo do externo, conferência prévia do lacre e dados de transporte & Roteiro pelas telas em 25/11/2026 sobre a rede e o banco recriados (migrações 001 a 010), com a outbox sem falha e a trilha local íntegra & Validado ao vivo \\ \hline
 Arquivo (T-06) & Coberto por testes automatizados & Não percorrido no ledger real \\ \hline
-Suítes automatizadas em 26/11/2026 & API 347 testes (345 passam, 2 ignorados sem MySQL), \textit{chaincode} 119, frontend 157, \textit{gateway} 28, \textit{wallet} 28, verificador externo 17 e módulo compartilhado 15; \textit{build} do frontend. Os testes de integração com MySQL real (61) passaram em um banco descartável, com uma falha intermitente anterior à etapa 2 no teste de duas instâncias da API & Validado \\ \hline
+Suítes automatizadas em 26/11/2026 & API 351 testes (349 passam, 2 ignorados sem MySQL), \textit{chaincode} 119, frontend 160, \textit{gateway} 28, \textit{wallet} 28, verificador externo 17 e módulo compartilhado 15; \textit{build} do frontend. Os testes de integração com MySQL real (61) passaram em um banco descartável, com uma falha intermitente anterior à etapa 2 no teste de duas instâncias da API & Validado \\ \hline
 Simulação de adulteração do banco & Comando existe e é coberto por testes & Não executado ao vivo \\ \hline
 Impressão em PDF (T-08) e conferência visual das telas & Somente construção e roteiro & Não registrado \\ \hline
 Resiliência: \textit{gateway} derrubado no meio de uma operação & Planejado & Não testado (CT-17, CT-18) \\ \hline
@@ -2183,8 +2186,8 @@ R-16 & A conferência prévia do lacre responde ao destinatário da remessa se o
 O acesso é limitado a quem recebe a remessa e tem o lacre em mãos; o \textit{hash} só identifica quem já conhece os dados. Não há limite de tentativas específico: declarar como risco residual \\ \hline
 R-17 & O cargo (Juiz, Delegado, Ministério Público, Advogado) é imposto na API, e o \textit{chaincode} só conhece o perfil da credencial: quem chamar o \textit{chaincode} direto com uma credencial de Externo ou de Coletor não é barrado pelo cargo, e agora o perfil Externo também cadastra e encaminha vestígio (D-31, D-38) &
 A API é a única porta de escrita da aplicação e o \textit{gateway} só escuta em \textit{loopback}. Declarar como limitação; evolução: credencial de permissão por cargo (subgrupo \texttt{did:legal} correspondente) \\ \hline
-R-18 & Qualquer autoridade competente para o tipo pode revogar uma determinação de destinação ainda não executada, inclusive uma determinada por outra autoridade (P-05) &
-Cada revogação é assinada, vai ao ledger e exige vínculo vigente e justificativa; o orientador decide se a regra se restringe a quem determinou \\ \hline
+R-18 & A revogação de uma determinação de destinação ainda não executada segue a hierarquia decidida em 26/11/2026 (P-05, D-35): o Magistrado revoga qualquer determinação e o Delegado só a que ele mesmo determinou. A regra é aplicada pela API (a comparação é com o autor da determinação) e o \textit{chaincode} não a conhece, no mesmo limite do R-17 &
+Cada revogação é assinada, vai ao ledger e exige vínculo vigente e justificativa. Declarar como limitação; evolução: levar a regra do cargo ao \textit{chaincode} junto com a credencial por cargo \\ \hline
 R-19 & O \textit{chaincode} não tem \textit{rollback}: a sequência 3 já está implantada e só pode ser corrigida por nova sequência & Roteiro ao vivo antes da demonstração; mudanças de \textit{chaincode} previstas (guarda para contraprova, devolução à autoridade requisitante) agrupadas em um único novo \textit{deploy} \\ \hline
 \end{tabularx}
 \endgroup

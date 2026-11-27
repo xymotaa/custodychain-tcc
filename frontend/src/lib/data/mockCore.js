@@ -9,7 +9,7 @@ import {
   TIPO_DE_DESTINACAO_QUE_EXIGE_OBSERVACAO, ROTULO_DO_MOTIVO_DE_RECUSA, LIMITE_DO_DETALHAMENTO_DA_RECUSA,
 } from '../domain/vestigio.js';
 import { sha256DeObjeto, sha256Hex } from '../crypto/hash.js';
-import { pode, podeUsuario, sujeitoAVinculo, decisaoDeDestinacao, decisaoDeRevogacao, CARGOS } from '../policy.js';
+import { pode, podeUsuario, sujeitoAVinculo, decisaoDeDestinacao, decisaoDeRevogacao, perfisDeDestinoDe, CARGOS } from '../policy.js';
 import { errosDaSaida, saidaNormalizada, errosDaChegada, chegadaNormalizada } from '../domain/transporte.js';
 import { normalizarAtributos, camposDoTipo } from '../domain/atributos.js';
 
@@ -168,6 +168,7 @@ const comandos = {
     exigir(destino, 'Selecione o destinatário.');
     exigir(destino.id !== ator.id, 'O destino deve ser diferente da origem.');
     exigir(pode(destino.perfil, 'receber'), 'O destinatário precisa ter perfil de recebimento.');
+    exigir(perfisDeDestinoDe(ator).includes(destino.perfil), 'Este perfil só envia à Central de Custódia.');
     const novoEstado = transitar(vestigio.estado, ESTADOS.EM_TRANSPORTE);
     const transferencia = { origemId: ator.id, destinoId, registradaPor: ator.id, em, estadoAnterior: vestigio.estado };
     if (transporte !== undefined) exigir(Object.keys(errosDaSaida(transporte, Date.parse(em))).length === 0, 'Dados de transporte inválidos.');

@@ -60,7 +60,10 @@ test('MP encaminha o que cadastrou à Central, que recebe; o MP não executa os 
     await api.drenar();
 
     const destinatarios = (await api.chamar('GET', '/api/destinatarios', { cookie: c.mp })).corpo.destinatarios.map((d) => d.id).sort();
-    assert.deepEqual(destinatarios, [idDe(api, 'u-central'), idDe(api, 'u-perito')].sort());
+    // Delegado > Transporte > Custódia (27/11): o MP só vê e só envia à Central, nunca ao Perito.
+    assert.deepEqual(destinatarios, [idDe(api, 'u-central')]);
+    const aoPerito = await enviar(api, c.mp, vestigio.id, { tipo: 'transferir', destinoId: idDe(api, 'u-perito') });
+    assert.deepEqual(resumo(aoPerito), [422, 'DESTINO_INVALIDO']);
     assert.deepEqual(resumo(await api.chamar('GET', '/api/destinatarios', { cookie: c.juiz })), [403, 'CARGO_SEM_PERMISSAO']);
     assert.deepEqual(resumo(await enviar(api, c.juiz, vestigio.id, { tipo: 'transferir', destinoId: idDe(api, 'u-central') })), [403, 'CARGO_SEM_PERMISSAO']);
 

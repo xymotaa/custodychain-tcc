@@ -21,7 +21,7 @@
 
 const crypto = require('node:crypto');
 const { requisicaoInvalida, conflito, ErroAplicacao } = require('../domain/erros');
-const { exigirPermissao, pode } = require('../domain/permissoes');
+const { exigirPermissao, pode, perfisDeDestinoDe } = require('../domain/permissoes');
 const { perfilParaFrontend } = require('../domain/perfis');
 const { ESTADOS_DO_VESTIGIO: E, podeTransitar, estadoAposRecebimento, ehEntradaInicial } = require('../domain/estadosDoVestigio');
 const { calcularHashDoVestigio } = require('../domain/hashVestigio');
@@ -46,7 +46,6 @@ const JUSTIFICATIVA_MINIMA = 10;
 const LIMITE_CONCLUSAO = 5000;
 const ERRNO_DUPLICADO = 'ER_DUP_ENTRY';
 const LIMITE_OBSERVACAO = 2000;
-const PERFIS_DESTINATARIOS = ['CUSTODIA', 'PERITO'];
 const LIMITE_DOCUMENTO_DE_ENCERRAMENTO = 60;
 const LIMITE_LOCAL_DA_DESTINACAO = 200;
 const TIPO_QUE_EXIGE_OBSERVACAO = 'OUTROS';
@@ -180,6 +179,9 @@ function criarCasosDeUsoDeCustodia({
     if (destinoId === ator.id) throw requisicaoInvalida('O destino deve ser diferente da origem.');
     const destino = await unidade.intervenientes.buscarPorId(destinoId);
     if (!destino || !pode(destino, 'receber')) throw new ErroAplicacao(422, 'DESTINO_INVALIDO', 'O destinatário precisa ter perfil de recebimento.');
+    if (!perfisDeDestinoDe(ator).includes(destino.perfilCodigo)) {
+      throw new ErroAplicacao(422, 'DESTINO_INVALIDO', 'Este perfil só envia à Central de Custódia.');
+    }
     const credencial = await unidade.intervenientes.buscarCredencialDePermissaoVigente(destino.id);
     const apto = destino.situacao === 'ATIVO' && destino.identidadeEstado === 'ATIVA'
       && credencial && credencial.validaAte.getTime() > agora().getTime();
@@ -499,7 +501,7 @@ function criarCasosDeUsoDeCustodia({
   /** Candidatos a destinatário de uma remessa (T-05): só quem pode transferir os vê. */
   async function listarDestinatarios({ ator }) {
     exigirPermissao(ator, 'movimentar');
-    const aptos = await unidade.intervenientes.listarAptosPorPerfis({ perfisCodigos: PERFIS_DESTINATARIOS, agora: agora() });
+    const aptos = await unidade.intervenientes.listarAptosPorPerfis({ perfisCodigos: perfisDeDestinoDe(ator), agora: agora() });
     return aptos
       .filter((usuario) => usuario.id !== ator.id && pode(usuario, 'receber'))
       .map((usuario) => ({ id: usuario.id, nome: usuario.nome, perfil: perfilParaFrontend(usuario.perfilCodigo) }));

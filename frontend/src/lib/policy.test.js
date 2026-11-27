@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PERFIS as P, CARGOS as C, menuDoPerfil, pode, podeUsuario, pendenciasDoUsuario, podeDecidirDestinacao, podeRevogarDestinacao, rotuloDoUsuario, sujeitoAVinculo,
-  permiteRota, ROTAS, ACOES_POR_CARGO, TIPOS_QUE_O_DELEGADO_DETERMINA, decisaoDeDestinacao, destinacaoAutorizada,
+  permiteRota, ROTAS, ACOES_POR_CARGO, perfisDeDestinoDe, TIPOS_QUE_O_DELEGADO_DETERMINA, decisaoDeDestinacao, destinacaoAutorizada,
 } from './policy.js';
 
 const caminhos = (perfil, cargo) => menuDoPerfil({ perfil, ...(cargo ? { cargo } : {}) }).map((i) => i.caminho);
@@ -178,4 +178,11 @@ test('T-08: relatórios para Admin, Central, Perito e Externo; o Coletor não os
   assert.deepEqual(Object.values(P).filter((p) => pode(p, 'gerarRelatorio')).sort(), [P.ADMINISTRADOR, P.CENTRAL, P.PERITO, P.EXTERNO].sort());
   for (const perfil of [P.ADMINISTRADOR, P.CENTRAL, P.PERITO, P.EXTERNO]) assert.ok(caminhos(perfil).includes('/relatorios'), perfil);
   assert.ok(!caminhos(P.COLETOR).includes('/relatorios'));
+});
+
+test('Delegado > Transporte > Custódia: Delegado e MP só enviam à Central; os demais, a quem recebe', () => {
+  assert.deepEqual(perfisDeDestinoDe({ perfil: P.COLETOR, cargo: C.DELEGADO }), [P.CENTRAL]);
+  assert.deepEqual(perfisDeDestinoDe({ perfil: P.EXTERNO, cargo: C.MINISTERIO_PUBLICO }), [P.CENTRAL]);
+  assert.deepEqual(perfisDeDestinoDe({ perfil: P.COLETOR }), [P.CENTRAL, P.PERITO]);
+  assert.deepEqual(perfisDeDestinoDe({ perfil: P.PERITO }), [P.CENTRAL, P.PERITO]);
 });

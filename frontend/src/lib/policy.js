@@ -71,6 +71,16 @@ export const ACOES_POR_CARGO = Object.freeze({
 
 export const pode = (perfil, acao) => Boolean(ACOES[acao]?.includes(perfil));
 
+/**
+ * Perfis que podem receber o que o usuário envia (espelho de perfisDeDestinoDe da API; regra do coorientador, 27/11/2026:
+ * Delegado > Transporte > Custódia). O Delegado e o Ministério Público só enviam à Central; os demais, a quem recebe.
+ */
+export function perfisDeDestinoDe(usuario) {
+  const soCentral = (usuario?.perfil === COLETOR && usuario.cargo === CARGOS.DELEGADO)
+    || (usuario?.perfil === EXTERNO && usuario.cargo === CARGOS.MINISTERIO_PUBLICO);
+  return soCentral ? [CENTRAL] : [CENTRAL, PERITO];
+}
+
 /** Cargos que liberam, para o perfil Externo, as ações cujo teto o inclui (espelho de CARGOS_DO_EXTERNO_POR_ACAO da API). */
 const CARGOS_DO_EXTERNO_POR_ACAO = Object.freeze({
   cadastrar: [CARGOS.MINISTERIO_PUBLICO],

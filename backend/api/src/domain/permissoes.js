@@ -51,6 +51,16 @@ const cargoLiberaAcao = (ator, acao) => {
 /** Perfil (teto) E cargo, sem lançar: usada onde a ação só decide um acesso (ex.: enviar anexo). */
 const podeComCargo = (ator, acao) => pode(ator, acao) && cargoLiberaAcao(ator, acao);
 
+/**
+ * Destino das remessas (regra do coorientador, 27/11/2026: Delegado > Transporte > Custódia). O Delegado e o Ministério Público
+ * só enviam à Central de Custódia, nunca ao Perito; os demais que movimentam (Agente coletor, Central, Perito) mantêm o conjunto
+ * de quem recebe. Regra só da API (o chaincode ainda aceita qualquer destino que receba).
+ */
+const PERFIS_QUE_RECEBEM = Object.freeze(['CUSTODIA', 'PERITO']);
+const ehDelegadoOuMinisterioPublico = (ator) => (ator?.perfilCodigo === 'COLETOR' && ator.cargo === CARGOS.DELEGADO)
+  || (ator?.perfilCodigo === 'EXTERNO' && ator.cargo === CARGOS.MINISTERIO_PUBLICO);
+const perfisDeDestinoDe = (ator) => (ehDelegadoOuMinisterioPublico(ator) ? ['CUSTODIA'] : [...PERFIS_QUE_RECEBEM]);
+
 function exigirPermissao(ator, acao) {
   if (!pode(ator, acao)) throw acessoNegado();
   if (!cargoLiberaAcao(ator, acao)) {
@@ -58,4 +68,4 @@ function exigirPermissao(ator, acao) {
   }
 }
 
-module.exports = { ACOES_POR_PERFIL, ACOES_POR_CARGO, CARGOS_DO_EXTERNO_POR_ACAO, pode, podeComCargo, exigirPermissao };
+module.exports = { ACOES_POR_PERFIL, ACOES_POR_CARGO, CARGOS_DO_EXTERNO_POR_ACAO, pode, podeComCargo, exigirPermissao, perfisDeDestinoDe };

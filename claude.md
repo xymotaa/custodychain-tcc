@@ -28,6 +28,9 @@ A especificação normativa original é o **documento técnico v3.0 (23/09/2026)
 - **Como subir:** `./custody.sh up` (precisa da rede Fabric de pé; se os contêineres só estiverem parados, `docker start` por nome: ca_orderer ca_org1 ca_org2 orderer.example.com peer0.org1.example.com peer0.org2.example.com) e, em `frontend/`, `VITE_DATA_MODE=api npm run dev`. Em terminal fish, use `bash` para comandos com `read -rsp`. Senhas o usuário digita; nunca pedir nem imprimir.
 - **Preferências do usuário:** respostas diretas em português; para tarefas de documentação, fazer sem executar subagentes; o que for só "documentar" não vira código.
 
+## Regras só na API (fila para o chaincode)
+- **Toda regra de negócio nova que for implementada só na API, no frontend ou no mock, e que o chaincode não imponha, deve ser acrescentada no mesmo dia em `docs/spec-chaincode-regras-pendentes.md`.** Essa lista é a entrada do próximo `deploy-cc` (um só deploy, fora da rede da demonstração, decisão D-2). Ao fim de cada tarefa que crie uma regra assim, atualizar o documento antes de dar a tarefa por encerrada.
+
 ## Origem e atribuição
 - É um repositório **independente** (não é fork), criado a partir do clone de `leandroloffi/CustodyChain` (tese de doutorado de Leandro Loffi, UFSC, 2025).
 - O Loffi autorizou **cópia e alteração em 23/09/2026**, com a **única condição de citar o trabalho**. Ele registrou que o repositório público **não integra o resultado do doutorado dele**.
