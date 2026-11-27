@@ -33,6 +33,7 @@
     { chave: 'tipo', rotulo: 'Tipo' },
     { chave: 'processoId', rotulo: 'Processo' },
     { chave: 'estado', rotulo: 'Estado' },
+    { chave: 'verificar', rotulo: 'Verificação', largura: '10rem' },
   ];
 
   const ROTULO_ACAO = { armazenar: 'Armazenar' };
@@ -131,11 +132,9 @@
         {#snippet celula(v, coluna)}
           {#if coluna.chave === 'estado'}<StatusBadge estado={v.estado} />
           {:else if coluna.chave === 'processoId'}{pseudonimoDe(v.processoId)}
+          {:else if coluna.chave === 'verificar'}<a href={`#/verificador/${v.id}`} class="flex h-8 w-full items-center justify-center gap-1.5 rounded border border-border bg-surface px-3 text-sm font-medium text-text no-underline hover:bg-surface-2 hover:no-underline"><Icon nome="shield-check" tamanho={16} />Verificar</a>
           {:else if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span>{#if v.simulado}<span class="ml-2"><SimuladoBadge /></span>{:else if v.ancoragem && v.ancoragem !== 'ANCORADO'}<span class="ml-2 text-xs text-warning">{rotuloAncoragem(v.ancoragem)}</span>{/if}
           {:else}{v[coluna.chave]}{/if}
-        {/snippet}
-        {#snippet acoes(v)}
-          <a href={`#/verificador/${v.id}`} class="inline-flex h-9 items-center gap-2 rounded border border-border bg-surface px-3 text-sm font-medium text-text no-underline hover:bg-surface-2 hover:no-underline"><Icon nome="shield-check" tamanho={16} />Verificar</a>
         {/snippet}
       </DataTable>
     {/if}

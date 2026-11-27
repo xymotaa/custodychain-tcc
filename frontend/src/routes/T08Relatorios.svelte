@@ -7,6 +7,7 @@
   import Card from '../lib/ui/Card.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Select from '../lib/ui/Select.svelte';
+  import DataTable from '../lib/ui/DataTable.svelte';
   import Skeleton from '../lib/ui/Skeleton.svelte';
   import ErrorState from '../lib/ui/ErrorState.svelte';
   import EmptyState from '../lib/ui/EmptyState.svelte';
@@ -27,6 +28,14 @@
   let { params = {} } = $props();
 
   const contexto = criarCarga(carregarVestigiosComContexto);
+
+  const colunasComprovantes = [
+    { chave: 'rotuloRE', rotulo: 'Rótulo (RE)' },
+    { chave: 'tipo', rotulo: 'Tipo' },
+    { chave: 'processo', rotulo: 'Procedimento' },
+    { chave: 'estado', rotulo: 'Estado' },
+    { chave: 'comprovante', rotulo: 'Comprovante', largura: '12rem' },
+  ];
 
   // ---- relatório do processo
   let processoId = $state('');
@@ -256,14 +265,15 @@
         {#if visiveis.length === 0}
           <div class="p-3"><EmptyState icone="package" titulo={processoId ? 'Nenhum vestígio neste processo' : 'Nenhum vestígio registrado'} descricao="Os comprovantes aparecem depois do cadastro de um vestígio." /></div>
         {:else}
-          <ul class="divide-y divide-border">
-            {#each visiveis as v (v.id)}
-              <li class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                <span><span class="font-mono text-xs">{v.rotuloRE}</span> <span class="text-muted">· {v.tipo} · {pseudonimoDe(v.processoId)}</span></span>
-                <span class="flex items-center gap-4"><StatusBadge estado={v.estado} /><Button variante="secundaria" tamanho="sm" icone="file" onclick={() => navegar(`/relatorios/vestigio/${v.id}`)}>Ver comprovante</Button></span>
-              </li>
-            {/each}
-          </ul>
+          <DataTable colunas={colunasComprovantes} linhas={visiveis} rotuloTabela="Comprovante por vestígio" moldura={false}>
+            {#snippet celula(v, coluna)}
+              {#if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span>
+              {:else if coluna.chave === 'processo'}{pseudonimoDe(v.processoId)}
+              {:else if coluna.chave === 'estado'}<StatusBadge estado={v.estado} />
+              {:else if coluna.chave === 'comprovante'}<Button variante="secundaria" tamanho="sm" icone="file" classe="w-full" onclick={() => navegar(`/relatorios/vestigio/${v.id}`)}>Ver comprovante</Button>
+              {:else}{v[coluna.chave]}{/if}
+            {/snippet}
+          </DataTable>
         {/if}
       </Card>
     </div>
