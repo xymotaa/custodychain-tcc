@@ -20,6 +20,13 @@
     ['conclusao', 'Conclusão'],
     ['autorizacao', 'Autorização'],
   ];
+
+  /** Linhas de largura total da tabela do evento: motivos, justificativa, lacre etc., só as que existem. */
+  const detalhesDoEvento = (evento) =>
+    DETALHES.filter(([campo]) => evento.detalhes?.[campo]).map(([campo, rotulo]) => {
+      const valor = evento.detalhes[campo];
+      return { rotulo, valor: Array.isArray(valor) ? valor.join('; ') : valor };
+    });
 </script>
 
 <ol class="relative space-y-5">
@@ -48,11 +55,9 @@
           {#if evento.de}<StatusBadge estado={evento.de} /><Icon nome="arrow-right" tamanho={14} classe="text-muted" />{/if}
           <StatusBadge estado={evento.para} />
         </div>
-        {#each DETALHES as [campo, rotulo]}
-          {#if evento.detalhes?.[campo]}<p class="mt-2 break-words rounded bg-surface-2 px-2 py-1 text-sm text-text"><span class="text-muted">{rotulo}:</span> {Array.isArray(evento.detalhes[campo]) ? evento.detalhes[campo].join('; ') : evento.detalhes[campo]}</p>{/if}
-        {/each}
         <div class="mt-2">
           <TabelaDePares
+            inicio={detalhesDoEvento(evento)}
             pares={evento.detalhes?.transporte ? linhasDoTransporte(evento.detalhes.transporte).map(([rotulo, valor]) => ({ rotulo, valor })) : []}
             extras={[{ rotulo: 'Hash', hash: evento.hash }]}
             rotuloTabela="Dados do evento"

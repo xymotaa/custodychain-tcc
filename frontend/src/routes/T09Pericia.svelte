@@ -12,6 +12,7 @@
   import ErrorState from '../lib/ui/ErrorState.svelte';
   import EmptyState from '../lib/ui/EmptyState.svelte';
   import DataTable from '../lib/ui/DataTable.svelte';
+  import { LARGURA_ACAO } from '../lib/ui/tabela.js';
   import StatusBadge from '../lib/ui/StatusBadge.svelte';
   import SimuladoBadge from '../lib/ui/SimuladoBadge.svelte';
   import AtributosDoVestigio from '../lib/ui/AtributosDoVestigio.svelte';
@@ -36,6 +37,7 @@
     { chave: 'tipo', rotulo: 'Tipo' },
     { chave: 'processoId', rotulo: 'Processo' },
     { chave: 'estado', rotulo: 'Estado' },
+    { chave: 'abrir', rotulo: 'Perícia', largura: LARGURA_ACAO },
   ];
   const meus = (vestigios) => vestigios.filter((v) => ESTADOS_DA_PERICIA.includes(v.estado) && v.responsavelId === $sessao.id);
 
@@ -168,12 +170,10 @@
         <DataTable {colunas} linhas={meusVestigios} rotuloTabela="Vestígios sob custódia do perito" moldura={false}>
           {#snippet celula(v, coluna)}
             {#if coluna.chave === 'estado'}<StatusBadge estado={v.estado} />
+            {:else if coluna.chave === 'abrir'}<Button icone="flask" classe="w-full" href={`#/pericia/${v.id}`}>Abrir</Button>
             {:else if coluna.chave === 'processoId'}{pseudonimoDe(v.processoId)}
             {:else if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span>{#if v.simulado}<span class="ml-2"><SimuladoBadge /></span>{/if}
             {:else}{v[coluna.chave]}{/if}
-          {/snippet}
-          {#snippet acoes(v)}
-            <a href={`#/pericia/${v.id}`} class="inline-flex h-9 items-center gap-2 rounded border border-border bg-surface px-3 text-sm font-medium text-text no-underline hover:bg-surface-2 hover:no-underline"><Icon nome="flask" tamanho={16} />Abrir</a>
           {/snippet}
         </DataTable>
       {/if}

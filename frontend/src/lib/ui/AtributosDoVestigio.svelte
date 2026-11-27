@@ -6,8 +6,8 @@
   import { listarAtributos } from '../domain/atributos.js';
   import TabelaDePares from './TabelaDePares.svelte';
 
-  let { tipo, atributos = null, titulo = '', extras = [], inicio = [] } = $props();
+  let { tipo, atributos = null, titulo = '', extras = [], inicio = [], compacta = false } = $props();
   const pares = $derived(listarAtributos(tipo, atributos));
 </script>
 
-<TabelaDePares {pares} {inicio} {extras} {titulo} rotuloTabela="Características do vestígio" />
+<TabelaDePares {pares} {inicio} {extras} {titulo} {compacta} rotuloTabela="Características do vestígio" />

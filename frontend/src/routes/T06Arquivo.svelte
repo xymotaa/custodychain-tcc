@@ -11,13 +11,17 @@
   import ErrorState from '../lib/ui/ErrorState.svelte';
   import EmptyState from '../lib/ui/EmptyState.svelte';
   import DataTable from '../lib/ui/DataTable.svelte';
+  import { listarAtributos } from '../lib/domain/atributos.js';
   import { LARGURA_ACAO } from '../lib/ui/tabela.js';
   import HashDisplay from '../lib/ui/HashDisplay.svelte';
   import SimuladoBadge from '../lib/ui/SimuladoBadge.svelte';
-  import AtributosDoVestigio from '../lib/ui/AtributosDoVestigio.svelte';
   import { criarCarga } from '../lib/ui/carga.svelte.js';
   import { consultarArquivo } from '../lib/data/index.js';
   import { navegar } from '../lib/router.js';
+
+  // Na listagem só o tipo específico (o primeiro campo do catálogo: tipo de arma, de mídia, de aparelho...); o conjunto completo
+  // das características fica no Verificador e nos comprovantes.
+  const tipoEspecifico = (v) => listarAtributos(v.tipo, v.atributos)[0] ?? null;
 
   const colunas = [
     { chave: 'rotuloRE', rotulo: 'Rótulo (RE)' },
@@ -89,11 +93,11 @@
     {:else if carga.dados.itens.length === 0}
       <div class="p-3"><EmptyState icone="archive" titulo="Nenhum vestígio armazenado encontrado" descricao="Ajuste os filtros ou limpe a busca." /></div>
     {:else}
-      <DataTable {colunas} linhas={carga.dados.itens} porPagina={Math.max(carga.dados.itens.length, 1)} rotuloTabela="Vestígios armazenados" moldura={false}>
+      <DataTable {colunas} linhas={carga.dados.itens} porPagina={Math.max(carga.dados.itens.length, 1)} alturaDaJanela={false} rotuloTabela="Vestígios armazenados" moldura={false}>
         {#snippet celula(v, coluna)}
           {#if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span>{#if v.simulado}<span class="ml-2"><SimuladoBadge /></span>{/if}
           {:else if coluna.chave === 'atributos'}
-            {#if v.atributos}<AtributosDoVestigio tipo={v.tipo} atributos={v.atributos} />{:else}<span class="text-muted">Nenhuma</span>{/if}
+            {#if tipoEspecifico(v)}<span class="text-muted">{tipoEspecifico(v).rotulo}:</span> <span class="font-medium">{tipoEspecifico(v).valor}</span>{:else}<span class="text-muted">Nenhuma</span>{/if}
           {:else if coluna.chave === 'verificar'}<Button icone="shield-check" classe="w-full whitespace-nowrap" onclick={() => navegar(`/verificador/${v.id}`)}>Verificar</Button>
           {:else if coluna.chave === 'hashVestigio'}<HashDisplay hash={v.hashVestigio} />
           {:else if coluna.chave === 'anexo'}
