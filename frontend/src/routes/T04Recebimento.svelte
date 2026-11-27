@@ -10,6 +10,7 @@
   import ErrorState from '../lib/ui/ErrorState.svelte';
   import EmptyState from '../lib/ui/EmptyState.svelte';
   import DataTable from '../lib/ui/DataTable.svelte';
+  import { LARGURA_ACAO } from '../lib/ui/tabela.js';
   import StatusBadge from '../lib/ui/StatusBadge.svelte';
   import SimuladoBadge from '../lib/ui/SimuladoBadge.svelte';
   import AtributosDoVestigio from '../lib/ui/AtributosDoVestigio.svelte';
@@ -34,8 +35,8 @@
     { chave: 'origem', rotulo: 'Origem' },
     { chave: 'enviadoEm', rotulo: 'Enviado em' },
     { chave: 'estado', rotulo: 'Estado' },
-    { chave: 'aceitar', rotulo: 'Aceitar', largura: '12rem' },
-    { chave: 'recusar', rotulo: 'Recusar', largura: '12rem' },
+    { chave: 'aceitar', rotulo: 'Aceitar', largura: '14rem' },
+    { chave: 'recusar', rotulo: 'Recusar', largura: LARGURA_ACAO },
   ];
 
   const DETALHAMENTO_DE_LACRE_DIVERGENTE = 'O lacre informado na conferência não confere com o registrado.';
@@ -188,7 +189,7 @@
           {#if coluna.chave === 'origem'}{nomeDe(v.transferencia.origemId)}
           {:else if coluna.chave === 'enviadoEm'}{formatarDataHora(v.transferencia.em)}
           {:else if coluna.chave === 'estado'}<StatusBadge estado={v.estado} />{#if v.simulado}<span class="ml-2"><SimuladoBadge /></span>{/if}
-          {:else if coluna.chave === 'aceitar'}<Button tamanho="sm" icone="check" classe="w-full" onclick={() => abrir('aceitar', v)}>Conferir e aceitar</Button>
+          {:else if coluna.chave === 'aceitar'}<Button tamanho="sm" icone="check" classe="w-full whitespace-nowrap" onclick={() => abrir('aceitar', v)}>Conferir e aceitar</Button>
           {:else if coluna.chave === 'recusar'}<Button tamanho="sm" variante="perigo" classe="w-full" onclick={() => abrir('recusar', v)}>Recusar</Button>
           {:else if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span>
           {:else}{v[coluna.chave]}{/if}

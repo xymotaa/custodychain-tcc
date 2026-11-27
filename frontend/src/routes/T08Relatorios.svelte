@@ -8,6 +8,7 @@
   import Button from '../lib/ui/Button.svelte';
   import Select from '../lib/ui/Select.svelte';
   import DataTable from '../lib/ui/DataTable.svelte';
+  import { LARGURA_ACAO } from '../lib/ui/tabela.js';
   import Skeleton from '../lib/ui/Skeleton.svelte';
   import ErrorState from '../lib/ui/ErrorState.svelte';
   import EmptyState from '../lib/ui/EmptyState.svelte';
@@ -34,7 +35,7 @@
     { chave: 'tipo', rotulo: 'Tipo' },
     { chave: 'processo', rotulo: 'Procedimento' },
     { chave: 'estado', rotulo: 'Estado' },
-    { chave: 'comprovante', rotulo: 'Comprovante', largura: '12rem' },
+    { chave: 'comprovante', rotulo: 'Comprovante', largura: '14rem' },
   ];
 
   // ---- relatório do processo
@@ -270,7 +271,7 @@
               {#if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span>
               {:else if coluna.chave === 'processo'}{pseudonimoDe(v.processoId)}
               {:else if coluna.chave === 'estado'}<StatusBadge estado={v.estado} />
-              {:else if coluna.chave === 'comprovante'}<Button variante="secundaria" tamanho="sm" icone="file" classe="w-full" onclick={() => navegar(`/relatorios/vestigio/${v.id}`)}>Ver comprovante</Button>
+              {:else if coluna.chave === 'comprovante'}<Button variante="secundaria" tamanho="sm" icone="file" classe="w-full whitespace-nowrap" onclick={() => navegar(`/relatorios/vestigio/${v.id}`)}>Ver comprovante</Button>
               {:else}{v[coluna.chave]}{/if}
             {/snippet}
           </DataTable>

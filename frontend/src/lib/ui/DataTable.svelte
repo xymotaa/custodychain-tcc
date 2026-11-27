@@ -45,7 +45,7 @@
       {#each visiveis as linha (linha[chave])}
         <tr class="hover:bg-surface-2/60">
           {#each colunas as coluna (coluna.chave)}<td class="border border-border px-3 py-2 align-middle">{@render valor(linha, coluna)}</td>{/each}
-          {#if acoes}<td class="border border-border px-3 py-1.5 text-right"><div class="flex justify-end gap-2">{@render acoes(linha)}</div></td>{/if}
+          {#if acoes}<td class="border border-border px-3 py-1.5 text-right"><div class="flex justify-end gap-2 [&>*]:min-w-[8rem]">{@render acoes(linha)}</div></td>{/if}
         </tr>
       {/each}
     </tbody>

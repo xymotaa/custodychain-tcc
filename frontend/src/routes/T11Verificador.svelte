@@ -8,6 +8,7 @@
   import ErrorState from '../lib/ui/ErrorState.svelte';
   import EmptyState from '../lib/ui/EmptyState.svelte';
   import DataTable from '../lib/ui/DataTable.svelte';
+  import { LARGURA_ACAO } from '../lib/ui/tabela.js';
   import StatusBadge from '../lib/ui/StatusBadge.svelte';
   import SimuladoBadge from '../lib/ui/SimuladoBadge.svelte';
   import AtributosDoVestigio from '../lib/ui/AtributosDoVestigio.svelte';
@@ -33,7 +34,7 @@
     { chave: 'tipo', rotulo: 'Tipo' },
     { chave: 'processoId', rotulo: 'Processo' },
     { chave: 'estado', rotulo: 'Estado' },
-    { chave: 'verificar', rotulo: 'Verificação', largura: '10rem' },
+    { chave: 'verificar', rotulo: 'Verificação', largura: LARGURA_ACAO },
   ];
 
   const ROTULO_ACAO = { armazenar: 'Armazenar' };
@@ -132,7 +133,7 @@
         {#snippet celula(v, coluna)}
           {#if coluna.chave === 'estado'}<StatusBadge estado={v.estado} />
           {:else if coluna.chave === 'processoId'}{pseudonimoDe(v.processoId)}
-          {:else if coluna.chave === 'verificar'}<a href={`#/verificador/${v.id}`} class="flex h-8 w-full items-center justify-center gap-1.5 rounded border border-border bg-surface px-3 text-sm font-medium text-text no-underline hover:bg-surface-2 hover:no-underline"><Icon nome="shield-check" tamanho={16} />Verificar</a>
+          {:else if coluna.chave === 'verificar'}<Button variante="secundaria" icone="shield-check" classe="w-full" href={`#/verificador/${v.id}`}>Verificar</Button>
           {:else if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span>{#if v.simulado}<span class="ml-2"><SimuladoBadge /></span>{:else if v.ancoragem && v.ancoragem !== 'ANCORADO'}<span class="ml-2 text-xs text-warning">{rotuloAncoragem(v.ancoragem)}</span>{/if}
           {:else}{v[coluna.chave]}{/if}
         {/snippet}

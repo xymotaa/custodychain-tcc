@@ -11,6 +11,7 @@
   import ErrorState from '../lib/ui/ErrorState.svelte';
   import EmptyState from '../lib/ui/EmptyState.svelte';
   import DataTable from '../lib/ui/DataTable.svelte';
+  import { LARGURA_ACAO } from '../lib/ui/tabela.js';
   import HashDisplay from '../lib/ui/HashDisplay.svelte';
   import SimuladoBadge from '../lib/ui/SimuladoBadge.svelte';
   import AtributosDoVestigio from '../lib/ui/AtributosDoVestigio.svelte';
@@ -26,6 +27,7 @@
     { chave: 'responsavelNome', rotulo: 'Responsável' },
     { chave: 'hashVestigio', rotulo: 'Hash do vestígio' },
     { chave: 'anexo', rotulo: 'Anexo' },
+    { chave: 'verificar', rotulo: 'Verificação', largura: LARGURA_ACAO },
   ];
 
   let hash = $state('');
@@ -87,18 +89,16 @@
     {:else if carga.dados.itens.length === 0}
       <div class="p-3"><EmptyState icone="archive" titulo="Nenhum vestígio armazenado encontrado" descricao="Ajuste os filtros ou limpe a busca." /></div>
     {:else}
-      <DataTable {colunas} linhas={carga.dados.itens} rotuloTabela="Vestígios armazenados" moldura={false}>
+      <DataTable {colunas} linhas={carga.dados.itens} porPagina={Math.max(carga.dados.itens.length, 1)} rotuloTabela="Vestígios armazenados" moldura={false}>
         {#snippet celula(v, coluna)}
           {#if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span>{#if v.simulado}<span class="ml-2"><SimuladoBadge /></span>{/if}
           {:else if coluna.chave === 'atributos'}
             {#if v.atributos}<AtributosDoVestigio tipo={v.tipo} atributos={v.atributos} />{:else}<span class="text-muted">Nenhuma</span>{/if}
+          {:else if coluna.chave === 'verificar'}<Button variante="secundaria" icone="shield-check" classe="w-full whitespace-nowrap" onclick={() => navegar(`/verificador/${v.id}`)}>Verificar</Button>
           {:else if coluna.chave === 'hashVestigio'}<HashDisplay hash={v.hashVestigio} />
           {:else if coluna.chave === 'anexo'}
             {#if v.anexo}<span class="inline-flex max-w-full items-center gap-2 align-middle"><HashDisplay hash={v.anexo.sha256} /><span class="max-w-40 truncate text-xs text-muted" title={v.anexo.nome}>{v.anexo.nome}</span></span>{:else}<span class="text-muted">Sem anexo</span>{/if}
           {:else}{v[coluna.chave]}{/if}
-        {/snippet}
-        {#snippet acoes(v)}
-          <Button tamanho="sm" variante="secundaria" icone="shield-check" onclick={() => navegar(`/verificador/${v.id}`)}>Verificar</Button>
         {/snippet}
       </DataTable>
       <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2 text-xs text-muted">

@@ -9,6 +9,7 @@
   import StatusBadge from '../lib/ui/StatusBadge.svelte';
   import SimuladoBadge from '../lib/ui/SimuladoBadge.svelte';
   import DataTable from '../lib/ui/DataTable.svelte';
+  import { LARGURA_ACAO } from '../lib/ui/tabela.js';
   import { criarCarga } from '../lib/ui/carga.svelte.js';
   import { carregarVestigiosComContexto } from '../lib/data/consultas.js';
   import { ESTADOS } from '../lib/domain/estados.js';
@@ -26,6 +27,12 @@
     { chave: 'responsavelId', rotulo: 'Responsável' },
     { chave: 'simulado', rotulo: 'Origem' },
   ];
+  const colunasPendencias = [
+    { chave: 'rotulo', rotulo: 'Pendência' },
+    { chave: 'quantidade', rotulo: 'Quantidade', largura: '7rem' },
+    { chave: 'abrir', rotulo: 'Ação', largura: '8rem' },
+  ];
+  const colunaVerificar = { chave: 'verificar', rotulo: 'Verificação', largura: LARGURA_ACAO };
 
   const contagem = (vestigios, estado) => vestigios.filter((v) => v.estado === estado).length;
   const pendencias = $derived(carga.dados ? pendenciasDoUsuario($sessao, carga.dados.vestigios) : []);
@@ -54,17 +61,13 @@
       {#if comPendencia.length === 0}
         <div class="p-3"><EmptyState icone="check" titulo="Nenhuma pendência" descricao="Não há itens aguardando ação do seu perfil neste momento." /></div>
       {:else}
-        <ul class="divide-y divide-border">
-          {#each comPendencia as pendencia (pendencia.rotulo)}
-            <li class="flex items-center justify-between gap-3 px-3 py-2">
-              <span>{pendencia.rotulo}</span>
-              <span class="flex items-center gap-4">
-                <span class="font-semibold tabular-nums">{pendencia.vestigios.length}</span>
-                <a href={`#${pendencia.caminho}`}>Abrir</a>
-              </span>
-            </li>
-          {/each}
-        </ul>
+        <DataTable colunas={colunasPendencias} linhas={comPendencia} chave="rotulo" rotuloTabela="Pendências do seu perfil" moldura={false} alturaDaJanela={false} porPagina={comPendencia.length}>
+          {#snippet celula(pendencia, coluna)}
+            {#if coluna.chave === 'quantidade'}<span class="font-semibold tabular-nums">{pendencia.vestigios.length}</span>
+            {:else if coluna.chave === 'abrir'}<Button variante="secundaria" classe="w-full" href={`#${pendencia.caminho}`}>Abrir</Button>
+            {:else}{pendencia.rotulo}{/if}
+          {/snippet}
+        </DataTable>
       {/if}
     </Card>
 
@@ -83,17 +86,15 @@
       {#if vestigios.length === 0}
         <div class="p-3"><EmptyState titulo="Nenhum vestígio registrado" descricao="Os vestígios cadastrados aparecerão aqui." /></div>
       {:else}
-        <DataTable {colunas} linhas={vestigios} rotuloTabela="Vestígios registrados" moldura={false}>
+        <DataTable colunas={podeVerificar ? [...colunas, colunaVerificar] : colunas} linhas={vestigios} rotuloTabela="Vestígios registrados" moldura={false}>
           {#snippet celula(v, coluna)}
             {#if coluna.chave === 'estado'}<StatusBadge estado={v.estado} />{#if destinacaoAutorizada(v)}<span class="ml-2 whitespace-nowrap text-xs text-warning" title="A autoridade determinou a destinação; a Central ainda vai executá-la.">Destinação autorizada</span>{/if}
             {:else if coluna.chave === 'processoId'}{pseudonimoDe(v.processoId)}
             {:else if coluna.chave === 'responsavelId'}{nomeDe(v.responsavelId)}
             {:else if coluna.chave === 'simulado'}{#if v.simulado}<SimuladoBadge />{:else}{rotuloAncoragem(v.ancoragem)}{/if}
+            {:else if coluna.chave === 'verificar'}<Button variante="secundaria" classe="w-full" href={`#/verificador/${v.id}`}>Verificar</Button>
             {:else if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span>
             {:else}{v[coluna.chave]}{/if}
-          {/snippet}
-          {#snippet acoes(v)}
-            {#if podeVerificar}<Button tamanho="sm" variante="secundaria" onclick={() => (location.hash = `#/verificador/${v.id}`)}>Verificar</Button>{/if}
           {/snippet}
         </DataTable>
       {/if}
