@@ -1,0 +1,103 @@
+{
+  "versao": 1,
+  "carimbo": "20261127-161124",
+  "tipo": "latencia",
+  "situacao": "COMPLETA",
+  "motivosDeIncompletude": [],
+  "iniciadaEm": "2026-11-27T16:11:24.776Z",
+  "finalizadaEm": "2026-11-27T16:19:43.956Z",
+  "alturas": {
+    "canalDeBenchmark": {
+      "nome": "benchchannel",
+      "antes": 15,
+      "depois": 129
+    },
+    "canalPrincipal": {
+      "nome": "mychannel",
+      "antes": 3,
+      "depois": 3
+    }
+  },
+  "crescimentoDoLedger": {
+    "blocos": 114,
+    "transacoes": 451,
+    "bytesTotais": 3696708,
+    "bytesPorBloco": 32427.263157894737,
+    "bytesPorTransacao": 7880.115299334811,
+    "contagemPorCodigo": {
+      "VALID": 451
+    }
+  },
+  "ambiente": {
+    "cpu": {
+      "modelo": "AMD EPYC 9355P 32-Core Processor",
+      "nucleos": 1
+    },
+    "memoriaGiB": 3.8,
+    "sistema": "Linux 6.8.0-151-generic (x64)",
+    "node": "v22.23.5",
+    "docker": "Docker version 29.1.3, build 29.1.3-0ubuntu3~24.04.2",
+    "fabric": "3.1.5",
+    "fabricCa": "1.5.12",
+    "batchTimeout": "2s",
+    "commit": "indisponível",
+    "arvoreLimpa": false,
+    "caliper": "0.7.1",
+    "fabricGateway": "1.7.1",
+    "grpcJs": "1.13.1",
+    "chaincode": {
+      "nome": "custodychain",
+      "versao": "1.0-154185118b2b",
+      "sequencia": 1,
+      "canal": "benchchannel"
+    },
+    "orderer": {
+      "nosRaft": 1,
+      "smartBft": false
+    },
+    "maxMessageCount": "10",
+    "discoDoDocker": "/var/lib/docker",
+    "outrosConteineres": 0
+  },
+  "rodadas": [
+    {
+      "rodada": "latencia-escrita",
+      "total": 300,
+      "janelaMs": 435821,
+      "n": 300,
+      "falhas": 0,
+      "mediana": 2040,
+      "media": 1532.2733333333333,
+      "desvioPadrao": 713.3589666780836,
+      "p95": 2064,
+      "p99": 2105,
+      "minimo": 54,
+      "maximo": 2128,
+      "vazaoTps": 0.6883559993667124,
+      "codigosDeValidacao": {
+        "VALID": 300
+      },
+      "bytesPorTransacao": 7880.173333333333
+    },
+    {
+      "rodada": "latencia-leitura",
+      "total": 300,
+      "janelaMs": 1362,
+      "n": 300,
+      "falhas": 0,
+      "mediana": 4,
+      "media": 4.87,
+      "desvioPadrao": 2.762584462002752,
+      "p95": 9,
+      "p99": 14,
+      "minimo": 2,
+      "maximo": 26,
+      "vazaoTps": 220.26431718061673,
+      "codigosDeValidacao": {
+        "NAO_CHEGOU_AO_BLOCO": 300
+      },
+      "bytesPorTransacao": null
+    }
+  ],
+  "avisos": []
+}

@@ -41,7 +41,7 @@ const descricaoDoArquivo = ({ nome, tamanho, sha256 }) => ({ nome, tamanho, sha2
 function criarContadores() {
   const grupo = () => ({ criados: 0, existentes: 0, retomados: 0 });
   return {
-    usuarios: grupo(), procedimentos: grupo(), vinculos: grupo(), vestigios: grupo(), operacoes: { confirmadas: 0 }, falhas: [],
+    usuarios: grupo(), contasReais: grupo(), procedimentos: grupo(), vinculos: grupo(), vestigios: grupo(), operacoes: { confirmadas: 0 }, falhas: [],
   };
 }
 
@@ -179,6 +179,40 @@ function criarSemeador({
     }
     await concluirPrimeiroAcesso(definicao);
     return (await como(LOGIN_DO_ADMIN, 'GET', '/api/usuarios')).corpo.usuarios.find((usuario) => usuario.login === login).id;
+  }
+
+  // ------------------------------------------------------------------------------------------------------ contas reais
+
+  const rotuloDaConta = (conta) => `conta real ${conta.login} (${conta.perfilDoArquivo}${conta.cargo ? `/${conta.cargo}` : ''})`;
+
+  /**
+   * Conta de pessoa real (opção --reais): criada pelo admin com senha PROVISÓRIA aleatória, guardada só no arquivo de credenciais.
+   * Este método NUNCA entra com a conta nem conclui a troca de senha: a pessoa define a senha definitiva no primeiro acesso.
+   * Conta que já existe não é tocada (nem a senha provisória, se houver). Devolve 'criada' | 'retomada' | 'existente'.
+   */
+  async function garantirContaReal(conta, listados) {
+    const existente = listados.find((usuario) => usuario.login === conta.login);
+    if (existente && (existente.perfil !== conta.perfil || (existente.cargo ?? null) !== conta.cargo)) {
+      throw new ErroDeSemeadura(`${rotuloDaConta(conta)}: o login já existe com outro perfil ou cargo; nada foi alterado.`);
+    }
+    const provisoria = credenciais.obterProvisoria(conta.login);
+    const ativacaoPendente = existente?.situacao === 'GERADO' && Boolean(provisoria);
+    if (existente && !ativacaoPendente) {
+      contadores.contasReais.existentes += 1;
+      registrar(`${rotuloDaConta(conta)}: já existia`);
+      return 'existente';
+    }
+    const entrada = provisoria ?? { perfil: conta.perfilDoArquivo, nome: conta.nome, senha: gerarSenha() };
+    if (!provisoria) credenciais.definirProvisoria(conta.login, entrada); // antes de criar: a senha provisória não se perde se o processo morrer
+    const criado = await como(LOGIN_DO_ADMIN, 'POST', '/api/usuarios', {
+      corpo: { login: conta.login, nome: conta.nome, perfil: conta.perfil, ...(conta.cargo ? { cargo: conta.cargo } : {}), senha: entrada.senha },
+      contexto: `criação de ${conta.login}`,
+    });
+    for (const { operationId } of criado.corpo.operacoes) await confirmar(LOGIN_DO_ADMIN, operationId);
+    const situacao = ativacaoPendente ? 'retomada' : 'criada';
+    contadores.contasReais[ativacaoPendente ? 'retomados' : 'criados'] += 1;
+    registrar(`${rotuloDaConta(conta)}: ${situacao === 'criada' ? 'criada' : 'ativação retomada'} com senha provisória (ver arquivo de credenciais)`);
+    return situacao;
   }
 
   // -------------------------------------------------------------------------------------------------------- vínculos
@@ -350,7 +384,8 @@ function criarSemeador({
     }
   }
 
-  async function semear(plano) {
+  /** @param {object[]} [contasReais] contas já validadas (contasReais.js); nenhum vínculo é concedido a elas. */
+  async function semear(plano, contasReais = []) {
     const [definicaoDoAdmin, ...demais] = plano.usuarios;
     await garantirAdministrador(definicaoDoAdmin);
 
@@ -359,6 +394,12 @@ function criarSemeador({
     for (const definicao of demais) {
       const id = await tentar(`usuário ${definicao.login}`, () => garantirUsuario(definicao, listados));
       if (id) idsDeUsuario.set(definicao.login, id);
+    }
+
+    const situacaoDasContasReais = new Map();
+    for (const conta of contasReais) {
+      const situacao = await tentar(rotuloDaConta(conta), () => garantirContaReal(conta, listados));
+      if (situacao) situacaoDasContasReais.set(conta.login, situacao);
     }
 
     const idsDeProcedimento = new Map();
@@ -375,18 +416,23 @@ function criarSemeador({
     for (const vestigio of plano.vestigios) {
       await tentar(`vestígio ${vestigio.chave}`, () => executarRoteiro(vestigio, idsDeUsuario, idsDeProcedimento, existentes));
     }
-    return relatorio(plano);
+    return relatorio(plano, contasReais, situacaoDasContasReais);
   }
 
   /** Contagens do que está no sistema agora (lido da API, não do que esta execução fez). Sem senhas. */
-  async function relatorio(plano) {
+  async function relatorio(plano, contasReais, situacaoDasContasReais) {
     const lidos = (await como(LOGIN_DO_ADMIN, 'GET', '/api/vestigios')).corpo.vestigios
       .filter((vestigio) => plano.vestigios.some((p) => p.lacre === vestigio.lacre || p.lacreNovo === vestigio.lacre));
     const contar = (chave) => lidos.reduce((total, vestigio) => ({ ...total, [vestigio[chave]]: (total[vestigio[chave]] ?? 0) + 1 }), {});
     const usuarios = (await como(LOGIN_DO_ADMIN, 'GET', '/api/usuarios')).corpo.usuarios.filter((u) => u.login.startsWith('demo.'));
     return {
-      planejado: { usuarios: plano.usuarios.length, procedimentos: plano.procedimentos.length, vinculos: plano.vinculos.length, vestigios: plano.vestigios.length },
+      planejado: { usuarios: plano.usuarios.length, contasReais: contasReais.length, procedimentos: plano.procedimentos.length, vinculos: plano.vinculos.length, vestigios: plano.vestigios.length },
       usuariosAtivos: usuarios.filter((u) => u.situacao === 'ATIVO').length,
+      // Só logins, perfis e situação: nunca nome nem senha.
+      contasReais: contasReais.filter((conta) => situacaoDasContasReais.has(conta.login)).map((conta) => ({
+        login: conta.login, perfil: conta.perfilDoArquivo, ...(conta.cargo ? { cargo: conta.cargo } : {}),
+        situacao: situacaoDasContasReais.get(conta.login), precisaDeVinculo: conta.precisaDeVinculo,
+      })),
       vestigiosPorTipo: contar('tipo'),
       vestigiosPorEstado: contar('estado'),
       estaExecucao: contadores,

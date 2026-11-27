@@ -1,0 +1,226 @@
+2026.11.27-16:28:12.041 info  [caliper] [cli-launch-manager] 	Set workspace path: /root/custodychain-tcc/backend/benchmark
+2026.11.27-16:28:12.042 info  [caliper] [cli-launch-manager] 	Set benchmark configuration path: /root/custodychain-tcc/backend/benchmark/benchmarks/latencia.yaml
+2026.11.27-16:28:12.042 info  [caliper] [cli-launch-manager] 	Set network configuration path: /root/custodychain-tcc/backend/benchmark/gerado/networkConfig.yaml
+2026.11.27-16:28:12.042 info  [caliper] [cli-launch-manager] 	Set SUT type: fabric
+2026.11.27-16:28:12.071 info  [caliper] [benchmark-validator] 	No observer specified, will default to `none`
+2026.11.27-16:28:12.071 info  [caliper] [caliper-engine] 	Starting benchmark flow
+2026.11.27-16:28:12.071 info  [caliper] [caliper-engine] 	Skipping start commands due to benchmark flow conditioning
+2026.11.27-16:28:12.071 info  [caliper] [caliper-engine] 	Skipping initialization phase due to benchmark flow conditioning
+2026.11.27-16:28:12.071 info  [caliper] [caliper-engine] 	Skipping install smart contract phase due to benchmark flow conditioning
+2026.11.27-16:28:12.137 info  [caliper] [FabricConnectorFactory] 	Initializing peer gateway connector compatible with installed fabric-gateway SDK: 1.7.1
+2026.11.27-16:28:12.146 info  [caliper] [IdentityManager] 	Adding User1 (admin=false) as User1 for organization Org1MSP
+2026.11.27-16:28:12.148 info  [caliper] [monitor.js] 	No resource monitors specified
+2026.11.27-16:28:12.148 info  [caliper] [default-observer] 	Observer interval set to 5000 milliseconds
+2026.11.27-16:28:12.150 info  [caliper] [round-orchestrator] 	Preparing worker connections
+2026.11.27-16:28:12.150 info  [caliper] [worker-orchestrator] 	Launching worker 1 of 1
+2026.11.27-16:28:12.153 info  [caliper] [worker-orchestrator] 	Messenger not configured, entering configure phase...
+2026.11.27-16:28:12.155 info  [caliper] [worker-orchestrator] 	No existing workers detected, entering worker launch phase...
+2026.11.27-16:28:12.155 info  [caliper] [worker-orchestrator] 	Waiting for 1 workers to be connected...
+2026.11.27-16:28:12.368 info  [caliper] [cli-launch-worker] 	Set workspace path: /root/custodychain-tcc/backend/benchmark
+2026.11.27-16:28:12.373 info  [caliper] [cli-launch-worker] 	Set benchmark configuration path: /root/custodychain-tcc/backend/benchmark/benchmarks/latencia.yaml
+2026.11.27-16:28:12.376 info  [caliper] [cli-launch-worker] 	Set network configuration path: /root/custodychain-tcc/backend/benchmark/gerado/networkConfig.yaml
+2026.11.27-16:28:12.376 info  [caliper] [cli-launch-worker] 	Set SUT type: fabric
+2026.11.27-16:28:12.413 info  [caliper] [worker-orchestrator] 	1 workers connected, progressing to worker assignment phase.
+2026.11.27-16:28:12.413 info  [caliper] [worker-orchestrator] 	Workers currently unassigned, awaiting index assignment...
+2026.11.27-16:28:12.413 info  [caliper] [worker-orchestrator] 	Waiting for 1 workers to be assigned...
+2026.11.27-16:28:12.421 info  [caliper] [worker-orchestrator] 	1 workers assigned, progressing to worker initialization phase.
+2026.11.27-16:28:12.421 info  [caliper] [worker-orchestrator] 	Waiting for 1 workers to be ready...
+2026.11.27-16:28:12.425 info  [caliper] [worker-message-handler] 	Initializing Worker#0...
+2026.11.27-16:28:12.504 info  [caliper] [FabricConnectorFactory] 	Initializing peer gateway connector compatible with installed fabric-gateway SDK: 1.7.1
+2026.11.27-16:28:12.507 info  [caliper] [IdentityManager] 	Adding User1 (admin=false) as User1 for organization Org1MSP
+2026.11.27-16:28:12.508 info  [caliper] [worker-message-handler] 	Worker#0 initialized
+2026.11.27-16:28:12.509 info  [caliper] [worker-orchestrator] 	1 workers ready, progressing to test preparation phase.
+2026.11.27-16:28:12.509 info  [caliper] [round-orchestrator] 	Started round 1 (aquecimento)
+2026.11.27-16:28:12.510 info  [caliper] [worker-message-handler] 	Preparing Worker#0 for Round#0
+2026.11.27-16:28:12.518 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:28:12.520 info  [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 0 is starting...
+2026.11.27-16:28:12.524 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:28:12.525 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:28:12.525 info  [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 0 is completed
+2026.11.27-16:28:12.526 info  [caliper] [worker-message-handler] 	Worker#0 prepared for Round#0
+2026.11.27-16:28:12.526 info  [caliper] [worker-orchestrator] 	1 workers prepared, progressing to test phase.
+2026.11.27-16:28:12.527 info  [caliper] [round-orchestrator] 	Monitors successfully started
+2026.11.27-16:28:12.528 info  [caliper] [worker-message-handler] 	Worker#0 is starting Round#0
+2026.11.27-16:28:12.531 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:28:12.534 info  [caliper] [caliper-worker] 	Worker #0 starting workload loop
+2026.11.27-16:28:17.536 info  [caliper] [default-observer] 	[aquecimento Round 0 Transaction Info] - Submitted: 20 Succ: 20 Fail:0 Unfinished:0
+2026.11.27-16:28:22.530 info  [caliper] [default-observer] 	[aquecimento Round 0 Transaction Info] - Submitted: 45 Succ: 40 Fail:0 Unfinished:5
+2026.11.27-16:28:27.531 info  [caliper] [default-observer] 	[aquecimento Round 0 Transaction Info] - Submitted: 71 Succ: 70 Fail:0 Unfinished:1
+2026.11.27-16:28:32.533 info  [caliper] [default-observer] 	[aquecimento Round 0 Transaction Info] - Submitted: 96 Succ: 90 Fail:0 Unfinished:6
+2026.11.27-16:28:37.536 info  [caliper] [default-observer] 	[aquecimento Round 0 Transaction Info] - Submitted: 121 Succ: 120 Fail:0 Unfinished:1
+2026.11.27-16:28:42.537 info  [caliper] [default-observer] 	[aquecimento Round 0 Transaction Info] - Submitted: 146 Succ: 140 Fail:0 Unfinished:6
+2026.11.27-16:28:45.644 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:28:45.645 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:28:45.645 info  [caliper] [worker-message-handler] 	Worker#0 finished Round#0
+2026.11.27-16:28:50.651 info  [caliper] [default-observer] 	Resetting txCount indicator count
+2026.11.27-16:28:50.652 info  [caliper] [report-builder] 	### Test result ###
+2026.11.27-16:28:50.655 info  [caliper] [report-builder] 	
++-------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+| Name        | Succ | Fail | Send Rate (TPS) | Max Latency (s) | Min Latency (s) | Avg Latency (s) | Throughput (TPS) |
+|-------------|------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| aquecimento | 151  | 0    | 5.0             | 2.03            | 0.04            | 0.96            | 4.7              |
++-------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+
+2026.11.27-16:28:50.655 info  [caliper] [round-orchestrator] 	Finished round 1 (aquecimento) in 32.111 seconds
+2026.11.27-16:28:50.655 info  [caliper] [monitor.js] 	Stopping all monitors
+2026.11.27-16:28:50.655 info  [caliper] [round-orchestrator] 	Waiting 5 seconds for the next round...
+2026.11.27-16:28:55.660 info  [caliper] [round-orchestrator] 	Started round 2 (latencia-escrita)
+2026.11.27-16:28:55.661 info  [caliper] [worker-message-handler] 	Preparing Worker#0 for Round#1
+2026.11.27-16:28:55.663 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:28:55.663 info  [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 1 is starting...
+2026.11.27-16:28:55.665 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:28:55.665 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:28:55.665 info  [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 1 is completed
+2026.11.27-16:28:55.665 info  [caliper] [worker-message-handler] 	Worker#0 prepared for Round#1
+2026.11.27-16:28:55.666 info  [caliper] [worker-orchestrator] 	1 workers prepared, progressing to test phase.
+2026.11.27-16:28:55.666 info  [caliper] [round-orchestrator] 	Monitors successfully started
+2026.11.27-16:28:55.666 info  [caliper] [worker-message-handler] 	Worker#0 is starting Round#1
+2026.11.27-16:28:55.667 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:28:55.668 info  [caliper] [caliper-worker] 	Worker #0 starting workload loop
+2026.11.27-16:29:00.668 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 13 Succ: 10 Fail:0 Unfinished:3
+2026.11.27-16:29:05.670 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 18 Succ: 16 Fail:0 Unfinished:2
+2026.11.27-16:29:10.672 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 22 Succ: 19 Fail:0 Unfinished:3
+2026.11.27-16:29:15.673 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 25 Succ: 25 Fail:0 Unfinished:0
+2026.11.27-16:29:20.675 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 28 Succ: 28 Fail:0 Unfinished:0
+2026.11.27-16:29:25.677 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 33 Succ: 31 Fail:0 Unfinished:2
+2026.11.27-16:29:30.678 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 36 Succ: 34 Fail:0 Unfinished:2
+2026.11.27-16:29:35.679 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 40 Succ: 40 Fail:0 Unfinished:0
+2026.11.27-16:29:40.680 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 43 Succ: 43 Fail:0 Unfinished:0
+2026.11.27-16:29:45.681 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 46 Succ: 46 Fail:0 Unfinished:0
+2026.11.27-16:29:50.682 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 49 Succ: 49 Fail:0 Unfinished:0
+2026.11.27-16:29:55.683 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 54 Succ: 52 Fail:0 Unfinished:2
+2026.11.27-16:30:00.684 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 57 Succ: 55 Fail:0 Unfinished:2
+2026.11.27-16:30:05.686 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 60 Succ: 58 Fail:0 Unfinished:2
+2026.11.27-16:30:10.688 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 64 Succ: 61 Fail:0 Unfinished:3
+2026.11.27-16:30:15.688 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 67 Succ: 67 Fail:0 Unfinished:0
+2026.11.27-16:30:20.689 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 70 Succ: 70 Fail:0 Unfinished:0
+2026.11.27-16:30:25.691 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 73 Succ: 73 Fail:0 Unfinished:0
+2026.11.27-16:30:30.691 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 76 Succ: 76 Fail:0 Unfinished:0
+2026.11.27-16:30:35.694 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 81 Succ: 79 Fail:0 Unfinished:2
+2026.11.27-16:30:40.695 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 84 Succ: 82 Fail:0 Unfinished:2
+2026.11.27-16:30:45.697 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 87 Succ: 85 Fail:0 Unfinished:2
+2026.11.27-16:30:50.698 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 91 Succ: 88 Fail:0 Unfinished:3
+2026.11.27-16:30:55.699 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 94 Succ: 94 Fail:0 Unfinished:0
+2026.11.27-16:31:00.700 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 97 Succ: 97 Fail:0 Unfinished:0
+2026.11.27-16:31:05.701 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 100 Succ: 100 Fail:0 Unfinished:0
+2026.11.27-16:31:10.702 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 103 Succ: 103 Fail:0 Unfinished:0
+2026.11.27-16:31:15.703 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 106 Succ: 106 Fail:0 Unfinished:0
+2026.11.27-16:31:20.705 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 111 Succ: 109 Fail:0 Unfinished:2
+2026.11.27-16:31:25.706 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 114 Succ: 112 Fail:0 Unfinished:2
+2026.11.27-16:31:30.708 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 117 Succ: 115 Fail:0 Unfinished:2
+2026.11.27-16:31:35.709 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 121 Succ: 118 Fail:0 Unfinished:3
+2026.11.27-16:31:40.711 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 124 Succ: 121 Fail:0 Unfinished:3
+2026.11.27-16:31:45.711 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 127 Succ: 127 Fail:0 Unfinished:0
+2026.11.27-16:31:50.713 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 130 Succ: 130 Fail:0 Unfinished:0
+2026.11.27-16:31:55.714 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 133 Succ: 133 Fail:0 Unfinished:0
+2026.11.27-16:32:00.715 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 136 Succ: 136 Fail:0 Unfinished:0
+2026.11.27-16:32:05.715 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 139 Succ: 139 Fail:0 Unfinished:0
+2026.11.27-16:32:10.716 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 144 Succ: 142 Fail:0 Unfinished:2
+2026.11.27-16:32:15.717 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 147 Succ: 145 Fail:0 Unfinished:2
+2026.11.27-16:32:20.718 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 150 Succ: 148 Fail:0 Unfinished:2
+2026.11.27-16:32:25.719 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 154 Succ: 151 Fail:0 Unfinished:3
+2026.11.27-16:32:30.721 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 157 Succ: 157 Fail:0 Unfinished:0
+2026.11.27-16:32:35.722 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 160 Succ: 160 Fail:0 Unfinished:0
+2026.11.27-16:32:40.722 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 163 Succ: 163 Fail:0 Unfinished:0
+2026.11.27-16:32:45.723 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 166 Succ: 166 Fail:0 Unfinished:0
+2026.11.27-16:32:50.723 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 169 Succ: 169 Fail:0 Unfinished:0
+2026.11.27-16:32:55.724 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 172 Succ: 172 Fail:0 Unfinished:0
+2026.11.27-16:33:00.726 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 177 Succ: 175 Fail:0 Unfinished:2
+2026.11.27-16:33:05.727 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 180 Succ: 178 Fail:0 Unfinished:2
+2026.11.27-16:33:10.728 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 183 Succ: 181 Fail:0 Unfinished:2
+2026.11.27-16:33:15.729 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 186 Succ: 184 Fail:0 Unfinished:2
+2026.11.27-16:33:20.730 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 190 Succ: 187 Fail:0 Unfinished:3
+2026.11.27-16:33:25.731 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 193 Succ: 193 Fail:0 Unfinished:0
+2026.11.27-16:33:30.732 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 196 Succ: 196 Fail:0 Unfinished:0
+2026.11.27-16:33:35.733 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 199 Succ: 199 Fail:0 Unfinished:0
+2026.11.27-16:33:40.735 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 202 Succ: 202 Fail:0 Unfinished:0
+2026.11.27-16:33:45.736 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 205 Succ: 205 Fail:0 Unfinished:0
+2026.11.27-16:33:50.737 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 210 Succ: 208 Fail:0 Unfinished:2
+2026.11.27-16:33:55.739 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 213 Succ: 211 Fail:0 Unfinished:2
+2026.11.27-16:34:00.741 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 216 Succ: 214 Fail:0 Unfinished:2
+2026.11.27-16:34:05.742 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 219 Succ: 217 Fail:0 Unfinished:2
+2026.11.27-16:34:10.743 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 223 Succ: 220 Fail:0 Unfinished:3
+2026.11.27-16:34:15.743 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 226 Succ: 226 Fail:0 Unfinished:0
+2026.11.27-16:34:20.744 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 229 Succ: 229 Fail:0 Unfinished:0
+2026.11.27-16:34:25.746 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 232 Succ: 232 Fail:0 Unfinished:0
+2026.11.27-16:34:30.747 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 235 Succ: 235 Fail:0 Unfinished:0
+2026.11.27-16:34:35.747 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 238 Succ: 238 Fail:0 Unfinished:0
+2026.11.27-16:34:40.748 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 241 Succ: 241 Fail:0 Unfinished:0
+2026.11.27-16:34:45.748 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 246 Succ: 244 Fail:0 Unfinished:2
+2026.11.27-16:34:50.749 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 249 Succ: 247 Fail:0 Unfinished:2
+2026.11.27-16:34:55.749 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 252 Succ: 250 Fail:0 Unfinished:2
+2026.11.27-16:35:00.751 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 255 Succ: 253 Fail:0 Unfinished:2
+2026.11.27-16:35:05.751 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 259 Succ: 256 Fail:0 Unfinished:3
+2026.11.27-16:35:10.752 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 262 Succ: 262 Fail:0 Unfinished:0
+2026.11.27-16:35:15.754 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 265 Succ: 265 Fail:0 Unfinished:0
+2026.11.27-16:35:20.754 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 268 Succ: 268 Fail:0 Unfinished:0
+2026.11.27-16:35:25.757 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 271 Succ: 271 Fail:0 Unfinished:0
+2026.11.27-16:35:30.758 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 274 Succ: 274 Fail:0 Unfinished:0
+2026.11.27-16:35:35.759 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 277 Succ: 277 Fail:0 Unfinished:0
+2026.11.27-16:35:40.759 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 282 Succ: 280 Fail:0 Unfinished:2
+2026.11.27-16:35:45.759 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 285 Succ: 283 Fail:0 Unfinished:2
+2026.11.27-16:35:50.760 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 288 Succ: 286 Fail:0 Unfinished:2
+2026.11.27-16:35:55.761 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 292 Succ: 289 Fail:0 Unfinished:3
+2026.11.27-16:36:00.763 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 295 Succ: 295 Fail:0 Unfinished:0
+2026.11.27-16:36:05.764 info  [caliper] [default-observer] 	[latencia-escrita Round 1 Transaction Info] - Submitted: 298 Succ: 298 Fail:0 Unfinished:0
+2026.11.27-16:36:10.239 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:36:10.240 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:36:10.240 info  [caliper] [worker-message-handler] 	Worker#0 finished Round#1
+2026.11.27-16:36:15.244 info  [caliper] [default-observer] 	Resetting txCount indicator count
+2026.11.27-16:36:15.244 info  [caliper] [report-builder] 	### Test result ###
+2026.11.27-16:36:15.246 info  [caliper] [report-builder] 	
++------------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+| Name             | Succ | Fail | Send Rate (TPS) | Max Latency (s) | Min Latency (s) | Avg Latency (s) | Throughput (TPS) |
+|------------------|------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| latencia-escrita | 300  | 0    | 0.7             | 2.08            | 0.04            | 1.53            | 0.7              |
++------------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+
+2026.11.27-16:36:15.246 info  [caliper] [round-orchestrator] 	Finished round 2 (latencia-escrita) in 433.571 seconds
+2026.11.27-16:36:15.246 info  [caliper] [monitor.js] 	Stopping all monitors
+2026.11.27-16:36:15.246 info  [caliper] [round-orchestrator] 	Waiting 5 seconds for the next round...
+2026.11.27-16:36:20.252 info  [caliper] [round-orchestrator] 	Started round 3 (latencia-leitura)
+2026.11.27-16:36:20.253 info  [caliper] [worker-message-handler] 	Preparing Worker#0 for Round#2
+2026.11.27-16:36:20.257 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:36:20.257 info  [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 2 is starting...
+2026.11.27-16:36:20.259 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:36:20.259 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:36:20.259 info  [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 2 is completed
+2026.11.27-16:36:20.259 info  [caliper] [worker-message-handler] 	Worker#0 prepared for Round#2
+2026.11.27-16:36:20.259 info  [caliper] [worker-orchestrator] 	1 workers prepared, progressing to test phase.
+2026.11.27-16:36:20.259 info  [caliper] [round-orchestrator] 	Monitors successfully started
+2026.11.27-16:36:20.260 info  [caliper] [worker-message-handler] 	Worker#0 is starting Round#2
+2026.11.27-16:36:20.261 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:36:20.262 info  [caliper] [caliper-worker] 	Worker #0 starting workload loop
+2026.11.27-16:36:22.819 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:36:22.819 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:36:22.819 info  [caliper] [worker-message-handler] 	Worker#0 finished Round#2
+2026.11.27-16:36:27.823 info  [caliper] [default-observer] 	Resetting txCount indicator count
+2026.11.27-16:36:27.824 info  [caliper] [report-builder] 	### Test result ###
+2026.11.27-16:36:27.824 info  [caliper] [report-builder] 	
++------------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+| Name             | Succ | Fail | Send Rate (TPS) | Max Latency (s) | Min Latency (s) | Avg Latency (s) | Throughput (TPS) |
+|------------------|------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| latencia-leitura | 300  | 0    | 239.0           | 0.02            | 0.00            | 0.00            | 238.7            |
++------------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+
+2026.11.27-16:36:27.824 info  [caliper] [round-orchestrator] 	Finished round 3 (latencia-leitura) in 1.557 seconds
+2026.11.27-16:36:27.825 info  [caliper] [monitor.js] 	Stopping all monitors
+2026.11.27-16:36:27.825 info  [caliper] [report-builder] 	### All test results ###
+2026.11.27-16:36:27.826 info  [caliper] [report-builder] 	
++------------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+| Name             | Succ | Fail | Send Rate (TPS) | Max Latency (s) | Min Latency (s) | Avg Latency (s) | Throughput (TPS) |
+|------------------|------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| aquecimento      | 151  | 0    | 5.0             | 2.03            | 0.04            | 0.96            | 4.7              |
+|------------------|------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| latencia-escrita | 300  | 0    | 0.7             | 2.08            | 0.04            | 1.53            | 0.7              |
+|------------------|------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| latencia-leitura | 300  | 0    | 239.0           | 0.02            | 0.00            | 0.00            | 238.7            |
++------------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+
+2026.11.27-16:36:27.834 info  [caliper] [report-builder] 	Generated report with path /root/custodychain-tcc/backend/benchmark/resultados/20261127-162811/report.html
+2026.11.27-16:36:27.835 info  [caliper] [monitor.js] 	Stopping all monitors
+2026.11.27-16:36:27.835 info  [caliper] [worker-orchestrator] 	Sending exit message to connected workers
+2026.11.27-16:36:27.835 info  [caliper] [round-orchestrator] 	Benchmark finished in 495.326 seconds. Total rounds: 3. Successful rounds: 3. Failed rounds: 0.
+2026.11.27-16:36:27.835 info  [caliper] [worker-message-handler] 	Worker#0 is exiting
+2026.11.27-16:36:27.836 info  [caliper] [caliper-engine] 	Skipping end command due to benchmark flow conditioning
+2026.11.27-16:36:27.836 info  [caliper] [cli-launch-manager] 	Benchmark successfully finished!

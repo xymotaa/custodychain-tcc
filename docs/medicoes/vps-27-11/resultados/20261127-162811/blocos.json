@@ -1,0 +1,3392 @@
+[
+  {
+    "numero": 1304,
+    "bytesDoBloco": 80079,
+    "transacoes": [
+      {
+        "txId": "d90e7de1ad5a5490ca288574c72e36ff271a39861ceaeeeba245e8932321fe3d",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "afe25e333f700923b903a296382e37ef925db2a834e9de302076be0fef353ecb",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "87c681751aa7c6dd83d4f1fbc0d3224350942dccb6728fb34988eb563f77b077",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "78ae32c7a133e791db3781b80e81849f1c1dab22764a4d8f303b8a0bf0378561",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "d69e9934c5ad61456b70efc61e6a5af2b5d1bddac17a461be4be716cc460ec9e",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "a0c50ccf980269beea3f775e735f320aa8d0c430e256f54c2f525754a51e40ee",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "e6db571b2385917cfc0b601bf8d208c697298581f81f5b42a64e36647ca3ebb6",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "ab5b69cadca02f0f38c0740714a313da44273194371d7c976a411204c2615a67",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "3df62945767988548e20e243e840ecb524c95488d4763caae52218bc5e17bc49",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "c7b25aeb54507e09aaa9c9df9e5d2a1ede61f7f5f16f70953a77a27049314252",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1305,
+    "bytesDoBloco": 80079,
+    "transacoes": [
+      {
+        "txId": "ec5b9c38e63d51e6e899ffdd4e1933278b10d78002f67246de1be6ffa3e63303",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "e12a7a4c261eaacd94f655f6f0b7230d83f7b34cf7f8200fc449a3e4d5efea92",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "b493cd5347c011da03212b40105b5109b200913ec606a201ef034104ae06b19f",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "9dde6df9d8d07872dba92f6dafacfe05ee8aa81589d02cd5db60d0d3876b0aab",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "30d9f7a507df7f67d4c8a0085bc7418ebf0217754d16504b9abb945a661b98d5",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "81cb0d7dee9e5438cbd181ffdabf08d023b667a5c3ec1b2877e971e010fed465",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "8d1d083821c5e847da6dfc35a1cb562a54ab745242b44a140d4aced112bfd7fe",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "bfbaf72bebfc90c4606e4f1694249cdba1df42948b15b482599dd65d602193a4",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "6dab5b5c8c92d5aa846a79383c3df4d2e5a7a935735edfbd236af13fc13b4d21",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "bf8b12b7072d915721c83302c6a1cbd64a0e873f151a1ab737f77784197f56db",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1306,
+    "bytesDoBloco": 80085,
+    "transacoes": [
+      {
+        "txId": "9cb536e7b9954b18f435a8aae721fb3aa7c992fc1a57e5557039609cf5c8aba4",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "9ac0650e86e4077e6eda51e48abf2ca37f8c7f2fff92a89fa93ad7c690ef6e72",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "9d2c276e6caa7d3716778ae8eec9a1c6ff123df77db75694c8ff6556d41cd969",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "344280e50f8877d237616838bab26dd2505b5f13c1701ee1a7c3263d2ea3576b",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "ec09734f0cb943b55d80d25d3dd2a3d03631d1d50c2b0e21ecb2a51a6de8e057",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "6d4310fe71dfa64788c63a7ff37172750714a1b07d88b55a80f7df94bbefa13f",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "54786dde979064f75f479cdd0e954bc124f63f44048bc061a9edd2748714f99d",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "3fd59dfb906ccd52c545b717de54f4dee9ee444c84c8e0b205d6e940bc280403",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "1bad38cd43f7bb5fc9ad5bd4f61ce5a3427c15486af480ed32587d881a9376e2",
+        "tipo": 3,
+        "bytesDaTransacao": 7878,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "8e9cf3a1e698d9dde8ddb472a0b196db0e9f53e77192d4bf21a0e9ef80bf5c5c",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1307,
+    "bytesDoBloco": 80082,
+    "transacoes": [
+      {
+        "txId": "b999b0aa2f45e6367d3f137c0d050420c025a084c46a819f851278230c354b12",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "75f04012885889d287949f7c8896c8e595a82880667557ff12965d2481e5a210",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "780d3126247fec7664ee68fb71ad17a1787731473a37656a6eef9ccc47b933e9",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "d0eba002edbf6b2e7ec24a7fa70038b141b19dd306ec7858755d48739c08bf72",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "ad76cfc565d3728c040aa1589afa95dde98baaf0445801705c8ee2d61f4ff006",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "318526123e284728d35780158ac49c0783c4ba8a3bffe3316ed9196e11534168",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "f21be331fceef5889a351707b5ccbc5e033ca9d6f28f297974ba340f3b4283c3",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "54a7015aaecc5988eb07a792d60bdfa339b21fef3d2c17973e8d07f157f189be",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "ff215a12ede88ca08d4fa0ff5d034bb194a550bbc774381ddba4dd1e6a4970ae",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "5fbe3477d6b899b57b01545556ef1f71fb9c77e14998c15a489e55e94e9068f0",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1308,
+    "bytesDoBloco": 80084,
+    "transacoes": [
+      {
+        "txId": "47460535b58b6e9c28a163cc6502c0a8337da37368d182412d7952e006368d70",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "5fc8b0f5effd64aa29f9ff01fc51ab49eb790ca74f63efadcad3433fe3b9d4f2",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "7c3b5ee521d07db46f51ffda513643a9f859ba57624b21dedd851fbad0441c1d",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "a221492e0dfcd438b4221ce961a9938462f5c46fa74a8a790fd47685176b13fb",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "1be6357e5f08f6129f5bc7549226653d14ff869d0e75732800dc3da58986a206",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "422d4735c7f7af42e0322ed59c65fb47b056813414860166401ba931c1896743",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "8b9508fe6c07d30bf7a9a352287674dad6845c351c78730b2501f88c7d121fe7",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "b1d3dbc76712e7a909eece261a03a1966ed547be29f20a30d76ea00fb6b3352d",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "ea315d438e00d53feca17b62269f41ea57886ddd26a646f56d0de11c1e6a99fb",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "78ce4d1f785a41ca87173d0c817557d36eb73756fc11405f448b738137b75c08",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1309,
+    "bytesDoBloco": 80083,
+    "transacoes": [
+      {
+        "txId": "280728e59d5fce985eef6e9d658d92e1322a8e2ae9e795f68a44fafcf7038d6e",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "5633119e8ce2a83b8659641dc5c9f5608a1c8bfb330d59539609069119744002",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "0f27c016363a1b16988e1c68f23fdfe4254df34ab7c6c17e3fdb7a9c7d8274f8",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "656c6c4d6af02a942950df963686135fb7e6ec98153f99683cc9b338a85748cf",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "b8df6d3be97cb3c87b9135f93050943da27fe9fa179762f1eb7a436798299011",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "bd9bd8709279facd7ce3e6a2378630c1f6e1724de3aaa9a09407c5b117cbf803",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "f710d23bd9f5bc5e5790240b6e2e3cd0a35458495754e3c5e19c6dc8d71f6f90",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "3f393469f9d580ebb7b781939622c57b8ad78b4e3fc536acac16d8a576209aaa",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "0a67584d60e6f34c73b67e6a080deb757c2ef869d33ce2d53e216dea57b57be6",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "7f4f377c5d1454d2ad4b430e1c0fae8d91e4aa6b574eb1f716252f76558b6ba6",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1310,
+    "bytesDoBloco": 80082,
+    "transacoes": [
+      {
+        "txId": "6579966a43607cd814e31fa0cf8f8df72a7f6723449a4d3f6f6c37b83c3462a2",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "759ba96f4b8241f3bd4d5997ada76e7c0607cff32d14ad130a729433f90749d3",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "614d2d07d9344878860b92c7ca485ff6b7cde6ade84f886367d4796314e8b778",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "fc52d4b82cbb5fc7984dd248ee8789d18cdef76ef1a6d6733ac7ba4eb2b8e5f6",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "099ade0ab306896cb56aef2eb0676043d6c57ec69213e62f1d2fe0815ddb8bb1",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "247ef72b0652da9251f8cc95b8bdbf5c6d6ad7f5e4a40e2029c23277aaaafe44",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "7ac9ff964cc51e9b3534eda380b937a1789f7eaae8a531f129c586a69f62d5a4",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "c89462563c23f774bd7abd2c143c005f45a1c395534b03dabb11a27cb242b5be",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "da1641b99c4109de89e1d5f6c07b9cf927f52db4fa2d64192ae958574342965f",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "df6f78559996f1b9228b5f27825bf483f40e88c4a73a55e19d5bac1dffbbb4d7",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1311,
+    "bytesDoBloco": 80083,
+    "transacoes": [
+      {
+        "txId": "de12393944c89607edafc83369001a328cf0d3cf371192eed38aaeaef7602908",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "e85e1ccc533324f20e16defe0b533345b79c1a824cb0af2c87dc42adaad927fb",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "457c145286d70247c4771cc5fcc131cc42af40a84142205dd0e4a1602b3462a4",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "671ea2da90f526d22856c2db3130c55990448f1c5baae874297881d75bab3b3a",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "a2a8921ae36cd02ebe3e87ee7abbd41d731c00e4acc31f2fd67c42f5080815de",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "cd46e62124677bee2ae1b51aece4d96547a9066d5c5cde96de575a7708cec682",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "f90e7c34fcabe3a579c577a9b41cd0f95c70ea39b247f90b8142e7f17cfb8184",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "8f7ba84e22bf9e8a746b0bc17a499de622e36fd68ee416b321f90d1b14b6c377",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "4a54463dd39e3a46f152447b3d86636c37846c962da1daf219a3bc093b7665fe",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "004bd05780e662bff9035559e69c64594a74f897580f3433ae291f880b2e4ee0",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1312,
+    "bytesDoBloco": 80082,
+    "transacoes": [
+      {
+        "txId": "1b049a154df851a02bfa7c0f5496204cfb9ec7c67d8f8c8a6ef459080d450d58",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "3faf95c7529cde9e7cbebec8b5ce9e619e823eb4fbc9fa5a44f866ed03772b39",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "fd8449e6a5aae719b30885cf3c0c2e015e3221a09c1e1402b1cdfdc020b6570a",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "31b56907d69148bb579d2457ca2065290145c444e8cc58a212a571ef9f42c469",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "e122e87421fd3587f318912fff9555680e756a05992d4f77a4a87b580b27453c",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "a7c6cdc3b966e4ccfa0c5940cff1e00114d725c93652a1231585840c51c51606",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "786acfb7b6f318f9334411a86a6293990fb932e07800124f2cfbbd02a3633a97",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "56a152e9cdea76f44b0449812c9cf0c9623c390468d9923d51ce3ed3276c815c",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "9bef2f7d18b002ea2d29724fdfd848985f9f2cca04b2c958b6e8538e25bbe829",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "a4a8e166240390056027c3c82d06d6e5fcf1d3c830fc963aac4d32640ae45da8",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1313,
+    "bytesDoBloco": 80084,
+    "transacoes": [
+      {
+        "txId": "7847d578f6068510f693a70b7ae412bb64bac96a79bd96892247c157cac1bcb4",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "d3d801cec763493a29b47d134679b5c67f6cce08b607a867c63401de89fb2145",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "0f9054b914756046a2d582945354f83e84707f2d8024297d5a3961b9d41debe0",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "42c995c9b5d8a1593c1d773567613259685f178432f4bd66439457959f59be51",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "6c9c24e08d621d60bd54e668cbcfeccc82dc59e3d0375fb6485bb303b7cae45d",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "f8a0a9d5a1ceda03d4c441f1ca23e5e07ed346fa127ad04435180be3a554f2ed",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "7435ab4f5a4cb9d0be7fbd83ccc766c64571c077e9354a13f045973fe866d3c6",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "afd361e5522dadbf4bc13391acf53ed2c449a8e6224e7aedae42cf4214996094",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "99cc4308a9ed6322063450029f158e731d96f75cd9d6d62e4735e1995fa6d9a1",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "acb6e56a448844f64a7c6b145e4956170540827f9d4f3846dd39655d7ebe8be6",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1314,
+    "bytesDoBloco": 80083,
+    "transacoes": [
+      {
+        "txId": "18ace2c02220576aefddea41b830a1a8102d6bc07044bfedb49a4463a2b12d7d",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "2b4c6adfe2ae595a49bef057f96b5d9e89dee8840228b017c18db02f6fb2f395",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "432ca1e199726df4060d6c344380c24014e7d6130f50b152d4a44c3e8251105e",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "8e556f3475d302259e46261eeb3716768c70c45859190cf8b084995dd5fe4c0f",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "0456fe11a20239865f78d49b86235c8b8734b088c19c00fe3608727ae0c815c2",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "3e3cb546e00d80d25c39fb3b561610649189705d4e61cf2ee8a39c1530533257",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "53ba4efe0dd212c95b8c7bd65469efd6857499f0900d56ff68b8c2eae351909e",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "dc106471c169f3ccef23a73755ae9d7efd391213d07fdd1e25ae7ebf38a92ea0",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "aaf0bc314cbb7676d73631eb1a6a08d74ae255b212e5be92c5ceb1a9e799e4b1",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "fc75f15ff9e71849cefa439759cf046f1931b44b61955724e6c9cca81ffe22db",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1315,
+    "bytesDoBloco": 80081,
+    "transacoes": [
+      {
+        "txId": "24fb7bdb8c2fc836330fa04511064242493f6a531174ffb4ab7d6f06678422f2",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "dbb36097a3532e66305554bc75eed42c9b5617c43765d6f0e57bdfb6745b303c",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "bb2867f109e6496b3ca0e8b057f6227e2f065d2d054ebe2dd2d1bc4f50254e7f",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "8a1086f620e7cd780b2dfa956e5a436074d3d48ef07be7c56c299c768fd04462",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "44ec3d0d790cb6cb7fbcb517285169bcae4373a36f19b7be849910814607174b",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "a57096430e48665e3d8c92ac3346d9c4e7bc067e15b7aac88cb3bcf887bb3a93",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "a0a763bfc0c96bb3241407e3932bdee9509b9c030affda3238183a34cd445894",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "8883ddbcd7bd52524be5a165cea83deb96c52658117d06142bb70f646442d3e1",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "665670d3a26f20c15074adee3b592bbb3679080ebf1997c971cdbd8f1b04afbd",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "815ff5903cca7648971d2821d2fc9fcabbb9f6c96d1d554dc58a316ea0330c0e",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1316,
+    "bytesDoBloco": 80080,
+    "transacoes": [
+      {
+        "txId": "a5980fa97648506fbe30ff71fbbe8c76f94a36aa0f4932a467f729864bde4c9f",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "1d91fcbe1d5465f4a28c83854edb77500c7f833b088b86eb128c230f1e386a7e",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "ef9580dde65553743cca074600b04f4e6bcd408882a7b41cf53982ccb9065dd6",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "b2ea39aa59fc329e1d88448047934a5b7b5238e577cf204330448b938703d396",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "2979d6f4f520ee6d3bf5acf6e3d373da8009639ffa6e6b1185d915f7119a2100",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "cb8eeeb0d620655d359b09dcb9cf216a91bdd5b6987b01ebfc31931c043f831b",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "8c93462d8df660f277f1133dd34053eb8c3f876013c0e84e91f9fdd334a3d8f5",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "78d6ebbf4c88a2b89b3631a31b51eafeb51c9f4eb088b243b0fb1b2c1da4f8a5",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "5a269431fd66034c4af598662745ab81a6e9ce4808e1de02b6f76f9bec2efa19",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "0b6b48e26c233a4a20990dbc02d19c1fc11808a877cfc7a23cc6da8a4ca01977",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1317,
+    "bytesDoBloco": 80085,
+    "transacoes": [
+      {
+        "txId": "f030352e13c637b548e42c892ec53c11026e514e295b6e57e6c47f5ae9834cea",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "c04828dc7b0363d6dc2ad874f1c0089c46f466d062370cc88834b70dc46b5a82",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "f193a73e8532a1631366dfec893d7da2de372767bdbf2690420ed3232b1d9226",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "7bd4c1e98010d2ce241588e8275bf3aa74836287f1caa312892c93ba7344eaa6",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "9dbb2c2a176dde186915e8239c043e4050eb02852c388ef662e219dcdfdd0aef",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "d686ae6de83f52a7a1e19d2538832636925b3ba9103d70be6cb1b63c4f7bbd02",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "a3278620ba05eef701de7259a569a0dce99e5cce2d78ab955c77146484fb53c7",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "9c9a40a373d9708f8dcaa72fbcf9ade8bc7a121c7177897e062e2c4f629c1959",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "82f83ee6f9ba6b3e31032d5261c97830895fdcab953fd76f4bb044131d72d0d1",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "b837ef9fc18958f325575c24226e639f40531c79ac0cfc0b055d86d6593d91bc",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1318,
+    "bytesDoBloco": 80081,
+    "transacoes": [
+      {
+        "txId": "382c88d7832a00913cb9bc6f182fa29cac1e4e816b9011c9190837d73d75037c",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "23546e1657787d6acc69a758bb6f5f496dc48309de1e8ab8b73fe4d31b43d367",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "42bb808b75577c975320f522e1deb67f21fd00eb33227d7f890f62a1896687d0",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "9ac457b3e1938c9d2e44a05a90516c64548b7d1903806eaaf606051bba015f09",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "8510e3139f1a99da2637ac455dbfe7d897c995d51f3a8571fb1e3634749351a4",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "44cca30b4606081b7bb36aa04c44e2c9b50ce91e42e65ff2a62625c0d0b2bf0f",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "3cece0e6d6d9b58909aaec59612a89893befc514cd6b726e1717300dbf7454da",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "f0217c0c6c938794c6f725834857f9757eb799e6662259e709d79afacb896cee",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "d2462669728fed09895b5d237dce7cef5ceaf2267b71b880a2c06ffb03334b3e",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "083c967801f1761b28d8eca8fe0480f87dee18c37d4ddd6c9d1406664cd3a3a0",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1319,
+    "bytesDoBloco": 9123,
+    "transacoes": [
+      {
+        "txId": "251f82b9679f9df9ddd3e01eef7dd97b8bbe4071dac0f0dec43365ea21d77f2f",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1320,
+    "bytesDoBloco": 80081,
+    "transacoes": [
+      {
+        "txId": "fb95aa6cbcc878127db0551df1b4cdcde44d0dc386dfadf3ad3993434175eee4",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "5c5ef47f72445b91f46705ad36fc0fd91e48fa37f4a1b997c4822993d51b74c8",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "229c879fc64f2f4046a2bb7a030af36cf469b8ae1c76accef78d56626766c2cc",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "319a38bdf10cf0c0e66814452144c15d80f359cea67229c7e0dbc0b17eb33d65",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "48f5cd908f2ec4d177fc450a03c6cbf2d6da545835c783dc168e7bef1d55f11b",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "2d95dd8a96a38225dafb4712a146e041a4f42c3f775a2baa690864d19514f1e2",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "2d96d7f010b18174e4ec5948225c39c4eba0daa893dfe36420fc1111e1a3c97e",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "f038142d9cd13cc0cc3b426400f3b385546ccd1d9854e605d0a41df9816d1a2d",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "c649957ecc5431d7c9275a7ecfac3a351f21c481f476d1ccdcc0df6bbfa6ed4c",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "4ac0d003b468cdf27bac0c6537f1e5287c0144fbd7703d3617076f40a76aedb5",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1321,
+    "bytesDoBloco": 24892,
+    "transacoes": [
+      {
+        "txId": "31ce89621ad3d99d58eb70fe5f9bd3eaddb6c4205db55121f61e86877bb6386b",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "e0cf36bbed072d41dd5c4aa06c9496853953042dc6dd17ae6471a09f62c8725a",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "63a69261730e31dd65de3e52508aba94bddf33cdeabe288820cad50ddf83bf81",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1322,
+    "bytesDoBloco": 24893,
+    "transacoes": [
+      {
+        "txId": "97bb02f1e625e9039fb695a551768121ec16a64c4398cab62137434b1abd10f6",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "0fdc850f657c976a4afe01da275521579f64dea9f51e4245751f8c066bbe0e59",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "9ea939e44ac90e70291efe5d86096eee0e67a6ac5e241a1453d746ed9028b1ce",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1323,
+    "bytesDoBloco": 24889,
+    "transacoes": [
+      {
+        "txId": "be26e0e1e51681b7914695fae2d185b3e7a3bdb9f64ce6aa8036c5ec059e6cbf",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "ddadcf6f141cb188116a2f24a6bfd15a7cfbc8c1b7040b2147778fcc4f8ffbbc",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "6d28b4491515383f3d6264ad05e4f887c98ee0df71e8b25b169402f246d29b50",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1324,
+    "bytesDoBloco": 24894,
+    "transacoes": [
+      {
+        "txId": "96c6733c7f62adea1b8aaa9fb4132f2d4b11482872a8c54262227dcd2d566716",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "e1409e7bfe0a1aa1f8484e60ac346453f3c6695be76107c3becfa68d5a507b96",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "84f78792080fecde5fc557517df59e6cde8aeb7397fd32c9fa4586ec1fc88a9d",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1325,
+    "bytesDoBloco": 24890,
+    "transacoes": [
+      {
+        "txId": "59491e08b9b1a604d680b74a8eded46b15c5bbd5ebb90d2e4aab9d035c1ef997",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "71a4b5f85d0115b1848f72a1b474b68c343857d180686264f0223951934367fa",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "db3f23674982d239590b515a9dd4a88199cd65060e6a2a66ecc26ed99b22e079",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1326,
+    "bytesDoBloco": 24888,
+    "transacoes": [
+      {
+        "txId": "932f815b44a6d825f9c966cac3d996f24e5bab0c70e84d5d2c0af0a602536773",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "375ee420e52b6047626441b037788170713f63acc53f0076d5ad5894d154b9e0",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "61843fce83ad3b058e7f91a506fb5478931e11a5ad92d93e1d836867abb3e886",
+        "tipo": 3,
+        "bytesDaTransacao": 7878,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1327,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "97f32c3c066e5231408be6fd579194f028ff881b950246c54a749c4ecf01b4ec",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "e1e2b0ea05a189f1ec3cc43d4e78f5ee08ce600740f535e1a2b56910542622d7",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "343671ac85e8aac635c0bc52a80260cf17bf7740bf791bec6b20c30cdf26641f",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1328,
+    "bytesDoBloco": 24888,
+    "transacoes": [
+      {
+        "txId": "3625a71d90df5ce697bad9532be1feb9d00ff284988c09926d501325ba040412",
+        "tipo": 3,
+        "bytesDaTransacao": 7878,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "402f706c922afbeefd89b12e66800cb3144005fa1636845af7b7c9b0f5a5eba3",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "3d786381c52c0e4b20f638b44763fb6382ece3543bae30c059394a50474a36f7",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1329,
+    "bytesDoBloco": 24895,
+    "transacoes": [
+      {
+        "txId": "8292e02535201112bc5999c36e5aea17ab485b438fe80ebd328b45ccf5709ba1",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "52f6e63cf5641824d2969b97bd399c4796527334c9e740fe4f6f30b2ab3f7678",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "358ec18d925cb3130b167d587929e76f95a1b4f763138bd9dcaf6e83427e6ab3",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1330,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "c6abec134af23a7aeddbe2461e37f9576f4e2010b576b6cbe920afe923087649",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "52b058f1c9e1869b047cf5ed7460dd6ef80484bacbaa059d7a31a2f64aa5fc75",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "ea2ba6130d032c269be397abf2cac51ff68444398d22c1a46e3fa91716a2ff48",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1331,
+    "bytesDoBloco": 24894,
+    "transacoes": [
+      {
+        "txId": "d481f3df2469f3cbc06b7ccb80320720f1cc1d0700ee6b51195f602d889a4cf0",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "eae2331db908903050dea81c45eb61aa7950c48e01f575c41ea50f571fc0fd33",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "6c84b8c7440b3fa1bb9ae06261e49e1f885f2306525d880b45585400205e1a93",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1332,
+    "bytesDoBloco": 24890,
+    "transacoes": [
+      {
+        "txId": "320e6c0ce7ce1622c3766557a282013a54680f64bf221750a4a782f63be3e7f7",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "dbb7f84f191bba4fbdbdafd544ea0ed7fc98dce0b27e9dc9af5a80f0d6b310b1",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "8ffdcd3f385f16240da7bf3fd3443889458a4712b64b0bce0d87199e5cc9bc92",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1333,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "25ae207a0ddd09e885c8b2614ef6123ab59ab4153ea1a0dec3d96ce796361d80",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "3fedcb44f68258759799d4f99f3a1b7620a4ea9bdbc0ed62dc069a7318bcd383",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "ad349b4f17316a9e19e6fe6ed4eba9b0342927db0860bbe511123982a6b288f8",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1334,
+    "bytesDoBloco": 24890,
+    "transacoes": [
+      {
+        "txId": "e0dd62d468038b6e9af579fbac1e07791c227739b1da6dabe5e584f246fe1411",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "ab3455a24ba78ebfe5205917294ee3f104298eb96ec781e4fd9769811a088657",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "adf7f2f692ddc3b47c5b87435a30e3e982709fa33ff5639ebeafc8d3966ac6f7",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1335,
+    "bytesDoBloco": 24890,
+    "transacoes": [
+      {
+        "txId": "524dc0fb27c936753f96d8e14266d966dbc190a9351e19b51a6fbdf34406244f",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "948fddd8a6b0bd1b00ca8cc951bd0655c86170506fb78e2d8908e722b0f55990",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "27a83fabee492159f1e46439f3abc6578597ce6c729556d96af52f05725065b0",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1336,
+    "bytesDoBloco": 24892,
+    "transacoes": [
+      {
+        "txId": "1b0b50730d726c825db4ed2f8f0a7249bd74fc061bc7ab9535060c6192152b4e",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "0da6582add887b8c107794aa9aefc569122018bccfcef5a9441d45a7c25ec895",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "0f4386ed2b9c8936cbe50726ad100cb7756d8e24d036db873e45b70dadf5c9f6",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1337,
+    "bytesDoBloco": 24892,
+    "transacoes": [
+      {
+        "txId": "06025074765dfed262a228e3559d40e1a0cf6a1c30dd571a5b612de744ddf33f",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "68d6d11e2d5708be89bc3fdbdeaad8321910c042fda30d2af2b49c671cbd79e7",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "ac2838f24949f17ec17eabb2ed450873bf61da544c379ce2a341b033ea3b3c2c",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1338,
+    "bytesDoBloco": 24890,
+    "transacoes": [
+      {
+        "txId": "0aaf67e6c2df76d8a1b7cbdfb5badc46957b5093836728e9ee92e5942961e8eb",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "e6b20660bca9338c525d206084c65a57b8d519629e0f2bd0adf13f2cacd9eeb0",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "18b0fc29d6476f214e0257a72c068ac7c060196e13bce8b7d68324ddfb1ec83a",
+        "tipo": 3,
+        "bytesDaTransacao": 7878,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1339,
+    "bytesDoBloco": 24890,
+    "transacoes": [
+      {
+        "txId": "89c9822d41ce960c1333adcb622f1b48435b1804422aa188730aadfbeffaca41",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "761f61c4f7bfd31edae63e7487323256314817da267bbb9dedf49cd9e553bd07",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "05342888b29247f5902452c3abc995bf9fcf0e6734d06d6d08ac88fa99384a56",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1340,
+    "bytesDoBloco": 24892,
+    "transacoes": [
+      {
+        "txId": "53363e3ea114646bda9c88f364e9b58031d43aa8e7c895318b6de8c902fc6c63",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "9c33c617831051826258693c13ce771a07f5260716c1300e67352d7976e55955",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "799c434d51d696d1fb50861ba13b5619c866c0f6687dc173b0e06e6cdd5d2faf",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1341,
+    "bytesDoBloco": 24890,
+    "transacoes": [
+      {
+        "txId": "25340764d35fc377ec9857bda58e1f684d9963ddbd248be158e8a931b587d3b3",
+        "tipo": 3,
+        "bytesDaTransacao": 7878,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "0da92938a9e998e8819dab922819ef7d70fbd16ffe66b446136430c8b371c5d6",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "1556dd858e1dc419ae1cf3c2208bc9c4f8688fa88dfc1aed430927bb38c49eae",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1342,
+    "bytesDoBloco": 24892,
+    "transacoes": [
+      {
+        "txId": "9808fbce6baff6d45bc8df6b4a4da2b645766c5a7d5a10c7937c6f31ab8828b0",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "2f94c508d7984a47e5a3d43e4a0685425b03efa462521e6bbfe255b5936547d3",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "52b9ce2d1bf493bc912b2a64b9d5910bd35508f0a033e74142ef5d3e7968b0b4",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1343,
+    "bytesDoBloco": 24890,
+    "transacoes": [
+      {
+        "txId": "862d981c3b91cf0a4567e5b5ca2c0bf3b3e661666f6f73871e8bc44116b1d95e",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "ef3ac6261cc0de92f1e4bbe20f885d2a8b79a6fb9fb53a6d829ab0eb738b811e",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "a5b7203cdbcb26593f36bd329c4bd36e2e77d7319103b0fa985b5717bf3ac149",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1344,
+    "bytesDoBloco": 24888,
+    "transacoes": [
+      {
+        "txId": "11e98f6dc2aada3ad940e6a2dbaadca6c54c8b95186ad44147e9b18c1f327ad3",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "5550aa7b07e92cbfc04f92cc00c01601e40ad10d5bdb05126bd4dfccda86d7ec",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "95f8e50caf109e5b2ae86466a0b45aada4106019e4e5424700b9128b73372997",
+        "tipo": 3,
+        "bytesDaTransacao": 7878,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1345,
+    "bytesDoBloco": 24887,
+    "transacoes": [
+      {
+        "txId": "58a5ad842f53abc0188dbae831c70e744dfeaa32c49092736db0b7235b909427",
+        "tipo": 3,
+        "bytesDaTransacao": 7877,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "50c9d5f2a40771b24cbeff3fa3526c048d935389d2db65acb4de330e3abf1c06",
+        "tipo": 3,
+        "bytesDaTransacao": 7878,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "ad9135178739628359b9313eb60d761d10b62fd7fb268a93e86d33fa386da546",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1346,
+    "bytesDoBloco": 24889,
+    "transacoes": [
+      {
+        "txId": "602dfc1143f6dcca1cdf52fe7d2bb5c11845d587cd3ae8d9cd26bfc766c77375",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "11a4c3c1f3ec56eb56b80b6cfb57d2adec32094a172e17e2744981e1a266c672",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "6091c011bc1d4233f249179c3060f4aee6280493e5de1dd9e845eb4606a32191",
+        "tipo": 3,
+        "bytesDaTransacao": 7878,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1347,
+    "bytesDoBloco": 24890,
+    "transacoes": [
+      {
+        "txId": "af47a24fd45196472626d31de50063f348b28bfdff22c64c5af4d5d322ae9345",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "7cc6a2695218f556098bb05e1c28efb694bcb14a791bac82f87bafd9c1f2a53e",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "98787a099d6e0a505516ed6421b7722b68ee2a7895c974a53f86551856a80354",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1348,
+    "bytesDoBloco": 24888,
+    "transacoes": [
+      {
+        "txId": "b6310224c9b44674157db0c83e136e511264b718d4bdb9c35725cad2e9100a3b",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "53e1eee790a0b1d22c59e4de608aca3268bfa2b2ab2df7c9e4d7de3b840b8293",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "17f432689fd54dac99e9bbe72ce6941aa88999f5d5a78331292e65faef6ba22e",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1349,
+    "bytesDoBloco": 24892,
+    "transacoes": [
+      {
+        "txId": "89dbeaa36a8280388d9a4fddec2f0f6b41c9448f04592f1709d4037629654261",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "23c6f3131d91d93cc8b9d8801fa82c50e55ae8145ed52e290319d14f1c21f384",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "7263a46da03ba839bc83032b26604e3f80e14bd18c60e85d5bb833d259ae81ab",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1350,
+    "bytesDoBloco": 24894,
+    "transacoes": [
+      {
+        "txId": "8be747296ab37d5a694fc4c60d3ba2b94a617624875c0ae3b46b8a168fb168af",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "53ff9edffcff02e1735a4b45416eafd7b46a720ef01ecb7660fc987c21275341",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "92e188eb7cddab4a386cfe8640c9ecfd6f64fd1a38aee0462d470d144d4125eb",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1351,
+    "bytesDoBloco": 24890,
+    "transacoes": [
+      {
+        "txId": "82e79982730f5b7c12a5dc6d1a0c387bdba15a3c164546c91ab5a6a339ff83de",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "330af0fcf2a0039dbf1c7ffa78c329681ebf627eb9082bc370f7a31344a293fb",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "974bc3b372261bef3d8c931d07a02750a09e989868f78d13fcf9426caa6bb11f",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1352,
+    "bytesDoBloco": 24893,
+    "transacoes": [
+      {
+        "txId": "829d59776509ef50a0aa996d27c5292b0a7e3e91515dd712ae7e2627ebd9f54e",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "55450beb0197d4f94d2b135ff6972fb9cb350ff53d297cbc95afe68682780513",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "acfa6ff7e766ca81d028aad1fa30a541a518f69e51975b08602cfd43a3884370",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1353,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "1b40ea63e7a3aa923b15948358baa885a9f82303d8929f705e00097c4b1978e3",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "cde7cb48a95ab896c22f829c78b04dd63a50873275cc89b0dbebae26114bc116",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "dab903220bbdd490edf07415994565ed91a809ca26a01e5e591642f72a8c6d00",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1354,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "2191001625984bb4473952478edb1bb695d082248d242eb6f613696f704479a4",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "9b3aed858987e48f6956a04320d2797f52c52a6421bf9a07f1f19da1062d3154",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "08a4f702a8aa4cce6e7ca7b60d43eb1fdb590519e018fe86842eb67373a2571b",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1355,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "865605f7912343d394491f55b66f5c297c92736923136fec3eed2660e62a354e",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "61ffa7b359eee9188b21ad5c5d6b1d4d3a549ac4d4e54337bcb0794d76c5ba1d",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "2931c749b79214c2bcc879847954caca2ebb8aa105d1ebc8a6283706f7b93fcb",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1356,
+    "bytesDoBloco": 24892,
+    "transacoes": [
+      {
+        "txId": "80ec55d0d325fb4f32d89f5eb12c41ffd47b7e938dacdc75ff2dfd8cf19e34af",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "9da5814a4899647b36fb4bdcbe9aa4f87e2f827f49718f03122cb0bd3f079e55",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "8b638670796fb95c60a9d8d12ff203a796c9507ebbba2dfafda215ec54b6f84d",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1357,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "93d4a6468eb48ad8bc6b8a5c6e5ef80bf29d1b116dc6ed286f339c1d5fbf25ea",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "8ae3d56b896270b66b41d3c2217754a15d84e30e269ded6d9d44bfd6d90b6837",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "aba7056e4f8d3ce89c5b4a49d00db2f9ad472b4a45290c6e19a54c796e5ff78a",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1358,
+    "bytesDoBloco": 24890,
+    "transacoes": [
+      {
+        "txId": "fce821f5e1ab5631f9e26db2a2411183801387d8fdbee89c171ef6ddfe53b8dc",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "35743795f1d2adb73b0b37f91451078a5375edb4ea48441d0a189e35c011beb7",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "01049b4f5ad8a962d314fa1d550b627ca986392bb53d8a544467de0c8d9523c4",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1359,
+    "bytesDoBloco": 24894,
+    "transacoes": [
+      {
+        "txId": "8c8acccaf0e818e43c4bac4f4a71e8b97e1eb5b57a2ac52b5568e6464cfb0390",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "0794f13d99a682d70a697efd0205cdbb31a4fa161335f31ecd205ea3b7ebe548",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "a1bd3605057ac10b10ba4a91a240e98cb5123abe2ba3af10c63e5b592ecaccd0",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1360,
+    "bytesDoBloco": 24892,
+    "transacoes": [
+      {
+        "txId": "554b9ae952a84c2926764474867474f2c0cd77348f3df8f0aade819866e8dc2b",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "f8800509ba2dd819a3683de4a3b582171ca361108fc7e24850629b73b13a5290",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "a072927424ebea7c9accc7aef23626017c80298fd45a81c8234d9a8e57788610",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1361,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "a14e16831c277ae4e4fcbd20a9edd94b5924d26ada485efe58a028cc929bd5e7",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "64be72fbb4a87788c953fc669bb6ccc830aa30b5e00f5c59bf81d6760adbbbc9",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "39b05edcbf66517d5e25895dc35450f13b84a854490356dfeb46be1f4f780785",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1362,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "163c834e2d57ceaae560effae26c241f13509705d4614e7ea394357fe0bc6d1c",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "163d8b4cac60995f7c54f202e32e59c53027cd4c48421cff3ad4720fbbd99520",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "dfba40f1210d00e61edd967441b94b440811799229bd4a23fcf7e106f8041795",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1363,
+    "bytesDoBloco": 24892,
+    "transacoes": [
+      {
+        "txId": "4c8201e7239d50ad58cb46bf59ddb6fd61036c5b0434313e8a70f9be310510ee",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "dcbcb50198bb249d067abf34672ab0464c3a282b1fdcbf4426a33509734b977b",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "ab02ac54c95c14db2669a018ff897da1b552243e5768e2383fe34e0bcac07b5b",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1364,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "5292762c85cbcf4c1b593af1e967a99b84f9d7f0aac69f4c2c42aea2c296c81a",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "65d3d0062d17d1ec07b531c3f6668cd0bde4b991716699878677c2091257a587",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "d5060bdc5f9d7fb1b61b97bb168a9ef335becc5d9e4bc2ab31b11062f651bf41",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1365,
+    "bytesDoBloco": 24889,
+    "transacoes": [
+      {
+        "txId": "04ae9d134b70bdedc445f7bf5a9e2daa49e968a3a29d0d0a13679e10336cb6fd",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "55f88c680ddcd065648aa14a7acbc7a21cb7d8ec7806c4a82b8257725a1e2198",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "51ab7f79b2cb98c3a3d54193a68393dabc5762fa8a8895e114d951fcc681cb74",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1366,
+    "bytesDoBloco": 24890,
+    "transacoes": [
+      {
+        "txId": "0982d76dd1d2c0c1bf15d944372a09fdb623edc1a7f7f8c289909704f5fa6ae4",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "cb33eff3bdef2d369955c673e6dc58ff0e7f64e6d60dc15c0165c49b1a324b68",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "e640bc39e99d610588165337571cee679fdc6c8d17eb541c58f425af0248ffb0",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1367,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "f1e945bb052b972024a02a43ed9bdb2e60d298c7e87b0abd827d9081469bef22",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "0b08df7bb2860e05aa1514d0431ab763efaa7ccec0a6e2c6dd77d35d4e1cef47",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "4c9b467e868212a05c1ef0cb14aa68c5299112b8cfd9d3b80df38202feb40aa0",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1368,
+    "bytesDoBloco": 24890,
+    "transacoes": [
+      {
+        "txId": "c474c3b07da526e7dda516324684e6d4504fe1098825b9f7c0a12cb58e92e700",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "be7bc60740a0605fdab94ca324013b681d561fd0714e7fb35bd676d5508585ca",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "4ee92b271cbf477ea2ba27b9e395a2a02bc17d74c9a4165c071ce9e6db23f800",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1369,
+    "bytesDoBloco": 24892,
+    "transacoes": [
+      {
+        "txId": "5766034babcf0aee952da5d69ffcec0e55aabbbf808d0f39df88e0d27627cbed",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "1de3765ace48fd546fbc855e7d978d5231a45ffb0c3f767b99159033aff56d77",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "b22556b1e56af5809f67635eda7b499c912bb35eab64ccc215f7c686d6d0cbba",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1370,
+    "bytesDoBloco": 24892,
+    "transacoes": [
+      {
+        "txId": "2545b850ff8b5895f913a4fae8ea8e0ed1c591ee452d6825a86a54b35fc22150",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "32d1ab28f966e27fccb1347889494fb13411c4600d3503b1dcaf134c5182fa9a",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "79c04eb9720254edec7749c9b1bc98433d4fed80d6c820681ed56026c23d6a2f",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1371,
+    "bytesDoBloco": 24890,
+    "transacoes": [
+      {
+        "txId": "076066e48fc4b95b3436fe8ce9e8b9296fb018ed378437c4ea850be5753a58e2",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "c509ed4b03b1d8129eb1f0f1d677a1c5275e5b80ed6ed16c5e16d266ae6933a0",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "a4ffc4d893673b33db595805bb2cd91126c8e2b282bd7fcfddfdb3a6fd0de979",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1372,
+    "bytesDoBloco": 24893,
+    "transacoes": [
+      {
+        "txId": "2d6614a536a5c228070f350177ea7af78515dc00a817f0ccc686003c2706025e",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "e25d2c336f7da6c11add5692cfe7e8d32d2a58cff845b8c76ec30cdcd50457e3",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "b3abfdb26580e8b5bd4b57673787c3c7e88e73c06a08aba7851fc04143c02faa",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1373,
+    "bytesDoBloco": 24889,
+    "transacoes": [
+      {
+        "txId": "171f053b459139d56862fdd6be694c7a0e759840d56742f126886221dfc03bdb",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "fb126398e293e3b4a04b001c6f8feedf86e471ee26a89e3f513bf0f10e1c87b4",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "2ebb16ba7f0568afc638d593554210b9dfc424deb4fd248d6c6cf063ce7bbad2",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1374,
+    "bytesDoBloco": 24893,
+    "transacoes": [
+      {
+        "txId": "070bada6b1456df1af6dc154d2fc77d6984fe61daa0fa471c6cdce504f52a2a3",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "fc5579b7a17e1b61e661ccd0737ef2ce9718f64423e266a4ab7cacaae1840504",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "31a128381c8dad2ef50d0c22ff9be651ce2f959145a3fca6d584c417f8006e8f",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1375,
+    "bytesDoBloco": 24890,
+    "transacoes": [
+      {
+        "txId": "887ac30a2cc85d93ae3ff1bf1b78080292cb66a35c5def0a41c5e0a676db2a37",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "0ecb7224eb7bf6680d2cd07e0e5d233a816393930ccbb4cafa68ab9514d83328",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "e8468527cc2baf5871a0c8bc26f0f1329d51608fb47e1d36e2962fbcfcfdd955",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1376,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "701a00d240c516d04d6d74d75623c085501cfd1a2fe87cb9f4799e5fc9d32e65",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "d365f5c94b594ce02fced53c51522fbfafeb1444cbea79fa75c0e1f9f791878a",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "042910dfcfb57505e397294fde62ef62026b76a540ab24d82a460f2c069bc150",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1377,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "a7e539bcbeae87183b41deee58dbd694a7389fd528fb7825743d5efc2bb49714",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "c6d7e0049adc6b81b17c83f72d6ef1b961832dda6297454fa0b1e53a08dc5461",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "5bb752d941d80095b05b6b8ea464d64462cd7f8cc3e9e6917c9e811ecaa31c55",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1378,
+    "bytesDoBloco": 24893,
+    "transacoes": [
+      {
+        "txId": "985a448be1c31ed5ec2eff5ebee83c5fe973819918114dea3bfd14fc6e297c80",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "5d682114da41513e38eeebb5070030f9ad99398b5d0cbc54b651a809601d9bf5",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "0add9b90f7680542c89705b3c7901b9c835ac7d769b0867958428d06b6559795",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1379,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "aa836135f5913d19946529aef54ab36b508ff830e0230da53571865b786a636c",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "704ce9cca0b68caaf6f106c67d11268268e8dc23a10d98dc054875d25e924b40",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "eefafc93e01887789b084ab50a660d1219a400207ba81ae131385234ba061d86",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1380,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "409ad12f03c37d68dd280fdc080fadd00c3d26dce4d01bea0b044074534eebd7",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "4459de56c7639afb05c73c51d4bf6e2e97c2545416772fab2412f7a3d93d76c4",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "246e32e27b8e708e2fd550f045e03b49547734aa22c234c161893af04764ee9f",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1381,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "7d31c84c472dbd9fed5bd20211692666696651f8758eb9f38f6aa7f04ad40168",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "cba0e87cc34fca174d7083c9b8b9f39f99ebb2d5f79eaa1270667b7f33f49939",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "e8c88b3176619c92a0a08852f3f08875036c1205c5a3b28cace6aa7c017199e6",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1382,
+    "bytesDoBloco": 24889,
+    "transacoes": [
+      {
+        "txId": "2064f4d757c2ba28f4c32f059ab60d03aa93d409c374ccb4e7aedd361c3af2d8",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "72985e62764470d4f78aea3dbb44b748c4ecf39084b8ab0e0c57b66d46abbf31",
+        "tipo": 3,
+        "bytesDaTransacao": 7878,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "c1f2ca9526e55e23a0c3eba2bf5ded292fe2acb24add993da5d1576b4ae41655",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1383,
+    "bytesDoBloco": 24887,
+    "transacoes": [
+      {
+        "txId": "61a4fda23e2e8b66dec3cc5b3e6e9daa996600c97141979f74c4a9051e391099",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "9799fc6e9b1cba80b01fc706bf2edde76783eb50652b3422e5b2bedd5489978b",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "60afc8ad570198bc2d7a7a0cb7a9b83de64c6570cd0eab7c90d2718114ccbeb8",
+        "tipo": 3,
+        "bytesDaTransacao": 7878,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1384,
+    "bytesDoBloco": 24889,
+    "transacoes": [
+      {
+        "txId": "8d27f5b2eb9766722f688f0583739c0cf50f96680de75a603320b8cc02702d6e",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "297d8cba04232d3d93287ab7434411ade5918efd558375e9c0adcd9fcd55f5a0",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "817a31a42e2cb023661c04ec9b7f0aaf36247c462c8fd7f159f0b57d2f22a9e3",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1385,
+    "bytesDoBloco": 24894,
+    "transacoes": [
+      {
+        "txId": "d3a6740b8de853db59e4669d5271fd96b60b9b271ee65b60a3850c05c48564ab",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "41bb0d02883a7577e8ba38f26ebfb14803bd6f1280249193d55e6b916322841c",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "5af18ab99c098dafa4c610891cbfbcd65091aeb11c33fb4e40348c87861eb36f",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1386,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "4b99e5ae9fe30bc683a57c233f9c8f94c9e17d6491016915ed730ab6a560439e",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "023c69ab3e5597611778b1ca6b9cc4e344fb6389df308aa8445d0c07dcfd9009",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "45d2605bf66957859cf8e90ca71c7c1aed91d38291e1d8db08e9d888bc3d769d",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1387,
+    "bytesDoBloco": 24893,
+    "transacoes": [
+      {
+        "txId": "f0d6ab89dba19ef960520ee86a5781aa1b85aa099ba728ef0e156b724da9971b",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "57d7379f55661f85b433f4961206019158191c042d15cacf73d6d333f70a1218",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "0ab6f792cfc164b643d3d845e523f6b727b46bd9a327bbbd96b307e1ada9b351",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1388,
+    "bytesDoBloco": 24895,
+    "transacoes": [
+      {
+        "txId": "d7a286541bef42c32a8fd6774a5dce808813822b86c814d4b459f912830e46c9",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "ee20543af0ffc329002b2eca7c4ac9a994052effd8ff847ee7f88a4307918db4",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "4f457118dfc359af68320a8bfb509d25db06dd323de50f91cc55fa8fcbacc50e",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1389,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "c04191aa76b180f19422090a897faf432aeb9ef4589a787c1a9c7a3a8100a525",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "59763befbf12149e5d01c18627c5ba457a5009d6825137e1ab124ca4ef133957",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "848148de5cea0876b8c1c76a02c8f15691efa27192a96efb0f730fafa57e83fa",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1390,
+    "bytesDoBloco": 24893,
+    "transacoes": [
+      {
+        "txId": "84e12c8c2f1ae728d82588c4485dcf5f89f7a867e5662f39b753aa00ccced1ea",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "ac85ef1a907cb0ab2a2aa700c0b13e8f94e905190b7ef392b3b348bfd3bb049e",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "8ac089a64bd018010307912af19389799098677dc3c3c7212e125f2b1f644da3",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1391,
+    "bytesDoBloco": 24890,
+    "transacoes": [
+      {
+        "txId": "c59d3a815a81cf3b198398247600a515d39706a1092521c41838779824d7f1ed",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "f4891a944e52258442119873efc48612f91b7dde001d590cbecc734c237f6f1e",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "121d89f1e3b2a9371e596409729ab75e3ac73e495f148fc94fa0709ceee37429",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1392,
+    "bytesDoBloco": 24893,
+    "transacoes": [
+      {
+        "txId": "f037f151a80fe6740d784f443f9e9fdea8851abee07dd296fdeab9f20a52c059",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "808afd4d3ad0cc4cff0aad6a10cd803c990abbd5b4a10f62396d41590d222a87",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "0302a15a09ce228769c30d806e5ea6e8a80f8091f6e43138455c8a103956ed0c",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1393,
+    "bytesDoBloco": 24894,
+    "transacoes": [
+      {
+        "txId": "448bb44df3b3f4f72c923e30e7f29145dc557382e1bce19423ab4967ea2a36f5",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "2a9e7df33a4efd9d2faddc6c343b5b9d928d20e8a93f9b084c6137943bfdebab",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "5736bb35b93555281e1e2539b192391d7b5c504fe50f6c7a562b023a75d62997",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1394,
+    "bytesDoBloco": 24894,
+    "transacoes": [
+      {
+        "txId": "a5c2df9e3b603dc99be90aa29a8a9a42b65c5187797d2090b0f10cd77a4380bb",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "7b5052ca12d6157821a5397ad075552c30ce87b9b969050c4d820771b21c30c8",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "cb1d5835dc0509841c11009c3a343766fb0bf7311babb494f47624f89798ad05",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1395,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "9589cb2208a7ceb20f9d6f63d46528954ee5064794d69480f5b538565312dbeb",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "5653140cb2f2ad02e6ecdb1ec3b0be4c10dcaedfa611be7316fdf2a06e2619ec",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "ee408c3a485f33e0d12247ff8f0b0461aff06d94a11fd2ee50bfb840e8ce72ac",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1396,
+    "bytesDoBloco": 24894,
+    "transacoes": [
+      {
+        "txId": "4c535fba6b2d4fefc788316da7081a1347daaaa137757ae1dc6b376b80b90d0d",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "4d8eb7181aa6ccccc80d37d9b8e5a97c98892cec4dfa5d69bc7266cfefee3fe8",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "feb573ae2d7fc276a1a0fd67f1d07b3be1c81843273aa1406f78f3cfbc4fc3d3",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1397,
+    "bytesDoBloco": 24892,
+    "transacoes": [
+      {
+        "txId": "061e5bf8e2cb8e61630fa1fb82e5e063b6199332f2ea7f82e506a5e16d6ee569",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "eddf5f080bc618c0d5f94dce83e0e2900ee51f18778d810f0fd455eec5e769c2",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "a0b9a31fa4db2be348935ef2ed322a27b4e4127d7dc94d882db725451998401e",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1398,
+    "bytesDoBloco": 24888,
+    "transacoes": [
+      {
+        "txId": "8c2d2c0d6065470679723bb1a0cac79f68cbd14f237b7bfebc5d7ecf5517e1f1",
+        "tipo": 3,
+        "bytesDaTransacao": 7878,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "a90a40e36b8031592d4b89f8adeb0d5b30e9ab39eb4353f672909d287fca933a",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "50e673982e2ef276cdc8b8f593a5047fdd56cd737698e22564de1320a2f23a63",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1399,
+    "bytesDoBloco": 24889,
+    "transacoes": [
+      {
+        "txId": "30426568e6fa97a68a86d80966c9cfcb7d42fb9033c56e704554d7f08c0954bf",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "cfa3d3418e0377faeeff99556e0559dc2835dd0bf790418bf938e2a5771edb54",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "4889e3bbaa96a94f4920a9c4d8f73851be946d5e34d5999ef566c51654088fd7",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1400,
+    "bytesDoBloco": 24893,
+    "transacoes": [
+      {
+        "txId": "41517e5de1663f62610832f794fccc938a4f7969df4f44a7e8d126c321d6c0e3",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "18f7fe4afef5466acc94193e9bc216dfb77a9ebd1b24999fe7775fe2af6b573d",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "11705a5529a93b76b4b9e4b3ee9e317840ad1e343c7fa90ed17291b24cd8f912",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1401,
+    "bytesDoBloco": 24890,
+    "transacoes": [
+      {
+        "txId": "fc3cce2bc929b0b5ce6b262d25d190ef7484f60fdb224d3bf1196a53b26f6bfd",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "605f77e68a8db73f18cd971112ce3733752c7133b70d63c90393e2c4a9f70b08",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "0ce153a7bcaffa76ff489b0d96064d66f71f1abb963db938e049ae571f747138",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1402,
+    "bytesDoBloco": 24894,
+    "transacoes": [
+      {
+        "txId": "cbd12eaa01abe1c8d228c6d4d563d46ab4f81402c2c2dbb1a27dc02015ea17b8",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "189ed74997061bb2407670718b2dbb8ee8b363d5dcf182847f0f144c5602401f",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "44fc8350c41ba763f676fd2f775e6df04ee628f4dab7bd19fa8b5788afb6c307",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1403,
+    "bytesDoBloco": 24890,
+    "transacoes": [
+      {
+        "txId": "13c13f04f0ca246c174a238c14ba7ea56a5a3703d71eb9b99c1cb7d4c56fa8a6",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "3e5d80691787efcabc55949b23218721a7479d27d4b45b0608104f64f5c2e22d",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "9a55732da9a8fc98166f8b1ecf63b98a0b0e4b29a1c81581084da0ce0ef34da3",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1404,
+    "bytesDoBloco": 24892,
+    "transacoes": [
+      {
+        "txId": "1ebfc9bfae1a5a6397a44e02f98e737ea2f6d485e7eba8110a3a462be3df3827",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "b507643fe127438e1d5368cc521cf61642e8756c0b08e8a6a5eafdc2dc4dadf6",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "a546ebc8c275f04c62649d1ce400a1d14dd59abe3fc91f67572de78105f14144",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1405,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "10af58ef5a2e07a8865f657c4742630c2ee6515d2d5290a42a06f5ea13fc9284",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "881bf67c043725abc90943a3ce82ef2c20b236130198d485aaae864cbadae1cb",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "1ef55b1dec4a3404f265777c8052c7ac0617acb780f713203cfbe968eca42e4f",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1406,
+    "bytesDoBloco": 24895,
+    "transacoes": [
+      {
+        "txId": "76afc44a5557e712daa9248a02dee5f6935944e64c8533120b11cc24c3a553ee",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "6cb57408703c10223c3074030a9c40268f5a50bae68d0be7f149ec356359acf4",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "4438dcff5c0d44ad9d180fcb72371ea61849546878604f2158aa929eb443c92d",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1407,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "f92bb784db4690dd079c8d1c33b06fd188be6af755a48d9dcd5af6ac5b7598a0",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "8b27effa0f2625d1a0c4f916f12e7cda9f3a6524a8950156b216cca10c43c5d5",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "86004331f559ff387c6ab79312047fd025677cf99866679f7cdeca83cb013cf2",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1408,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "5d0b51d1948dc05e19d3047f8348109adcc0e683013bcb60557eff548cf2150a",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "4a368639c8f38ee56e0a607888cd9812f3925bb083c30d2e46739cd807af3c49",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "7aa79794ed3a6c4b36587add82ca68bd2a787227e6dabd0da5f6871a88faab8c",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1409,
+    "bytesDoBloco": 24890,
+    "transacoes": [
+      {
+        "txId": "6308194d07dad5d703f2ce725245c2fae9af91ba9431803ca3109653b236a0fd",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "a4f666264aa2bf20f75dd2089f6e31009783138a6576f10b23f3d4823188a08b",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "a7df7c030e0422963e7562e040b72116333a1e0a20d15144c20bd25e8efcdb9b",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1410,
+    "bytesDoBloco": 24890,
+    "transacoes": [
+      {
+        "txId": "3ba80f0cbb711a5eea54be809c9ba93c0ec0355625a398534b51548820abeb6e",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "e9298e7b563a8c56c793ae7d11d16ab58f0eea2afad1621d08812f3436ad4704",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "47465b9e67f0aa72de549fc933e12770dfb1700d9f0e1be800bb028bca3a0ecd",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1411,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "ffa94b8c0e48a5771ef1f9b724c1fe4c8e3021dc63fd55cb86b74f1d810b8b2e",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "1de99b73173f56db3e6ec5a3c49d589aab7f729fc485834a652c1dea1aa82e65",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "5755719d9f0266cbc70f9bb7c01d65cd2ca4eb44fc331cf826c5a04b8c447444",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1412,
+    "bytesDoBloco": 24892,
+    "transacoes": [
+      {
+        "txId": "ba3ae2d4757522c58f0a03ee0885676672b0b0b44d40ff385860fbdab6947162",
+        "tipo": 3,
+        "bytesDaTransacao": 7878,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "ba99f3dc1c86fc24aa2f1825b4e2e2edbe122f189b542e4435679cf18591dade",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "eee5b554c886c200edaea87061855e3ffb07d1bbc6b81e24c5cb7c15859c822f",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1413,
+    "bytesDoBloco": 24893,
+    "transacoes": [
+      {
+        "txId": "cddb5ce660aa1fe520706cc91911ca2c554a994dbb5ee6f50839d16276f317d8",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "a6d66d00b69fe6bcdce8d96036adb8fe0827a4981653469a27af379689a1d80b",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "61c126ffa05d6ce5b972b9dfb47cf5cdcad9995cc97a4fe451cdd9c4e306b017",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1414,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "221e776fffa9c92e3523dc42eecf65159cb6e2e1b51200dc60932c9691ec3ddc",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "0ef81080f8337d9434d48ecd5ab09990ce134062aae1a6c4cd818539e4bd67a8",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "e10f7d4b6ead5149100f930457df8a9a9d33f646495af6d2b151a079fd2708f8",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1415,
+    "bytesDoBloco": 24892,
+    "transacoes": [
+      {
+        "txId": "4564931c94004f3abd5bfdb8d041b2c33186f98a88f5ed9c01092f09197b4265",
+        "tipo": 3,
+        "bytesDaTransacao": 7882,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "c3b0c19f2ba6d6e548addde9d4b07b93981386bf84a35346a69ef603f8166677",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "8da927a208686179af9d86f0f640c04b65000477f81a57209b4d7e5bedf29d1e",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1416,
+    "bytesDoBloco": 24891,
+    "transacoes": [
+      {
+        "txId": "109c2a8e3714c130b939e06278180c0bda39763cf8bd0d875d51561d5cc4cea1",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "9bd36fe06f866663a1bbe9a37711cdabff21019d58fc8b16c74d6c684fa2f210",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "cd15b8153eccbf62702d0da55d08468a42b8c58314812347f39dc6372cd649a3",
+        "tipo": 3,
+        "bytesDaTransacao": 7880,
+        "codigo": "VALID"
+      }
+    ]
+  },
+  {
+    "numero": 1417,
+    "bytesDoBloco": 17005,
+    "transacoes": [
+      {
+        "txId": "abb3ce764587e4ac43a13db3ef4597100d2e1a8251702a9af482fbac7b5b2185",
+        "tipo": 3,
+        "bytesDaTransacao": 7879,
+        "codigo": "VALID"
+      },
+      {
+        "txId": "aeea1c6633659ed2e0250ab6ad95953a2da137be334f49302012eaf5062d0dea",
+        "tipo": 3,
+        "bytesDaTransacao": 7881,
+        "codigo": "VALID"
+      }
+    ]
+  }
+]

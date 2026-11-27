@@ -362,4 +362,4 @@ function criarCasosDeUsoDeUsuarios({
   return { listarUsuarios, criarUsuario, revogarPermissao, resetarSenha };
 }
 
-module.exports = { criarCasosDeUsoDeUsuarios, paraUsuarioListado };
+module.exports = { criarCasosDeUsoDeUsuarios, paraUsuarioListado, LIMITE_NOME };

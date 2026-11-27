@@ -13,10 +13,11 @@ const { execFileSync } = require('node:child_process');
 const { comPilha } = require('../suporte-teste/cenarioDeVestigios');
 const { SENHA_ADMIN } = require('../suporte-teste/falsos');
 const { montarPlano, numeroCnjDoTjpa, imeiSintetico, LOGIN_DO_ADMIN } = require('../src/demo/planoDeDemonstracao');
-const { descreverPlano, descreverRelatorio } = require('../src/demo/descricaoDoPlano');
+const { descreverPlano, descreverContasReais, descreverRelatorio } = require('../src/demo/descricaoDoPlano');
 const { criarClienteHttp, exigirCanalSeguro } = require('../src/demo/clienteHttp');
 const { criarArquivoDeCredenciais, gerarSenhaAleatoria } = require('../src/demo/credenciais');
 const { criarSemeador } = require('../src/demo/semeador');
+const { validarContasReais, lerContasReais, ErroNoArquivoDeContasReais } = require('../src/demo/contasReais');
 const { gerarPdfMinimo } = require('../src/demo/pdfMinimo');
 const { catalogo } = require('../src/domain/atributos');
 const { ESTADOS_DO_VESTIGIO } = require('../src/domain/estadosDoVestigio');
@@ -420,6 +421,239 @@ test('credenciais: um temporário velho (com modo aberto) deixado por uma queda 
     criarArquivoDeCredenciais(caminho).definir('demo.z', { papel: 'P', senha: 'senha-qualquer-0001' });
     assert.equal(fs.statSync(caminho).mode & 0o777, 0o600);
     assert.deepEqual(fs.readdirSync(pasta), ['cred.txt']);
+  } finally {
+    fs.rmSync(pasta, { recursive: true, force: true });
+  }
+});
+
+// ------------------------------------------------------------------------------------------------------- contas reais (--reais)
+
+const NOME_DO_AUTOR = 'Ana Exemplo Souza';
+const NOME_DO_COAUTOR = 'Bruno Exemplo Lima';
+const NOME_DO_ORIENTADOR = 'Carla Exemplo Rocha';
+const NOME_DO_COORIENTADOR = 'Davi Exemplo Alves';
+const NOMES_FICTICIOS_DAS_PESSOAS = [NOME_DO_AUTOR, NOME_DO_COAUTOR, NOME_DO_ORIENTADOR, NOME_DO_COORIENTADOR];
+const SENHA_DEFINITIVA_DA_PESSOA = 'Senha-Definitiva-Da-Pessoa-9';
+const ARQUIVO_DE_CONTAS_REAIS = [
+  { login: 'ana.exemplo', nome: NOME_DO_AUTOR },
+  { login: 'bruno.exemplo', nome: NOME_DO_COAUTOR, perfil: 'EXTERNO', cargo: 'JUIZ' },
+  { login: 'carla.exemplo', nome: NOME_DO_ORIENTADOR, perfil: 'COLETOR', cargo: 'DELEGADO' },
+  { login: 'davi.exemplo', nome: NOME_DO_COORIENTADOR, perfil: 'PERITO' },
+];
+
+const planoSemVestigios = (api) => ({ ...montarPlano({ agora: new Date(api.relogio.agora) }), procedimentos: [], vinculos: [], vestigios: [] });
+const contasReaisDeTeste = (lista = ARQUIVO_DE_CONTAS_REAIS) => validarContasReais(lista);
+const problemasDe = (lista) => { try { validarContasReais(lista); } catch (erro) { return erro.problemas; } return []; };
+const semNenhumDestes = (texto, trechos, rotulo) => { for (const trecho of trechos) assert.ok(!texto.includes(trecho), `${rotulo}: vazou "${trecho}"`); };
+
+/** O que a pessoa faz no primeiro acesso: entra com a provisória e define a própria senha (fluxo TrocaSenhaObrigatoria). */
+async function definirASenhaComoAPessoa(api, login, senhaProvisoria) {
+  const entrada = await api.entrar(login, senhaProvisoria);
+  assert.equal(entrada.status, 200);
+  const troca = await api.chamar('POST', '/api/sessao/senha', { corpo: { senhaAtual: senhaProvisoria, novaSenha: SENHA_DEFINITIVA_DA_PESSOA }, cookie: api.cookieDe(entrada) });
+  assert.equal(troca.status, 202, JSON.stringify(troca.corpo));
+  await api.drenar();
+  const nova = await api.entrar(login, SENHA_DEFINITIVA_DA_PESSOA);
+  assert.equal(nova.status, 200);
+  return api.cookieDe(nova);
+}
+
+test('contas reais, arquivo: perfil padrão ADMIN, CENTRAL aceito, vínculo exigido só de EXTERNO e Delegado', () => {
+  const contas = contasReaisDeTeste([...ARQUIVO_DE_CONTAS_REAIS, { login: 'edu.exemplo', nome: 'Edu Exemplo', perfil: 'central' }]);
+  assert.deepEqual(contas.map((c) => [c.login, c.perfil, c.cargo, c.precisaDeVinculo]), [
+    ['ana.exemplo', 'administrador', null, false], ['bruno.exemplo', 'externo', 'JUIZ', true], ['carla.exemplo', 'coletor', 'DELEGADO', true],
+    ['davi.exemplo', 'perito', null, false], ['edu.exemplo', 'central', null, false],
+  ]);
+});
+
+test('contas reais, arquivo: rejeita demo.*, login fora do padrão, duplicado, perfil e cargo inválidos, campo desconhecido, nome vazio ou com tabulação', () => {
+  const casos = [
+    [{ login: 'demo.ana', nome: 'Ana' }, /reservado às contas fictícias/],
+    [{ login: 'Ana.Maiuscula', nome: 'Ana' }, /login deve ter 3 a 60/],
+    [{ login: 'ana.x', nome: 'Ana', perfil: 'SUPERUSUARIO' }, /perfil inválido/],
+    [{ login: 'ana.x', nome: 'Ana', perfil: 'PERITO', cargo: 'JUIZ' }, /não tem cargo/],
+    [{ login: 'ana.x', nome: 'Ana', perfil: 'EXTERNO' }, /Informe o cargo/],
+    [{ login: 'ana.x', nome: 'Ana', perfil: 'COLETOR', cargo: 'JUIZ' }, /único cargo do agente coletor/],
+    [{ login: 'ana.x', nome: 'Ana', senha: 'nao-no-arquivo' }, /campos além de/],
+    [{ login: 'ana.x', nome: '   ' }, /nome deve ter/],
+    [{ login: 'ana.x', nome: 'Ana\tSouza' }, /tabulação/],
+    ['texto solto', /não é um objeto/],
+  ];
+  for (const [entrada, esperado] of casos) assert.match(problemasDe([entrada]).join('\n'), esperado, JSON.stringify(entrada));
+  assert.match(problemasDe([{ login: 'ana.x', nome: 'A' }, { login: 'ana.x', nome: 'B' }]).join('\n'), /entrada 2: login repetido \(já usado na entrada 1\)/);
+  assert.match(problemasDe([]).join('\n'), /lista não vazia/);
+  assert.match(problemasDe({ login: 'ana.x' }).join('\n'), /lista não vazia/);
+});
+
+test('contas reais, arquivo: as mensagens de erro nunca repetem nomes, e JSON malformado ou ilegível não ecoa o conteúdo', () => {
+  const pasta = pastaTemporaria();
+  try {
+    const mensagens = problemasDe([{ login: 'demo.ana', nome: NOME_DO_AUTOR }, { login: 'x', nome: NOME_DO_COAUTOR, perfil: NOME_DO_ORIENTADOR }]).join('\n');
+    semNenhumDestes(mensagens, NOMES_FICTICIOS_DAS_PESSOAS, 'mensagens de validação');
+    const malformado = path.join(pasta, 'malformado.json');
+    fs.writeFileSync(malformado, `[{"login": "ana.x", "nome": "${NOME_DO_AUTOR}" "perfil"`);
+    assert.throws(() => lerContasReais(malformado), (erro) => erro instanceof ErroNoArquivoDeContasReais && !erro.message.includes(NOME_DO_AUTOR) && /JSON válido/.test(erro.message));
+    assert.throws(() => lerContasReais(path.join(pasta, 'nao-existe.json')), /não foi possível ler o arquivo \(ENOENT\)/);
+    const valido = path.join(pasta, 'valido.json');
+    fs.writeFileSync(valido, JSON.stringify(ARQUIVO_DE_CONTAS_REAIS));
+    assert.equal(lerContasReais(valido).length, 4);
+  } finally {
+    fs.rmSync(pasta, { recursive: true, force: true });
+  }
+});
+
+test('--simular --reais valida antes de tudo: arquivo inválido sai com erro sem nome real; válido lista só logins e perfis', () => {
+  const pasta = pastaTemporaria();
+  try {
+    const invalido = path.join(pasta, 'invalido.json');
+    fs.writeFileSync(invalido, JSON.stringify([{ login: 'demo.ana', nome: NOME_DO_AUTOR }]));
+    const executar = (arquivo, ...extras) => execFileSync(process.execPath, [SCRIPT, '--simular', '--reais', arquivo, ...extras], { encoding: 'utf8', env: { PATH: process.env.PATH }, cwd: pasta, stdio: ['ignore', 'pipe', 'pipe'] });
+    assert.throws(() => executar(invalido), (erro) => /reservado às contas fictícias/.test(erro.stderr) && !erro.stderr.includes(NOME_DO_AUTOR) && !erro.stdout.includes(NOME_DO_AUTOR));
+
+    const valido = path.join(pasta, 'valido.json');
+    fs.writeFileSync(valido, JSON.stringify(ARQUIVO_DE_CONTAS_REAIS));
+    const saida = executar(valido);
+    assert.match(saida, /Contas reais \(4\).*ana\.exemplo \(ADMIN\).*bruno\.exemplo \(EXTERNO\/JUIZ\)/);
+    assert.match(saida, /precisam de vínculo concedido pelo admin \(T-10\): bruno\.exemplo, carla\.exemplo/);
+    semNenhumDestes(saida, NOMES_FICTICIOS_DAS_PESSOAS, 'saída do --simular');
+    assert.deepEqual(fs.readdirSync(pasta).sort(), ['invalido.json', 'valido.json'], 'o --simular não grava nada');
+    assert.ok(descreverContasReais(lerContasReais(valido)).length === 2);
+  } finally {
+    fs.rmSync(pasta, { recursive: true, force: true });
+  }
+});
+
+test('contas reais: criadas pelo admin com senha PROVISÓRIA só no arquivo 0600 (seção própria), e a troca NÃO é concluída pelo seeder', async () => {
+  await comSemeadura(async ({ api, credenciais, linhasDeLog, semeador }) => {
+    const relatorio = await semeador.semear(planoSemVestigios(api), contasReaisDeTeste());
+    assert.deepEqual(relatorio.estaExecucao.falhas, []);
+    assert.deepEqual(relatorio.estaExecucao.contasReais, { criados: 4, existentes: 0, retomados: 0 });
+
+    const usuarios = (await api.chamar('GET', '/api/usuarios', { cookie: (await comoUsuario(api, credenciais, LOGIN_DO_ADMIN)).cookie })).corpo.usuarios;
+    assert.deepEqual(usuarios.filter((u) => !u.login.startsWith('demo.')).map((u) => [u.login, u.perfil, u.cargo ?? null, u.situacao]), [
+      ['ana.exemplo', 'administrador', null, 'ATIVO'], ['bruno.exemplo', 'externo', 'JUIZ', 'ATIVO'],
+      ['carla.exemplo', 'coletor', 'DELEGADO', 'ATIVO'], ['davi.exemplo', 'perito', null, 'ATIVO'],
+    ]);
+
+    // senha provisória: aleatória, >= 14 caracteres, distinta, só no arquivo 0600, em seção rotulada, com a nota de que ninguém a trocou
+    const conteudo = fs.readFileSync(credenciais.caminho, 'utf8');
+    assert.equal(fs.statSync(credenciais.caminho).mode & 0o777, 0o600);
+    assert.match(conteudo, /# == CONTAS REAIS: senha PROVISÓRIA/);
+    const secaoReal = conteudo.slice(conteudo.indexOf('# == CONTAS REAIS'));
+    const provisorias = ARQUIVO_DE_CONTAS_REAIS.map(({ login }) => credenciais.obterProvisoria(login));
+    assert.equal(new Set(provisorias.map((p) => p.senha)).size, 4);
+    for (const { login, nome, perfil } of ARQUIVO_DE_CONTAS_REAIS.map((c) => ({ ...c, perfil: c.perfil ?? 'ADMIN' }))) {
+      const entrada = credenciais.obterProvisoria(login);
+      assert.ok(entrada.senha.length >= SENHA_MINIMA_DA_DEMONSTRAÇÃO, login);
+      assert.deepEqual(secaoReal.split('\n').find((l) => l.startsWith(`${login}\t`)).split('\t'), [login, perfil, nome, entrada.senha]);
+      assert.equal(credenciais.obter(login), null, 'não entra na seção das contas de demonstração');
+    }
+
+    // o seeder não trocou nada: a provisória ainda abre a conta, que cai no fluxo de troca obrigatória
+    for (const { login } of ARQUIVO_DE_CONTAS_REAIS) {
+      const entrada = await api.entrar(login, credenciais.obterProvisoria(login).senha);
+      assert.equal(entrada.status, 200, login);
+      assert.equal(entrada.corpo.usuario.deveTrocarSenha, true, `${login} deve trocar a senha no primeiro acesso`);
+      const bloqueada = await api.chamar('GET', '/api/vestigios', { cookie: api.cookieDe(entrada) });
+      assert.equal(bloqueada.status, 403);
+      assert.equal(bloqueada.corpo.codigo, 'TROCA_SENHA_OBRIGATORIA');
+    }
+    assert.ok(linhasDeLog.some((l) => l.includes('ana.exemplo') && l.includes('criada')));
+  });
+});
+
+test('contas reais: ADMIN tem visão global sem vínculo; os demais sujeitos a vínculo ficam sem ver nada até o admin conceder, e o relatório os lista', async () => {
+  await comSemeadura(async ({ api, credenciais, semeador }) => {
+    const v09 = montarPlano({ agora: new Date(api.relogio.agora) }).vestigios.find((v) => v.chave === 'v09');
+    const plano = { ...montarPlano({ agora: new Date(api.relogio.agora) }), vinculos: [], vestigios: [v09] };
+    const relatorio = await semeador.semear(plano, contasReaisDeTeste());
+    assert.deepEqual(relatorio.estaExecucao.falhas, []);
+    assert.deepEqual(relatorio.contasReais.filter((c) => c.precisaDeVinculo).map((c) => c.login), ['bruno.exemplo', 'carla.exemplo']);
+
+    const ver = async (login) => {
+      const cookie = await definirASenhaComoAPessoa(api, login, credenciais.obterProvisoria(login).senha);
+      return {
+        vestigios: (await api.chamar('GET', '/api/vestigios', { cookie })).corpo.vestigios.length,
+        processos: (await api.chamar('GET', '/api/processos', { cookie })).corpo.processos.length,
+      };
+    };
+    const global = await ver('ana.exemplo');
+    assert.equal(global.vestigios, 1, 'ADMIN: visão global');
+    assert.ok(global.processos >= 9, 'ADMIN vê todos os procedimentos');
+    assert.deepEqual(await ver('davi.exemplo'), global, 'Perito: visão global');
+    assert.deepEqual(await ver('bruno.exemplo'), { vestigios: 0, processos: 0 }, 'Magistrado sem vínculo');
+    assert.deepEqual(await ver('carla.exemplo'), { vestigios: 0, processos: 0 }, 'Delegado sem vínculo');
+  });
+});
+
+test('contas reais, idempotência: segunda execução não recria, não regera nem toca a senha provisória, nem a de quem já definiu a sua', async () => {
+  await comSemeadura(async ({ api, credenciais, semeador, linhasDeLog }) => {
+    const plano = planoSemVestigios(api);
+    await semeador.semear(plano, contasReaisDeTeste());
+    await definirASenhaComoAPessoa(api, 'ana.exemplo', credenciais.obterProvisoria('ana.exemplo').senha); // a Ana já fez o primeiro acesso
+    const operacoesAntes = api.banco.ledger.linhas.length;
+    const arquivoAntes = fs.readFileSync(credenciais.caminho, 'utf8');
+    const linhasDaSegunda = [];
+
+    const segunda = await criarSemeadorDeTeste(api, criarArquivoDeCredenciais(credenciais.caminho), linhasDaSegunda).semear(plano, contasReaisDeTeste());
+    assert.deepEqual(segunda.estaExecucao.falhas, []);
+    assert.deepEqual(segunda.estaExecucao.contasReais, { criados: 0, existentes: 4, retomados: 0 });
+    assert.deepEqual(segunda.contasReais.map((c) => c.situacao), ['existente', 'existente', 'existente', 'existente']);
+    assert.equal(api.banco.ledger.linhas.length, operacoesAntes, 'nenhuma operação nova');
+    assert.equal(fs.readFileSync(credenciais.caminho, 'utf8'), arquivoAntes, 'as senhas provisórias não foram regeradas nem alteradas');
+    assert.equal(linhasDaSegunda.filter((l) => l.includes('conta real') && l.endsWith('já existia')).length, 4);
+    // quem não trocou segue entrando com a provisória original
+    const bruno = await api.entrar('bruno.exemplo', credenciais.obterProvisoria('bruno.exemplo').senha);
+    assert.equal(bruno.corpo.usuario.deveTrocarSenha, true);
+    assert.ok(linhasDeLog.length > 0);
+  });
+});
+
+test('contas reais: login já existente com outro perfil é falha do relatório e nada é alterado', async () => {
+  await comSemeadura(async ({ api, credenciais, semeador }) => {
+    const plano = planoSemVestigios(api);
+    await semeador.semear(plano, contasReaisDeTeste([{ login: 'davi.exemplo', nome: NOME_DO_COORIENTADOR, perfil: 'PERITO' }]));
+    const arquivoAntes = fs.readFileSync(credenciais.caminho, 'utf8');
+    const relatorio = await criarSemeadorDeTeste(api, criarArquivoDeCredenciais(credenciais.caminho), []).semear(plano, contasReaisDeTeste([{ login: 'davi.exemplo', nome: NOME_DO_COORIENTADOR }]));
+    assert.equal(relatorio.estaExecucao.falhas.length, 1);
+    assert.match(relatorio.estaExecucao.falhas[0].motivo, /já existe com outro perfil ou cargo/);
+    assert.deepEqual(relatorio.estaExecucao.contasReais, { criados: 0, existentes: 0, retomados: 0 });
+    assert.deepEqual(relatorio.contasReais, []);
+    assert.equal(fs.readFileSync(credenciais.caminho, 'utf8'), arquivoAntes);
+  });
+});
+
+test('contas reais: nenhum nome nem senha em log, relatório (texto e JSON), plano ou log de erro da API; o relatório traz só logins', async () => {
+  await comSemeadura(async ({ api, credenciais, linhasDeLog, semeador }) => {
+    const plano = planoSemVestigios(api);
+    const contas = contasReaisDeTeste();
+    const relatorio = await semeador.semear(plano, contas);
+    await criarSemeadorDeTeste(api, criarArquivoDeCredenciais(credenciais.caminho), linhasDeLog).semear(plano, contas);
+
+    const textoDoRelatorio = [...linhasDeLog, ...descreverRelatorio(relatorio), ...descreverContasReais(contas), JSON.stringify(relatorio), ...api.logsDeErro].join('\n');
+    semNenhumDestes(textoDoRelatorio, credenciais.senhas(), 'senha');
+    semNenhumDestes(textoDoRelatorio, NOMES_FICTICIOS_DAS_PESSOAS, 'nome');
+    for (const { login } of ARQUIVO_DE_CONTAS_REAIS) assert.ok(textoDoRelatorio.includes(login), `o relatório cita o login ${login}`);
+    assert.match(descreverRelatorio(relatorio).join('\n'), /contas reais: 4 criado\(s\), 0 retomado\(s\), 0 já existia\(m\) \(planejadas 4\)/);
+    assert.deepEqual(Object.keys(relatorio.contasReais[0]).sort(), ['login', 'perfil', 'precisaDeVinculo', 'situacao']);
+  });
+});
+
+test('contas reais, credenciais: a seção rotulada sobrevive a releitura e a regravações, e as contas de demonstração ficam intactas', () => {
+  const pasta = pastaTemporaria();
+  try {
+    const caminho = path.join(pasta, 'cred.txt');
+    const arquivo = criarArquivoDeCredenciais(caminho);
+    arquivo.definir('demo.x', { papel: 'Papel', senha: 'senha-demo-0000001' });
+    arquivo.definirProvisoria('ana.exemplo', { perfil: 'ADMIN', nome: NOME_DO_AUTOR, senha: 'provisoria-aleatoria-01' });
+    arquivo.definir('demo.y', { papel: 'Papel', senha: 'senha-demo-0000002' });
+    assert.equal(fs.statSync(caminho).mode & 0o777, 0o600);
+    const relido = criarArquivoDeCredenciais(caminho);
+    assert.deepEqual(relido.obterProvisoria('ana.exemplo'), { perfil: 'ADMIN', nome: NOME_DO_AUTOR, senha: 'provisoria-aleatoria-01' });
+    assert.deepEqual(relido.logins(), ['demo.x', 'demo.y']);
+    assert.equal(relido.obter('ana.exemplo'), null);
+    relido.removerProvisoria('ana.exemplo');
+    assert.ok(!fs.readFileSync(caminho, 'utf8').includes('CONTAS REAIS'), 'sem contas reais não há seção');
   } finally {
     fs.rmSync(pasta, { recursive: true, force: true });
   }

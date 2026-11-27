@@ -1,0 +1,10 @@
+{"rodada":"smoke-escrita","worker":0,"txId":"b77ff51e256e5b26465ee27a5ad1c5e0a584c27c6799ed82d1c072165bab72d4","status":"success","criadoEm":1795794465480,"finalEm":1795794466746}
+{"rodada":"smoke-escrita","worker":0,"txId":"7f16c4039104711b6d2ac4707fff662f202137d7ba6241c99d125c5ac0c3e604","status":"success","criadoEm":1795794464606,"finalEm":1795794466747}
+{"rodada":"smoke-escrita","worker":0,"txId":"60d476445a2fd83396a59f537afa44550c08b348d1589b7714ca0ca20d562f66","status":"success","criadoEm":1795794464872,"finalEm":1795794466747}
+{"rodada":"smoke-escrita","worker":0,"txId":"6ecb51e76569c92be88045f6434ac56eec33b1b881ca39f620b48c28e8a8d70b","status":"success","criadoEm":1795794465076,"finalEm":1795794466747}
+{"rodada":"smoke-escrita","worker":0,"txId":"00e7e383f3493f49e5387f08ee0e7c7fe91a8a79df0356e05ac4b4e9166909c3","status":"success","criadoEm":1795794465277,"finalEm":1795794466747}
+{"rodada":"smoke-leitura","worker":0,"txId":"4e62b27c6d3cf2141fff5a3e16b5bf0c32833ea019fee9411d8b02ff17836331","status":"success","criadoEm":1795794478009,"finalEm":1795794478025}
+{"rodada":"smoke-leitura","worker":0,"txId":"90f0c773b10c3a0f0c7070e4abc4886f211bbc2851d8e98258a4861b02af1155","status":"success","criadoEm":1795794478212,"finalEm":1795794478223}
+{"rodada":"smoke-leitura","worker":0,"txId":"1c85aabde5e6ddf7b396552ceaed259c10f9d31480727695cb5ffbf4c8cae4db","status":"success","criadoEm":1795794478215,"finalEm":1795794478225}
+{"rodada":"smoke-leitura","worker":0,"txId":"96833abf97dd7372cd37203d1ad3188a54bb28e7087253c0f879b64936a851e1","status":"success","criadoEm":1795794478235,"finalEm":1795794478240}
+{"rodada":"smoke-leitura","worker":0,"txId":"abbbd5018cd4e754572c4f8e40a779359aebc82a9261ca2bcc6ea075e201a91b","status":"success","criadoEm":1795794478236,"finalEm":1795794478243}

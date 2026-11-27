@@ -17,3 +17,5 @@ node_modules/
 backend/benchmark/gerado/
 backend/benchmark/resultados/
 backend/benchmark/log/
+# Contas reais do seeder (--reais): nomes de pessoas, manter fora do repositório.
+usuarios-reais*.json

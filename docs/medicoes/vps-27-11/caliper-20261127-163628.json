@@ -1,0 +1,179 @@
+{
+  "versao": 1,
+  "carimbo": "20261127-163628",
+  "tipo": "vazao",
+  "situacao": "COMPLETA",
+  "motivosDeIncompletude": [],
+  "iniciadaEm": "2026-11-27T16:36:28.403Z",
+  "finalizadaEm": "2026-11-27T16:44:37.301Z",
+  "alturas": {
+    "canalDeBenchmark": {
+      "nome": "benchchannel",
+      "antes": 1418,
+      "depois": 2592
+    },
+    "canalPrincipal": {
+      "nome": "mychannel",
+      "antes": 3,
+      "depois": 3
+    }
+  },
+  "crescimentoDoLedger": {
+    "blocos": 1174,
+    "transacoes": 11716,
+    "bytesTotais": 93825164,
+    "bytesPorBloco": 79919.21976149915,
+    "bytesPorTransacao": 7880.189655172414,
+    "contagemPorCodigo": {
+      "VALID": 11716
+    }
+  },
+  "ambiente": {
+    "cpu": {
+      "modelo": "AMD EPYC 9355P 32-Core Processor",
+      "nucleos": 1
+    },
+    "memoriaGiB": 3.8,
+    "sistema": "Linux 6.8.0-151-generic (x64)",
+    "node": "v22.23.5",
+    "docker": "Docker version 29.1.3, build 29.1.3-0ubuntu3~24.04.2",
+    "fabric": "3.1.5",
+    "fabricCa": "1.5.12",
+    "batchTimeout": "2s",
+    "commit": "indisponível",
+    "arvoreLimpa": false,
+    "caliper": "0.7.1",
+    "fabricGateway": "1.7.1",
+    "grpcJs": "1.13.1",
+    "chaincode": {
+      "nome": "custodychain",
+      "versao": "1.0-154185118b2b",
+      "sequencia": 1,
+      "canal": "benchchannel"
+    },
+    "orderer": {
+      "nosRaft": 1,
+      "smartBft": false
+    },
+    "maxMessageCount": "10",
+    "discoDoDocker": "/var/lib/docker",
+    "outrosConteineres": 0
+  },
+  "rodadas": [
+    {
+      "rodada": "vazao-escrita-10",
+      "total": 604,
+      "janelaMs": 62058,
+      "n": 604,
+      "falhas": 0,
+      "mediana": 475,
+      "media": 487.1523178807947,
+      "desvioPadrao": 334.1877209202272,
+      "p95": 883,
+      "p99": 913,
+      "minimo": 58,
+      "maximo": 2058,
+      "vazaoTps": 9.732830577846531,
+      "codigosDeValidacao": {
+        "VALID": 604
+      },
+      "bytesPorTransacao": 7879.786423841059
+    },
+    {
+      "rodada": "vazao-escrita-25",
+      "total": 1504,
+      "janelaMs": 62050,
+      "n": 1504,
+      "falhas": 0,
+      "mediana": 241,
+      "media": 249.42021276595744,
+      "desvioPadrao": 155.91165253724367,
+      "p95": 416,
+      "p99": 465,
+      "minimo": 56,
+      "maximo": 2052,
+      "vazaoTps": 24.238517324738115,
+      "codigosDeValidacao": {
+        "VALID": 1504
+      },
+      "bytesPorTransacao": 7880.273936170212
+    },
+    {
+      "rodada": "vazao-escrita-50",
+      "total": 3004,
+      "janelaMs": 62020,
+      "n": 3004,
+      "falhas": 0,
+      "mediana": 156,
+      "media": 178.512982689747,
+      "desvioPadrao": 117.07135059481858,
+      "p95": 340,
+      "p99": 560,
+      "minimo": 43,
+      "maximo": 2029,
+      "vazaoTps": 48.435988390841665,
+      "codigosDeValidacao": {
+        "VALID": 3004
+      },
+      "bytesPorTransacao": 7880.208388814914
+    },
+    {
+      "rodada": "vazao-escrita-100",
+      "total": 6000,
+      "janelaMs": 72045,
+      "n": 6000,
+      "falhas": 0,
+      "mediana": 32611,
+      "media": 31673.361166666666,
+      "desvioPadrao": 13053.297743458874,
+      "p95": 50558,
+      "p99": 51954,
+      "minimo": 263,
+      "maximo": 52971,
+      "vazaoTps": 83.28128253175099,
+      "codigosDeValidacao": {
+        "VALID": 6000
+      },
+      "bytesPorTransacao": 7880.208666666666
+    },
+    {
+      "rodada": "vazao-leitura-50",
+      "total": 3004,
+      "janelaMs": 60015,
+      "n": 3004,
+      "falhas": 0,
+      "mediana": 12,
+      "media": 12.131158455392809,
+      "desvioPadrao": 4.010987389204265,
+      "p95": 18,
+      "p99": 23,
+      "minimo": 4,
+      "maximo": 82,
+      "vazaoTps": 50.05415312838457,
+      "codigosDeValidacao": {
+        "NAO_CHEGOU_AO_BLOCO": 3004
+      },
+      "bytesPorTransacao": null
+    },
+    {
+      "rodada": "vazao-leitura-200",
+      "total": 12004,
+      "janelaMs": 60011,
+      "n": 12004,
+      "falhas": 0,
+      "mediana": 6,
+      "media": 7.7662445851382875,
+      "desvioPadrao": 8.420665845931817,
+      "p95": 22,
+      "p99": 46,
+      "minimo": 1,
+      "maximo": 167,
+      "vazaoTps": 200.02999450100813,
+      "codigosDeValidacao": {
+        "NAO_CHEGOU_AO_BLOCO": 12004
+      },
+      "bytesPorTransacao": null
+    }
+  ],
+  "avisos": []
+}

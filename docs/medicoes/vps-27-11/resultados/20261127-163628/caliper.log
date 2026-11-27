@@ -1,0 +1,637 @@
+2026.11.27-16:36:28.755 info  [caliper] [cli-launch-manager] 	Set workspace path: /root/custodychain-tcc/backend/benchmark
+2026.11.27-16:36:28.756 info  [caliper] [cli-launch-manager] 	Set benchmark configuration path: /root/custodychain-tcc/backend/benchmark/benchmarks/vazao.yaml
+2026.11.27-16:36:28.756 info  [caliper] [cli-launch-manager] 	Set network configuration path: /root/custodychain-tcc/backend/benchmark/gerado/networkConfig.yaml
+2026.11.27-16:36:28.756 info  [caliper] [cli-launch-manager] 	Set SUT type: fabric
+2026.11.27-16:36:28.788 info  [caliper] [benchmark-validator] 	No observer specified, will default to `none`
+2026.11.27-16:36:28.789 info  [caliper] [caliper-engine] 	Starting benchmark flow
+2026.11.27-16:36:28.791 info  [caliper] [caliper-engine] 	Skipping start commands due to benchmark flow conditioning
+2026.11.27-16:36:28.791 info  [caliper] [caliper-engine] 	Skipping initialization phase due to benchmark flow conditioning
+2026.11.27-16:36:28.791 info  [caliper] [caliper-engine] 	Skipping install smart contract phase due to benchmark flow conditioning
+2026.11.27-16:36:28.866 info  [caliper] [FabricConnectorFactory] 	Initializing peer gateway connector compatible with installed fabric-gateway SDK: 1.7.1
+2026.11.27-16:36:28.875 info  [caliper] [IdentityManager] 	Adding User1 (admin=false) as User1 for organization Org1MSP
+2026.11.27-16:36:28.877 info  [caliper] [monitor.js] 	No resource monitors specified
+2026.11.27-16:36:28.878 info  [caliper] [default-observer] 	Observer interval set to 5000 milliseconds
+2026.11.27-16:36:28.880 info  [caliper] [round-orchestrator] 	Preparing worker connections
+2026.11.27-16:36:28.880 info  [caliper] [worker-orchestrator] 	Launching worker 1 of 4
+2026.11.27-16:36:28.884 info  [caliper] [worker-orchestrator] 	Launching worker 2 of 4
+2026.11.27-16:36:28.888 info  [caliper] [worker-orchestrator] 	Launching worker 3 of 4
+2026.11.27-16:36:28.892 info  [caliper] [worker-orchestrator] 	Launching worker 4 of 4
+2026.11.27-16:36:28.897 info  [caliper] [worker-orchestrator] 	Messenger not configured, entering configure phase...
+2026.11.27-16:36:28.897 info  [caliper] [worker-orchestrator] 	No existing workers detected, entering worker launch phase...
+2026.11.27-16:36:28.897 info  [caliper] [worker-orchestrator] 	Waiting for 4 workers to be connected...
+2026.11.27-16:36:29.771 info  [caliper] [cli-launch-worker] 	Set workspace path: /root/custodychain-tcc/backend/benchmark
+2026.11.27-16:36:29.784 info  [caliper] [cli-launch-worker] 	Set benchmark configuration path: /root/custodychain-tcc/backend/benchmark/benchmarks/vazao.yaml
+2026.11.27-16:36:29.786 info  [caliper] [cli-launch-worker] 	Set network configuration path: /root/custodychain-tcc/backend/benchmark/gerado/networkConfig.yaml
+2026.11.27-16:36:29.786 info  [caliper] [cli-launch-worker] 	Set SUT type: fabric
+2026.11.27-16:36:29.777 info  [caliper] [cli-launch-worker] 	Set workspace path: /root/custodychain-tcc/backend/benchmark
+2026.11.27-16:36:29.789 info  [caliper] [cli-launch-worker] 	Set benchmark configuration path: /root/custodychain-tcc/backend/benchmark/benchmarks/vazao.yaml
+2026.11.27-16:36:29.790 info  [caliper] [cli-launch-worker] 	Set network configuration path: /root/custodychain-tcc/backend/benchmark/gerado/networkConfig.yaml
+2026.11.27-16:36:29.790 info  [caliper] [cli-launch-worker] 	Set SUT type: fabric
+2026.11.27-16:36:29.820 info  [caliper] [cli-launch-worker] 	Set workspace path: /root/custodychain-tcc/backend/benchmark
+2026.11.27-16:36:29.826 info  [caliper] [cli-launch-worker] 	Set benchmark configuration path: /root/custodychain-tcc/backend/benchmark/benchmarks/vazao.yaml
+2026.11.27-16:36:29.829 info  [caliper] [cli-launch-worker] 	Set network configuration path: /root/custodychain-tcc/backend/benchmark/gerado/networkConfig.yaml
+2026.11.27-16:36:29.829 info  [caliper] [cli-launch-worker] 	Set SUT type: fabric
+2026.11.27-16:36:29.832 info  [caliper] [cli-launch-worker] 	Set workspace path: /root/custodychain-tcc/backend/benchmark
+2026.11.27-16:36:29.848 info  [caliper] [cli-launch-worker] 	Set benchmark configuration path: /root/custodychain-tcc/backend/benchmark/benchmarks/vazao.yaml
+2026.11.27-16:36:29.848 info  [caliper] [cli-launch-worker] 	Set network configuration path: /root/custodychain-tcc/backend/benchmark/gerado/networkConfig.yaml
+2026.11.27-16:36:29.848 info  [caliper] [cli-launch-worker] 	Set SUT type: fabric
+2026.11.27-16:36:29.981 info  [caliper] [worker-orchestrator] 	4 workers connected, progressing to worker assignment phase.
+2026.11.27-16:36:29.981 info  [caliper] [worker-orchestrator] 	Workers currently unassigned, awaiting index assignment...
+2026.11.27-16:36:29.987 info  [caliper] [worker-orchestrator] 	Waiting for 4 workers to be assigned...
+2026.11.27-16:36:30.231 info  [caliper] [worker-orchestrator] 	4 workers assigned, progressing to worker initialization phase.
+2026.11.27-16:36:30.233 info  [caliper] [worker-orchestrator] 	Waiting for 4 workers to be ready...
+2026.11.27-16:36:30.234 info  [caliper] [worker-message-handler] 	Initializing Worker#0...
+2026.11.27-16:36:30.234 info  [caliper] [worker-message-handler] 	Initializing Worker#1...
+2026.11.27-16:36:30.238 info  [caliper] [worker-message-handler] 	Initializing Worker#2...
+2026.11.27-16:36:30.238 info  [caliper] [worker-message-handler] 	Initializing Worker#3...
+2026.11.27-16:36:30.525 info  [caliper] [FabricConnectorFactory] 	Initializing peer gateway connector compatible with installed fabric-gateway SDK: 1.7.1
+2026.11.27-16:36:30.529 info  [caliper] [FabricConnectorFactory] 	Initializing peer gateway connector compatible with installed fabric-gateway SDK: 1.7.1
+2026.11.27-16:36:30.530 info  [caliper] [FabricConnectorFactory] 	Initializing peer gateway connector compatible with installed fabric-gateway SDK: 1.7.1
+2026.11.27-16:36:30.538 info  [caliper] [FabricConnectorFactory] 	Initializing peer gateway connector compatible with installed fabric-gateway SDK: 1.7.1
+2026.11.27-16:36:30.539 info  [caliper] [IdentityManager] 	Adding User1 (admin=false) as User1 for organization Org1MSP
+2026.11.27-16:36:30.542 info  [caliper] [IdentityManager] 	Adding User1 (admin=false) as User1 for organization Org1MSP
+2026.11.27-16:36:30.543 info  [caliper] [IdentityManager] 	Adding User1 (admin=false) as User1 for organization Org1MSP
+2026.11.27-16:36:30.548 info  [caliper] [worker-message-handler] 	Worker#0 initialized
+2026.11.27-16:36:30.550 info  [caliper] [worker-message-handler] 	Worker#2 initialized
+2026.11.27-16:36:30.553 info  [caliper] [worker-message-handler] 	Worker#1 initialized
+2026.11.27-16:36:30.554 info  [caliper] [IdentityManager] 	Adding User1 (admin=false) as User1 for organization Org1MSP
+2026.11.27-16:36:30.557 info  [caliper] [worker-message-handler] 	Worker#3 initialized
+2026.11.27-16:36:30.557 info  [caliper] [worker-orchestrator] 	4 workers ready, progressing to test preparation phase.
+2026.11.27-16:36:30.557 info  [caliper] [round-orchestrator] 	Started round 1 (aquecimento)
+2026.11.27-16:36:30.558 info  [caliper] [worker-message-handler] 	Preparing Worker#0 for Round#0
+2026.11.27-16:36:30.559 info  [caliper] [worker-message-handler] 	Preparing Worker#1 for Round#0
+2026.11.27-16:36:30.561 info  [caliper] [worker-message-handler] 	Preparing Worker#2 for Round#0
+2026.11.27-16:36:30.562 info  [caliper] [worker-message-handler] 	Preparing Worker#3 for Round#0
+2026.11.27-16:36:30.602 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:36:30.603 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:36:30.603 info  [caliper] [caliper-worker] 	Info: worker 3 prepare test phase for round 0 is starting...
+2026.11.27-16:36:30.603 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:36:30.604 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:36:30.604 info  [caliper] [caliper-worker] 	Info: worker 2 prepare test phase for round 0 is starting...
+2026.11.27-16:36:30.605 info  [caliper] [caliper-worker] 	Info: worker 1 prepare test phase for round 0 is starting...
+2026.11.27-16:36:30.606 info  [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 0 is starting...
+2026.11.27-16:36:30.609 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:36:30.609 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:36:30.609 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:36:30.610 info  [caliper] [caliper-worker] 	Info: worker 3 prepare test phase for round 0 is completed
+2026.11.27-16:36:30.610 info  [caliper] [worker-message-handler] 	Worker#3 prepared for Round#0
+2026.11.27-16:36:30.610 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:36:30.610 info  [caliper] [caliper-worker] 	Info: worker 2 prepare test phase for round 0 is completed
+2026.11.27-16:36:30.610 info  [caliper] [worker-message-handler] 	Worker#2 prepared for Round#0
+2026.11.27-16:36:30.611 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:36:30.611 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:36:30.611 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:36:30.611 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:36:30.612 info  [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 0 is completed
+2026.11.27-16:36:30.612 info  [caliper] [worker-message-handler] 	Worker#0 prepared for Round#0
+2026.11.27-16:36:30.612 info  [caliper] [caliper-worker] 	Info: worker 1 prepare test phase for round 0 is completed
+2026.11.27-16:36:30.613 info  [caliper] [worker-message-handler] 	Worker#1 prepared for Round#0
+2026.11.27-16:36:30.613 info  [caliper] [worker-orchestrator] 	4 workers prepared, progressing to test phase.
+2026.11.27-16:36:30.613 info  [caliper] [round-orchestrator] 	Monitors successfully started
+2026.11.27-16:36:30.614 info  [caliper] [worker-message-handler] 	Worker#0 is starting Round#0
+2026.11.27-16:36:30.615 info  [caliper] [worker-message-handler] 	Worker#1 is starting Round#0
+2026.11.27-16:36:30.617 info  [caliper] [worker-message-handler] 	Worker#2 is starting Round#0
+2026.11.27-16:36:30.617 info  [caliper] [worker-message-handler] 	Worker#3 is starting Round#0
+2026.11.27-16:36:30.624 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:36:30.625 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:36:30.628 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:36:30.629 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:36:30.630 info  [caliper] [caliper-worker] 	Worker #3 starting workload loop
+2026.11.27-16:36:30.630 info  [caliper] [caliper-worker] 	Worker #1 starting workload loop
+2026.11.27-16:36:30.629 info  [caliper] [caliper-worker] 	Worker #0 starting workload loop
+2026.11.27-16:36:30.636 info  [caliper] [caliper-worker] 	Worker #2 starting workload loop
+2026.11.27-16:36:35.620 info  [caliper] [default-observer] 	[aquecimento Round 0 Transaction Info] - Submitted: 83 Succ: 80 Fail:0 Unfinished:3
+2026.11.27-16:36:40.615 info  [caliper] [default-observer] 	[aquecimento Round 0 Transaction Info] - Submitted: 184 Succ: 180 Fail:0 Unfinished:4
+2026.11.27-16:36:45.617 info  [caliper] [default-observer] 	[aquecimento Round 0 Transaction Info] - Submitted: 284 Succ: 280 Fail:0 Unfinished:4
+2026.11.27-16:36:50.619 info  [caliper] [default-observer] 	[aquecimento Round 0 Transaction Info] - Submitted: 384 Succ: 380 Fail:0 Unfinished:4
+2026.11.27-16:36:55.620 info  [caliper] [default-observer] 	[aquecimento Round 0 Transaction Info] - Submitted: 484 Succ: 480 Fail:0 Unfinished:4
+2026.11.27-16:37:00.622 info  [caliper] [default-observer] 	[aquecimento Round 0 Transaction Info] - Submitted: 584 Succ: 580 Fail:0 Unfinished:4
+2026.11.27-16:37:03.735 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:37:03.736 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:37:03.737 info  [caliper] [worker-message-handler] 	Worker#1 finished Round#0
+2026.11.27-16:37:03.742 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:37:03.742 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:37:03.743 info  [caliper] [worker-message-handler] 	Worker#3 finished Round#0
+2026.11.27-16:37:03.748 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:37:03.748 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:37:03.748 info  [caliper] [worker-message-handler] 	Worker#0 finished Round#0
+2026.11.27-16:37:03.750 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:37:03.750 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:37:03.752 info  [caliper] [worker-message-handler] 	Worker#2 finished Round#0
+2026.11.27-16:37:08.757 info  [caliper] [default-observer] 	Resetting txCount indicator count
+2026.11.27-16:37:08.758 info  [caliper] [report-builder] 	### Test result ###
+2026.11.27-16:37:08.761 info  [caliper] [report-builder] 	
++-------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+| Name        | Succ | Fail | Send Rate (TPS) | Max Latency (s) | Min Latency (s) | Avg Latency (s) | Throughput (TPS) |
+|-------------|------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| aquecimento | 604  | 0    | 20.1            | 2.06            | 0.06            | 0.30            | 18.9             |
++-------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+
+2026.11.27-16:37:08.762 info  [caliper] [round-orchestrator] 	Finished round 1 (aquecimento) in 32.123 seconds
+2026.11.27-16:37:08.762 info  [caliper] [monitor.js] 	Stopping all monitors
+2026.11.27-16:37:08.762 info  [caliper] [round-orchestrator] 	Waiting 5 seconds for the next round...
+2026.11.27-16:37:13.768 info  [caliper] [round-orchestrator] 	Started round 2 (vazao-escrita-10)
+2026.11.27-16:37:13.770 info  [caliper] [worker-message-handler] 	Preparing Worker#0 for Round#1
+2026.11.27-16:37:13.771 info  [caliper] [worker-message-handler] 	Preparing Worker#1 for Round#1
+2026.11.27-16:37:13.772 info  [caliper] [worker-message-handler] 	Preparing Worker#2 for Round#1
+2026.11.27-16:37:13.773 info  [caliper] [worker-message-handler] 	Preparing Worker#3 for Round#1
+2026.11.27-16:37:13.779 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:37:13.781 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:37:13.782 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:37:13.783 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:37:13.783 info  [caliper] [caliper-worker] 	Info: worker 3 prepare test phase for round 1 is starting...
+2026.11.27-16:37:13.784 info  [caliper] [caliper-worker] 	Info: worker 2 prepare test phase for round 1 is starting...
+2026.11.27-16:37:13.785 info  [caliper] [caliper-worker] 	Info: worker 1 prepare test phase for round 1 is starting...
+2026.11.27-16:37:13.785 info  [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 1 is starting...
+2026.11.27-16:37:13.786 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:37:13.786 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:37:13.786 info  [caliper] [caliper-worker] 	Info: worker 2 prepare test phase for round 1 is completed
+2026.11.27-16:37:13.786 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:37:13.787 info  [caliper] [worker-message-handler] 	Worker#2 prepared for Round#1
+2026.11.27-16:37:13.787 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:37:13.787 info  [caliper] [caliper-worker] 	Info: worker 3 prepare test phase for round 1 is completed
+2026.11.27-16:37:13.787 info  [caliper] [worker-message-handler] 	Worker#3 prepared for Round#1
+2026.11.27-16:37:13.787 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:37:13.788 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:37:13.788 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:37:13.788 info  [caliper] [caliper-worker] 	Info: worker 1 prepare test phase for round 1 is completed
+2026.11.27-16:37:13.788 info  [caliper] [worker-message-handler] 	Worker#1 prepared for Round#1
+2026.11.27-16:37:13.788 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:37:13.788 info  [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 1 is completed
+2026.11.27-16:37:13.788 info  [caliper] [worker-message-handler] 	Worker#0 prepared for Round#1
+2026.11.27-16:37:13.789 info  [caliper] [worker-orchestrator] 	4 workers prepared, progressing to test phase.
+2026.11.27-16:37:13.789 info  [caliper] [round-orchestrator] 	Monitors successfully started
+2026.11.27-16:37:13.790 info  [caliper] [worker-message-handler] 	Worker#0 is starting Round#1
+2026.11.27-16:37:13.792 info  [caliper] [worker-message-handler] 	Worker#2 is starting Round#1
+2026.11.27-16:37:13.793 info  [caliper] [worker-message-handler] 	Worker#3 is starting Round#1
+2026.11.27-16:37:13.793 info  [caliper] [worker-message-handler] 	Worker#1 is starting Round#1
+2026.11.27-16:37:13.795 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:37:13.798 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:37:13.799 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:37:13.799 info  [caliper] [caliper-worker] 	Worker #2 starting workload loop
+2026.11.27-16:37:13.800 info  [caliper] [caliper-worker] 	Worker #0 starting workload loop
+2026.11.27-16:37:13.800 info  [caliper] [caliper-worker] 	Worker #3 starting workload loop
+2026.11.27-16:37:13.797 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:37:13.800 info  [caliper] [caliper-worker] 	Worker #1 starting workload loop
+2026.11.27-16:37:18.791 info  [caliper] [default-observer] 	[vazao-escrita-10 Round 1 Transaction Info] - Submitted: 42 Succ: 40 Fail:0 Unfinished:2
+2026.11.27-16:37:23.791 info  [caliper] [default-observer] 	[vazao-escrita-10 Round 1 Transaction Info] - Submitted: 92 Succ: 90 Fail:0 Unfinished:2
+2026.11.27-16:37:28.793 info  [caliper] [default-observer] 	[vazao-escrita-10 Round 1 Transaction Info] - Submitted: 144 Succ: 140 Fail:0 Unfinished:4
+2026.11.27-16:37:33.794 info  [caliper] [default-observer] 	[vazao-escrita-10 Round 1 Transaction Info] - Submitted: 192 Succ: 190 Fail:0 Unfinished:2
+2026.11.27-16:37:38.794 info  [caliper] [default-observer] 	[vazao-escrita-10 Round 1 Transaction Info] - Submitted: 244 Succ: 240 Fail:0 Unfinished:4
+2026.11.27-16:37:43.795 info  [caliper] [default-observer] 	[vazao-escrita-10 Round 1 Transaction Info] - Submitted: 292 Succ: 290 Fail:0 Unfinished:2
+2026.11.27-16:37:48.797 info  [caliper] [default-observer] 	[vazao-escrita-10 Round 1 Transaction Info] - Submitted: 344 Succ: 340 Fail:0 Unfinished:4
+2026.11.27-16:37:53.797 info  [caliper] [default-observer] 	[vazao-escrita-10 Round 1 Transaction Info] - Submitted: 392 Succ: 390 Fail:0 Unfinished:2
+2026.11.27-16:37:58.800 info  [caliper] [default-observer] 	[vazao-escrita-10 Round 1 Transaction Info] - Submitted: 444 Succ: 440 Fail:0 Unfinished:4
+2026.11.27-16:38:03.803 info  [caliper] [default-observer] 	[vazao-escrita-10 Round 1 Transaction Info] - Submitted: 492 Succ: 490 Fail:0 Unfinished:2
+2026.11.27-16:38:08.804 info  [caliper] [default-observer] 	[vazao-escrita-10 Round 1 Transaction Info] - Submitted: 544 Succ: 540 Fail:0 Unfinished:4
+2026.11.27-16:38:13.807 info  [caliper] [default-observer] 	[vazao-escrita-10 Round 1 Transaction Info] - Submitted: 592 Succ: 590 Fail:0 Unfinished:2
+2026.11.27-16:38:16.870 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:38:16.871 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:38:16.872 info  [caliper] [worker-message-handler] 	Worker#1 finished Round#1
+2026.11.27-16:38:16.886 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:38:16.887 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:38:16.887 info  [caliper] [worker-message-handler] 	Worker#0 finished Round#1
+2026.11.27-16:38:16.920 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:38:16.920 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:38:16.920 info  [caliper] [worker-message-handler] 	Worker#3 finished Round#1
+2026.11.27-16:38:16.921 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:38:16.921 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:38:16.921 info  [caliper] [worker-message-handler] 	Worker#2 finished Round#1
+2026.11.27-16:38:21.924 info  [caliper] [default-observer] 	Resetting txCount indicator count
+2026.11.27-16:38:21.924 info  [caliper] [report-builder] 	### Test result ###
+2026.11.27-16:38:21.925 info  [caliper] [report-builder] 	
++------------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+| Name             | Succ | Fail | Send Rate (TPS) | Max Latency (s) | Min Latency (s) | Avg Latency (s) | Throughput (TPS) |
+|------------------|------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| vazao-escrita-10 | 604  | 0    | 10.1            | 2.06            | 0.06            | 0.49            | 9.7              |
++------------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+
+2026.11.27-16:38:21.926 info  [caliper] [round-orchestrator] 	Finished round 2 (vazao-escrita-10) in 62.121 seconds
+2026.11.27-16:38:21.926 info  [caliper] [monitor.js] 	Stopping all monitors
+2026.11.27-16:38:21.926 info  [caliper] [round-orchestrator] 	Waiting 5 seconds for the next round...
+2026.11.27-16:38:26.931 info  [caliper] [round-orchestrator] 	Started round 3 (vazao-escrita-25)
+2026.11.27-16:38:26.932 info  [caliper] [worker-message-handler] 	Preparing Worker#0 for Round#2
+2026.11.27-16:38:26.933 info  [caliper] [worker-message-handler] 	Preparing Worker#1 for Round#2
+2026.11.27-16:38:26.934 info  [caliper] [worker-message-handler] 	Preparing Worker#2 for Round#2
+2026.11.27-16:38:26.935 info  [caliper] [worker-message-handler] 	Preparing Worker#3 for Round#2
+2026.11.27-16:38:26.940 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:38:26.940 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:38:26.941 info  [caliper] [caliper-worker] 	Info: worker 2 prepare test phase for round 2 is starting...
+2026.11.27-16:38:26.941 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:38:26.942 info  [caliper] [caliper-worker] 	Info: worker 3 prepare test phase for round 2 is starting...
+2026.11.27-16:38:26.942 info  [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 2 is starting...
+2026.11.27-16:38:26.942 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:38:26.943 info  [caliper] [caliper-worker] 	Info: worker 1 prepare test phase for round 2 is starting...
+2026.11.27-16:38:26.943 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:38:26.943 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:38:26.943 info  [caliper] [caliper-worker] 	Info: worker 2 prepare test phase for round 2 is completed
+2026.11.27-16:38:26.943 info  [caliper] [worker-message-handler] 	Worker#2 prepared for Round#2
+2026.11.27-16:38:26.944 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:38:26.944 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:38:26.944 info  [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 2 is completed
+2026.11.27-16:38:26.944 info  [caliper] [worker-message-handler] 	Worker#0 prepared for Round#2
+2026.11.27-16:38:26.944 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:38:26.944 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:38:26.945 info  [caliper] [caliper-worker] 	Info: worker 3 prepare test phase for round 2 is completed
+2026.11.27-16:38:26.945 info  [caliper] [worker-message-handler] 	Worker#3 prepared for Round#2
+2026.11.27-16:38:26.945 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:38:26.945 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:38:26.945 info  [caliper] [caliper-worker] 	Info: worker 1 prepare test phase for round 2 is completed
+2026.11.27-16:38:26.945 info  [caliper] [worker-message-handler] 	Worker#1 prepared for Round#2
+2026.11.27-16:38:26.946 info  [caliper] [worker-orchestrator] 	4 workers prepared, progressing to test phase.
+2026.11.27-16:38:26.946 info  [caliper] [round-orchestrator] 	Monitors successfully started
+2026.11.27-16:38:26.946 info  [caliper] [worker-message-handler] 	Worker#0 is starting Round#2
+2026.11.27-16:38:26.947 info  [caliper] [worker-message-handler] 	Worker#1 is starting Round#2
+2026.11.27-16:38:26.947 info  [caliper] [worker-message-handler] 	Worker#2 is starting Round#2
+2026.11.27-16:38:26.947 info  [caliper] [worker-message-handler] 	Worker#3 is starting Round#2
+2026.11.27-16:38:26.949 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:38:26.950 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:38:26.951 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:38:26.952 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:38:26.952 info  [caliper] [caliper-worker] 	Worker #0 starting workload loop
+2026.11.27-16:38:26.952 info  [caliper] [caliper-worker] 	Worker #1 starting workload loop
+2026.11.27-16:38:26.953 info  [caliper] [caliper-worker] 	Worker #3 starting workload loop
+2026.11.27-16:38:26.954 info  [caliper] [caliper-worker] 	Worker #2 starting workload loop
+2026.11.27-16:38:31.947 info  [caliper] [default-observer] 	[vazao-escrita-25 Round 2 Transaction Info] - Submitted: 103 Succ: 100 Fail:0 Unfinished:3
+2026.11.27-16:38:36.947 info  [caliper] [default-observer] 	[vazao-escrita-25 Round 2 Transaction Info] - Submitted: 228 Succ: 220 Fail:0 Unfinished:8
+2026.11.27-16:38:41.948 info  [caliper] [default-observer] 	[vazao-escrita-25 Round 2 Transaction Info] - Submitted: 352 Succ: 350 Fail:0 Unfinished:2
+2026.11.27-16:38:46.950 info  [caliper] [default-observer] 	[vazao-escrita-25 Round 2 Transaction Info] - Submitted: 476 Succ: 470 Fail:0 Unfinished:6
+2026.11.27-16:38:51.955 info  [caliper] [default-observer] 	[vazao-escrita-25 Round 2 Transaction Info] - Submitted: 604 Succ: 600 Fail:0 Unfinished:4
+2026.11.27-16:38:56.956 info  [caliper] [default-observer] 	[vazao-escrita-25 Round 2 Transaction Info] - Submitted: 728 Succ: 720 Fail:0 Unfinished:8
+2026.11.27-16:39:01.957 info  [caliper] [default-observer] 	[vazao-escrita-25 Round 2 Transaction Info] - Submitted: 852 Succ: 850 Fail:0 Unfinished:2
+2026.11.27-16:39:06.960 info  [caliper] [default-observer] 	[vazao-escrita-25 Round 2 Transaction Info] - Submitted: 977 Succ: 970 Fail:0 Unfinished:7
+2026.11.27-16:39:11.961 info  [caliper] [default-observer] 	[vazao-escrita-25 Round 2 Transaction Info] - Submitted: 1104 Succ: 1100 Fail:0 Unfinished:4
+2026.11.27-16:39:16.962 info  [caliper] [default-observer] 	[vazao-escrita-25 Round 2 Transaction Info] - Submitted: 1228 Succ: 1220 Fail:0 Unfinished:8
+2026.11.27-16:39:21.964 info  [caliper] [default-observer] 	[vazao-escrita-25 Round 2 Transaction Info] - Submitted: 1352 Succ: 1350 Fail:0 Unfinished:2
+2026.11.27-16:39:26.965 info  [caliper] [default-observer] 	[vazao-escrita-25 Round 2 Transaction Info] - Submitted: 1480 Succ: 1470 Fail:0 Unfinished:10
+2026.11.27-16:39:30.063 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:39:30.063 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:39:30.063 info  [caliper] [worker-message-handler] 	Worker#1 finished Round#2
+2026.11.27-16:39:30.064 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:39:30.064 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:39:30.064 info  [caliper] [worker-message-handler] 	Worker#0 finished Round#2
+2026.11.27-16:39:30.071 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:39:30.071 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:39:30.071 info  [caliper] [worker-message-handler] 	Worker#3 finished Round#2
+2026.11.27-16:39:30.073 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:39:30.073 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:39:30.074 info  [caliper] [worker-message-handler] 	Worker#2 finished Round#2
+2026.11.27-16:39:35.077 info  [caliper] [default-observer] 	Resetting txCount indicator count
+2026.11.27-16:39:35.078 info  [caliper] [report-builder] 	### Test result ###
+2026.11.27-16:39:35.079 info  [caliper] [report-builder] 	
++------------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+| Name             | Succ | Fail | Send Rate (TPS) | Max Latency (s) | Min Latency (s) | Avg Latency (s) | Throughput (TPS) |
+|------------------|------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| vazao-escrita-25 | 1504 | 0    | 25.1            | 2.05            | 0.06            | 0.25            | 24.2             |
++------------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+
+2026.11.27-16:39:35.079 info  [caliper] [round-orchestrator] 	Finished round 3 (vazao-escrita-25) in 62.12 seconds
+2026.11.27-16:39:35.079 info  [caliper] [monitor.js] 	Stopping all monitors
+2026.11.27-16:39:35.079 info  [caliper] [round-orchestrator] 	Waiting 5 seconds for the next round...
+2026.11.27-16:39:40.084 info  [caliper] [round-orchestrator] 	Started round 4 (vazao-escrita-50)
+2026.11.27-16:39:40.085 info  [caliper] [worker-message-handler] 	Preparing Worker#0 for Round#3
+2026.11.27-16:39:40.086 info  [caliper] [worker-message-handler] 	Preparing Worker#1 for Round#3
+2026.11.27-16:39:40.087 info  [caliper] [worker-message-handler] 	Preparing Worker#2 for Round#3
+2026.11.27-16:39:40.088 info  [caliper] [worker-message-handler] 	Preparing Worker#3 for Round#3
+2026.11.27-16:39:40.096 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:39:40.097 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:39:40.097 info  [caliper] [caliper-worker] 	Info: worker 1 prepare test phase for round 3 is starting...
+2026.11.27-16:39:40.098 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:39:40.099 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:39:40.099 info  [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 3 is starting...
+2026.11.27-16:39:40.099 info  [caliper] [caliper-worker] 	Info: worker 3 prepare test phase for round 3 is starting...
+2026.11.27-16:39:40.100 info  [caliper] [caliper-worker] 	Info: worker 2 prepare test phase for round 3 is starting...
+2026.11.27-16:39:40.101 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:39:40.101 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:39:40.101 info  [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 3 is completed
+2026.11.27-16:39:40.101 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:39:40.101 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:39:40.101 info  [caliper] [caliper-worker] 	Info: worker 1 prepare test phase for round 3 is completed
+2026.11.27-16:39:40.101 info  [caliper] [worker-message-handler] 	Worker#1 prepared for Round#3
+2026.11.27-16:39:40.102 info  [caliper] [worker-message-handler] 	Worker#0 prepared for Round#3
+2026.11.27-16:39:40.101 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:39:40.102 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:39:40.102 info  [caliper] [caliper-worker] 	Info: worker 3 prepare test phase for round 3 is completed
+2026.11.27-16:39:40.102 info  [caliper] [worker-message-handler] 	Worker#3 prepared for Round#3
+2026.11.27-16:39:40.102 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:39:40.102 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:39:40.103 info  [caliper] [caliper-worker] 	Info: worker 2 prepare test phase for round 3 is completed
+2026.11.27-16:39:40.103 info  [caliper] [worker-message-handler] 	Worker#2 prepared for Round#3
+2026.11.27-16:39:40.103 info  [caliper] [worker-orchestrator] 	4 workers prepared, progressing to test phase.
+2026.11.27-16:39:40.103 info  [caliper] [round-orchestrator] 	Monitors successfully started
+2026.11.27-16:39:40.103 info  [caliper] [worker-message-handler] 	Worker#0 is starting Round#3
+2026.11.27-16:39:40.109 info  [caliper] [worker-message-handler] 	Worker#1 is starting Round#3
+2026.11.27-16:39:40.110 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:39:40.111 info  [caliper] [worker-message-handler] 	Worker#3 is starting Round#3
+2026.11.27-16:39:40.111 info  [caliper] [worker-message-handler] 	Worker#2 is starting Round#3
+2026.11.27-16:39:40.115 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:39:40.117 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:39:40.117 info  [caliper] [caliper-worker] 	Worker #2 starting workload loop
+2026.11.27-16:39:40.117 info  [caliper] [caliper-worker] 	Worker #0 starting workload loop
+2026.11.27-16:39:40.119 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:39:40.121 info  [caliper] [caliper-worker] 	Worker #1 starting workload loop
+2026.11.27-16:39:40.123 info  [caliper] [caliper-worker] 	Worker #3 starting workload loop
+2026.11.27-16:39:45.104 info  [caliper] [default-observer] 	[vazao-escrita-50 Round 3 Transaction Info] - Submitted: 204 Succ: 200 Fail:0 Unfinished:4
+2026.11.27-16:39:50.106 info  [caliper] [default-observer] 	[vazao-escrita-50 Round 3 Transaction Info] - Submitted: 454 Succ: 447 Fail:0 Unfinished:7
+2026.11.27-16:39:55.112 info  [caliper] [default-observer] 	[vazao-escrita-50 Round 3 Transaction Info] - Submitted: 704 Succ: 700 Fail:0 Unfinished:4
+2026.11.27-16:40:00.113 info  [caliper] [default-observer] 	[vazao-escrita-50 Round 3 Transaction Info] - Submitted: 955 Succ: 950 Fail:0 Unfinished:5
+2026.11.27-16:40:05.115 info  [caliper] [default-observer] 	[vazao-escrita-50 Round 3 Transaction Info] - Submitted: 1204 Succ: 1200 Fail:0 Unfinished:4
+2026.11.27-16:40:10.115 info  [caliper] [default-observer] 	[vazao-escrita-50 Round 3 Transaction Info] - Submitted: 1455 Succ: 1447 Fail:0 Unfinished:8
+2026.11.27-16:40:15.117 info  [caliper] [default-observer] 	[vazao-escrita-50 Round 3 Transaction Info] - Submitted: 1707 Succ: 1698 Fail:0 Unfinished:9
+2026.11.27-16:40:20.118 info  [caliper] [default-observer] 	[vazao-escrita-50 Round 3 Transaction Info] - Submitted: 1957 Succ: 1950 Fail:0 Unfinished:7
+2026.11.27-16:40:25.118 info  [caliper] [default-observer] 	[vazao-escrita-50 Round 3 Transaction Info] - Submitted: 2207 Succ: 2200 Fail:0 Unfinished:7
+2026.11.27-16:40:30.120 info  [caliper] [default-observer] 	[vazao-escrita-50 Round 3 Transaction Info] - Submitted: 2458 Succ: 2450 Fail:0 Unfinished:8
+2026.11.27-16:40:35.122 info  [caliper] [default-observer] 	[vazao-escrita-50 Round 3 Transaction Info] - Submitted: 2707 Succ: 2700 Fail:0 Unfinished:7
+2026.11.27-16:40:40.125 info  [caliper] [default-observer] 	[vazao-escrita-50 Round 3 Transaction Info] - Submitted: 2959 Succ: 2950 Fail:0 Unfinished:9
+2026.11.27-16:40:43.218 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:40:43.219 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:40:43.219 info  [caliper] [worker-message-handler] 	Worker#0 finished Round#3
+2026.11.27-16:40:43.226 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:40:43.226 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:40:43.226 info  [caliper] [worker-message-handler] 	Worker#2 finished Round#3
+2026.11.27-16:40:43.228 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:40:43.229 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:40:43.229 info  [caliper] [worker-message-handler] 	Worker#1 finished Round#3
+2026.11.27-16:40:43.237 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:40:43.237 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:40:43.237 info  [caliper] [worker-message-handler] 	Worker#3 finished Round#3
+2026.11.27-16:40:48.240 info  [caliper] [default-observer] 	Resetting txCount indicator count
+2026.11.27-16:40:48.241 info  [caliper] [report-builder] 	### Test result ###
+2026.11.27-16:40:48.243 info  [caliper] [report-builder] 	
++------------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+| Name             | Succ | Fail | Send Rate (TPS) | Max Latency (s) | Min Latency (s) | Avg Latency (s) | Throughput (TPS) |
+|------------------|------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| vazao-escrita-50 | 3004 | 0    | 50.1            | 2.03            | 0.04            | 0.18            | 48.4             |
++------------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+
+2026.11.27-16:40:48.243 info  [caliper] [round-orchestrator] 	Finished round 4 (vazao-escrita-50) in 62.126 seconds
+2026.11.27-16:40:48.244 info  [caliper] [monitor.js] 	Stopping all monitors
+2026.11.27-16:40:48.244 info  [caliper] [round-orchestrator] 	Waiting 5 seconds for the next round...
+2026.11.27-16:40:53.248 info  [caliper] [round-orchestrator] 	Started round 5 (vazao-escrita-100)
+2026.11.27-16:40:53.249 info  [caliper] [worker-message-handler] 	Preparing Worker#0 for Round#4
+2026.11.27-16:40:53.250 info  [caliper] [worker-message-handler] 	Preparing Worker#1 for Round#4
+2026.11.27-16:40:53.251 info  [caliper] [worker-message-handler] 	Preparing Worker#2 for Round#4
+2026.11.27-16:40:53.252 info  [caliper] [worker-message-handler] 	Preparing Worker#3 for Round#4
+2026.11.27-16:40:53.260 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:40:53.261 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:40:53.261 info  [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 4 is starting...
+2026.11.27-16:40:53.261 info  [caliper] [caliper-worker] 	Info: worker 3 prepare test phase for round 4 is starting...
+2026.11.27-16:40:53.262 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:40:53.264 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:40:53.264 info  [caliper] [caliper-worker] 	Info: worker 1 prepare test phase for round 4 is starting...
+2026.11.27-16:40:53.264 info  [caliper] [caliper-worker] 	Info: worker 2 prepare test phase for round 4 is starting...
+2026.11.27-16:40:53.265 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:40:53.265 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:40:53.265 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:40:53.265 info  [caliper] [caliper-worker] 	Info: worker 3 prepare test phase for round 4 is completed
+2026.11.27-16:40:53.265 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:40:53.265 info  [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 4 is completed
+2026.11.27-16:40:53.265 info  [caliper] [worker-message-handler] 	Worker#3 prepared for Round#4
+2026.11.27-16:40:53.266 info  [caliper] [worker-message-handler] 	Worker#0 prepared for Round#4
+2026.11.27-16:40:53.266 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:40:53.266 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:40:53.266 info  [caliper] [caliper-worker] 	Info: worker 2 prepare test phase for round 4 is completed
+2026.11.27-16:40:53.266 info  [caliper] [worker-message-handler] 	Worker#2 prepared for Round#4
+2026.11.27-16:40:53.267 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:40:53.267 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:40:53.267 info  [caliper] [caliper-worker] 	Info: worker 1 prepare test phase for round 4 is completed
+2026.11.27-16:40:53.267 info  [caliper] [worker-message-handler] 	Worker#1 prepared for Round#4
+2026.11.27-16:40:53.267 info  [caliper] [worker-orchestrator] 	4 workers prepared, progressing to test phase.
+2026.11.27-16:40:53.267 info  [caliper] [round-orchestrator] 	Monitors successfully started
+2026.11.27-16:40:53.268 info  [caliper] [worker-message-handler] 	Worker#0 is starting Round#4
+2026.11.27-16:40:53.269 info  [caliper] [worker-message-handler] 	Worker#3 is starting Round#4
+2026.11.27-16:40:53.270 info  [caliper] [worker-message-handler] 	Worker#1 is starting Round#4
+2026.11.27-16:40:53.271 info  [caliper] [worker-message-handler] 	Worker#2 is starting Round#4
+2026.11.27-16:40:53.272 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:40:53.272 info  [caliper] [caliper-worker] 	Worker #0 starting workload loop
+2026.11.27-16:40:53.274 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:40:53.274 info  [caliper] [caliper-worker] 	Worker #3 starting workload loop
+2026.11.27-16:40:53.274 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:40:53.275 info  [caliper] [caliper-worker] 	Worker #1 starting workload loop
+2026.11.27-16:40:53.275 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:40:53.276 info  [caliper] [caliper-worker] 	Worker #2 starting workload loop
+2026.11.27-16:40:58.273 info  [caliper] [default-observer] 	[vazao-escrita-100 Round 4 Transaction Info] - Submitted: 404 Succ: 130 Fail:0 Unfinished:274
+2026.11.27-16:41:03.279 info  [caliper] [default-observer] 	[vazao-escrita-100 Round 4 Transaction Info] - Submitted: 911 Succ: 230 Fail:0 Unfinished:681
+2026.11.27-16:41:08.282 info  [caliper] [default-observer] 	[vazao-escrita-100 Round 4 Transaction Info] - Submitted: 1415 Succ: 280 Fail:0 Unfinished:1135
+2026.11.27-16:41:13.284 info  [caliper] [default-observer] 	[vazao-escrita-100 Round 4 Transaction Info] - Submitted: 1926 Succ: 350 Fail:0 Unfinished:1576
+2026.11.27-16:41:18.288 info  [caliper] [default-observer] 	[vazao-escrita-100 Round 4 Transaction Info] - Submitted: 2431 Succ: 410 Fail:0 Unfinished:2021
+2026.11.27-16:41:23.293 info  [caliper] [default-observer] 	[vazao-escrita-100 Round 4 Transaction Info] - Submitted: 2949 Succ: 452 Fail:0 Unfinished:2497
+2026.11.27-16:41:28.298 info  [caliper] [default-observer] 	[vazao-escrita-100 Round 4 Transaction Info] - Submitted: 3450 Succ: 510 Fail:0 Unfinished:2940
+2026.11.27-16:41:33.299 info  [caliper] [default-observer] 	[vazao-escrita-100 Round 4 Transaction Info] - Submitted: 3964 Succ: 572 Fail:0 Unfinished:3392
+2026.11.27-16:41:38.300 info  [caliper] [default-observer] 	[vazao-escrita-100 Round 4 Transaction Info] - Submitted: 4472 Succ: 643 Fail:0 Unfinished:3829
+2026.11.27-16:41:43.300 info  [caliper] [default-observer] 	[vazao-escrita-100 Round 4 Transaction Info] - Submitted: 4950 Succ: 708 Fail:0 Unfinished:4242
+2026.11.27-16:41:48.300 info  [caliper] [default-observer] 	[vazao-escrita-100 Round 4 Transaction Info] - Submitted: 5455 Succ: 766 Fail:0 Unfinished:4689
+2026.11.27-16:41:53.320 info  [caliper] [default-observer] 	[vazao-escrita-100 Round 4 Transaction Info] - Submitted: 5963 Succ: 857 Fail:0 Unfinished:5106
+2026.11.27-16:41:58.321 info  [caliper] [default-observer] 	[vazao-escrita-100 Round 4 Transaction Info] - Submitted: 6000 Succ: 2079 Fail:0 Unfinished:3921
+2026.11.27-16:42:03.322 info  [caliper] [default-observer] 	[vazao-escrita-100 Round 4 Transaction Info] - Submitted: 6000 Succ: 4323 Fail:0 Unfinished:1677
+2026.11.27-16:42:06.334 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:42:06.334 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:42:06.334 info  [caliper] [worker-message-handler] 	Worker#1 finished Round#4
+2026.11.27-16:42:06.389 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:42:06.390 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:42:06.390 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:42:06.390 info  [caliper] [worker-message-handler] 	Worker#3 finished Round#4
+2026.11.27-16:42:06.391 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:42:06.391 info  [caliper] [worker-message-handler] 	Worker#0 finished Round#4
+2026.11.27-16:42:06.408 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:42:06.408 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:42:06.408 info  [caliper] [worker-message-handler] 	Worker#2 finished Round#4
+2026.11.27-16:42:11.412 info  [caliper] [default-observer] 	Resetting txCount indicator count
+2026.11.27-16:42:11.412 info  [caliper] [report-builder] 	### Test result ###
+2026.11.27-16:42:11.414 info  [caliper] [report-builder] 	
++-------------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+| Name              | Succ | Fail | Send Rate (TPS) | Max Latency (s) | Min Latency (s) | Avg Latency (s) | Throughput (TPS) |
+|-------------------|------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| vazao-escrita-100 | 6000 | 0    | 99.4            | 52.97           | 0.26            | 31.67           | 83.3             |
++-------------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+
+2026.11.27-16:42:11.415 info  [caliper] [round-orchestrator] 	Finished round 5 (vazao-escrita-100) in 72.135 seconds
+2026.11.27-16:42:11.415 info  [caliper] [monitor.js] 	Stopping all monitors
+2026.11.27-16:42:11.415 info  [caliper] [round-orchestrator] 	Waiting 5 seconds for the next round...
+2026.11.27-16:42:16.420 info  [caliper] [round-orchestrator] 	Started round 6 (vazao-leitura-50)
+2026.11.27-16:42:16.421 info  [caliper] [worker-message-handler] 	Preparing Worker#0 for Round#5
+2026.11.27-16:42:16.422 info  [caliper] [worker-message-handler] 	Preparing Worker#1 for Round#5
+2026.11.27-16:42:16.423 info  [caliper] [worker-message-handler] 	Preparing Worker#2 for Round#5
+2026.11.27-16:42:16.424 info  [caliper] [worker-message-handler] 	Preparing Worker#3 for Round#5
+2026.11.27-16:42:16.432 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:42:16.433 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:42:16.433 info  [caliper] [caliper-worker] 	Info: worker 1 prepare test phase for round 5 is starting...
+2026.11.27-16:42:16.434 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:42:16.434 info  [caliper] [caliper-worker] 	Info: worker 3 prepare test phase for round 5 is starting...
+2026.11.27-16:42:16.435 info  [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 5 is starting...
+2026.11.27-16:42:16.436 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:42:16.436 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:42:16.436 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:42:16.436 info  [caliper] [caliper-worker] 	Info: worker 1 prepare test phase for round 5 is completed
+2026.11.27-16:42:16.436 info  [caliper] [worker-message-handler] 	Worker#1 prepared for Round#5
+2026.11.27-16:42:16.436 info  [caliper] [caliper-worker] 	Info: worker 2 prepare test phase for round 5 is starting...
+2026.11.27-16:42:16.437 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:42:16.437 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:42:16.437 info  [caliper] [caliper-worker] 	Info: worker 3 prepare test phase for round 5 is completed
+2026.11.27-16:42:16.437 info  [caliper] [worker-message-handler] 	Worker#3 prepared for Round#5
+2026.11.27-16:42:16.437 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:42:16.438 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:42:16.438 info  [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 5 is completed
+2026.11.27-16:42:16.438 info  [caliper] [worker-message-handler] 	Worker#0 prepared for Round#5
+2026.11.27-16:42:16.438 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:42:16.438 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:42:16.438 info  [caliper] [caliper-worker] 	Info: worker 2 prepare test phase for round 5 is completed
+2026.11.27-16:42:16.439 info  [caliper] [worker-message-handler] 	Worker#2 prepared for Round#5
+2026.11.27-16:42:16.439 info  [caliper] [worker-orchestrator] 	4 workers prepared, progressing to test phase.
+2026.11.27-16:42:16.439 info  [caliper] [round-orchestrator] 	Monitors successfully started
+2026.11.27-16:42:16.439 info  [caliper] [worker-message-handler] 	Worker#0 is starting Round#5
+2026.11.27-16:42:16.440 info  [caliper] [worker-message-handler] 	Worker#1 is starting Round#5
+2026.11.27-16:42:16.441 info  [caliper] [worker-message-handler] 	Worker#2 is starting Round#5
+2026.11.27-16:42:16.441 info  [caliper] [worker-message-handler] 	Worker#3 is starting Round#5
+2026.11.27-16:42:16.446 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:42:16.446 info  [caliper] [caliper-worker] 	Worker #0 starting workload loop
+2026.11.27-16:42:16.447 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:42:16.447 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:42:16.447 info  [caliper] [caliper-worker] 	Worker #3 starting workload loop
+2026.11.27-16:42:16.447 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:42:16.447 info  [caliper] [caliper-worker] 	Worker #2 starting workload loop
+2026.11.27-16:42:16.448 info  [caliper] [caliper-worker] 	Worker #1 starting workload loop
+2026.11.27-16:42:21.440 info  [caliper] [default-observer] 	[vazao-leitura-50 Round 5 Transaction Info] - Submitted: 202 Succ: 200 Fail:0 Unfinished:2
+2026.11.27-16:42:26.442 info  [caliper] [default-observer] 	[vazao-leitura-50 Round 5 Transaction Info] - Submitted: 452 Succ: 452 Fail:0 Unfinished:0
+2026.11.27-16:42:31.441 info  [caliper] [default-observer] 	[vazao-leitura-50 Round 5 Transaction Info] - Submitted: 704 Succ: 701 Fail:0 Unfinished:3
+2026.11.27-16:42:36.442 info  [caliper] [default-observer] 	[vazao-leitura-50 Round 5 Transaction Info] - Submitted: 952 Succ: 952 Fail:0 Unfinished:0
+2026.11.27-16:42:41.443 info  [caliper] [default-observer] 	[vazao-leitura-50 Round 5 Transaction Info] - Submitted: 1204 Succ: 1204 Fail:0 Unfinished:0
+2026.11.27-16:42:46.444 info  [caliper] [default-observer] 	[vazao-leitura-50 Round 5 Transaction Info] - Submitted: 1452 Succ: 1452 Fail:0 Unfinished:0
+2026.11.27-16:42:51.445 info  [caliper] [default-observer] 	[vazao-leitura-50 Round 5 Transaction Info] - Submitted: 1704 Succ: 1704 Fail:0 Unfinished:0
+2026.11.27-16:42:56.447 info  [caliper] [default-observer] 	[vazao-leitura-50 Round 5 Transaction Info] - Submitted: 1952 Succ: 1952 Fail:0 Unfinished:0
+2026.11.27-16:43:01.448 info  [caliper] [default-observer] 	[vazao-leitura-50 Round 5 Transaction Info] - Submitted: 2204 Succ: 2204 Fail:0 Unfinished:0
+2026.11.27-16:43:06.452 info  [caliper] [default-observer] 	[vazao-leitura-50 Round 5 Transaction Info] - Submitted: 2452 Succ: 2452 Fail:0 Unfinished:0
+2026.11.27-16:43:11.453 info  [caliper] [default-observer] 	[vazao-leitura-50 Round 5 Transaction Info] - Submitted: 2704 Succ: 2704 Fail:0 Unfinished:0
+2026.11.27-16:43:16.454 info  [caliper] [default-observer] 	[vazao-leitura-50 Round 5 Transaction Info] - Submitted: 2952 Succ: 2952 Fail:0 Unfinished:0
+2026.11.27-16:43:17.549 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:43:17.550 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:43:17.550 info  [caliper] [worker-message-handler] 	Worker#3 finished Round#5
+2026.11.27-16:43:17.551 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:43:17.552 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:43:17.553 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:43:17.554 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:43:17.554 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:43:17.555 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:43:17.555 info  [caliper] [worker-message-handler] 	Worker#0 finished Round#5
+2026.11.27-16:43:17.552 info  [caliper] [worker-message-handler] 	Worker#1 finished Round#5
+2026.11.27-16:43:17.558 info  [caliper] [worker-message-handler] 	Worker#2 finished Round#5
+2026.11.27-16:43:22.560 info  [caliper] [default-observer] 	Resetting txCount indicator count
+2026.11.27-16:43:22.560 info  [caliper] [report-builder] 	### Test result ###
+2026.11.27-16:43:22.561 info  [caliper] [report-builder] 	
++------------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+| Name             | Succ | Fail | Send Rate (TPS) | Max Latency (s) | Min Latency (s) | Avg Latency (s) | Throughput (TPS) |
+|------------------|------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| vazao-leitura-50 | 3004 | 0    | 50.1            | 0.08            | 0.00            | 0.01            | 50.1             |
++------------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+
+2026.11.27-16:43:22.561 info  [caliper] [round-orchestrator] 	Finished round 6 (vazao-leitura-50) in 60.107 seconds
+2026.11.27-16:43:22.562 info  [caliper] [monitor.js] 	Stopping all monitors
+2026.11.27-16:43:22.562 info  [caliper] [round-orchestrator] 	Waiting 5 seconds for the next round...
+2026.11.27-16:43:27.568 info  [caliper] [round-orchestrator] 	Started round 7 (vazao-leitura-200)
+2026.11.27-16:43:27.570 info  [caliper] [worker-message-handler] 	Preparing Worker#1 for Round#6
+2026.11.27-16:43:27.571 info  [caliper] [worker-message-handler] 	Preparing Worker#0 for Round#6
+2026.11.27-16:43:27.572 info  [caliper] [worker-message-handler] 	Preparing Worker#2 for Round#6
+2026.11.27-16:43:27.573 info  [caliper] [worker-message-handler] 	Preparing Worker#3 for Round#6
+2026.11.27-16:43:27.580 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:43:27.580 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:43:27.581 info  [caliper] [caliper-worker] 	Info: worker 2 prepare test phase for round 6 is starting...
+2026.11.27-16:43:27.581 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:43:27.581 info  [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 6 is starting...
+2026.11.27-16:43:27.582 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:43:27.582 info  [caliper] [caliper-worker] 	Info: worker 3 prepare test phase for round 6 is starting...
+2026.11.27-16:43:27.582 info  [caliper] [caliper-worker] 	Info: worker 1 prepare test phase for round 6 is starting...
+2026.11.27-16:43:27.583 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:43:27.583 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:43:27.583 info  [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 6 is completed
+2026.11.27-16:43:27.583 info  [caliper] [worker-message-handler] 	Worker#0 prepared for Round#6
+2026.11.27-16:43:27.584 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:43:27.584 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:43:27.584 info  [caliper] [caliper-worker] 	Info: worker 3 prepare test phase for round 6 is completed
+2026.11.27-16:43:27.584 info  [caliper] [worker-message-handler] 	Worker#3 prepared for Round#6
+2026.11.27-16:43:27.584 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:43:27.584 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:43:27.584 info  [caliper] [caliper-worker] 	Info: worker 2 prepare test phase for round 6 is completed
+2026.11.27-16:43:27.584 info  [caliper] [worker-message-handler] 	Worker#2 prepared for Round#6
+2026.11.27-16:43:27.585 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:43:27.585 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:43:27.585 info  [caliper] [caliper-worker] 	Info: worker 1 prepare test phase for round 6 is completed
+2026.11.27-16:43:27.585 info  [caliper] [worker-message-handler] 	Worker#1 prepared for Round#6
+2026.11.27-16:43:27.585 info  [caliper] [worker-orchestrator] 	4 workers prepared, progressing to test phase.
+2026.11.27-16:43:27.585 info  [caliper] [round-orchestrator] 	Monitors successfully started
+2026.11.27-16:43:27.585 info  [caliper] [worker-message-handler] 	Worker#0 is starting Round#6
+2026.11.27-16:43:27.586 info  [caliper] [worker-message-handler] 	Worker#2 is starting Round#6
+2026.11.27-16:43:27.587 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:43:27.587 info  [caliper] [caliper-worker] 	Worker #0 starting workload loop
+2026.11.27-16:43:27.587 info  [caliper] [worker-message-handler] 	Worker#1 is starting Round#6
+2026.11.27-16:43:27.588 info  [caliper] [worker-message-handler] 	Worker#3 is starting Round#6
+2026.11.27-16:43:27.591 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:43:27.592 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:43:27.593 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-16:43:27.593 info  [caliper] [caliper-worker] 	Worker #1 starting workload loop
+2026.11.27-16:43:27.595 info  [caliper] [caliper-worker] 	Worker #3 starting workload loop
+2026.11.27-16:43:27.595 info  [caliper] [caliper-worker] 	Worker #2 starting workload loop
+2026.11.27-16:43:32.586 info  [caliper] [default-observer] 	[vazao-leitura-200 Round 6 Transaction Info] - Submitted: 802 Succ: 801 Fail:0 Unfinished:1
+2026.11.27-16:43:37.587 info  [caliper] [default-observer] 	[vazao-leitura-200 Round 6 Transaction Info] - Submitted: 1804 Succ: 1803 Fail:0 Unfinished:1
+2026.11.27-16:43:42.589 info  [caliper] [default-observer] 	[vazao-leitura-200 Round 6 Transaction Info] - Submitted: 2804 Succ: 2803 Fail:0 Unfinished:1
+2026.11.27-16:43:47.591 info  [caliper] [default-observer] 	[vazao-leitura-200 Round 6 Transaction Info] - Submitted: 3805 Succ: 3803 Fail:0 Unfinished:2
+2026.11.27-16:43:52.592 info  [caliper] [default-observer] 	[vazao-leitura-200 Round 6 Transaction Info] - Submitted: 4806 Succ: 4805 Fail:0 Unfinished:1
+2026.11.27-16:43:57.593 info  [caliper] [default-observer] 	[vazao-leitura-200 Round 6 Transaction Info] - Submitted: 5807 Succ: 5807 Fail:0 Unfinished:0
+2026.11.27-16:44:02.594 info  [caliper] [default-observer] 	[vazao-leitura-200 Round 6 Transaction Info] - Submitted: 6808 Succ: 6808 Fail:0 Unfinished:0
+2026.11.27-16:44:07.596 info  [caliper] [default-observer] 	[vazao-leitura-200 Round 6 Transaction Info] - Submitted: 7808 Succ: 7808 Fail:0 Unfinished:0
+2026.11.27-16:44:12.604 info  [caliper] [default-observer] 	[vazao-leitura-200 Round 6 Transaction Info] - Submitted: 8809 Succ: 8809 Fail:0 Unfinished:0
+2026.11.27-16:44:17.607 info  [caliper] [default-observer] 	[vazao-leitura-200 Round 6 Transaction Info] - Submitted: 9813 Succ: 9811 Fail:0 Unfinished:2
+2026.11.27-16:44:22.608 info  [caliper] [default-observer] 	[vazao-leitura-200 Round 6 Transaction Info] - Submitted: 10813 Succ: 10811 Fail:0 Unfinished:2
+2026.11.27-16:44:27.608 info  [caliper] [default-observer] 	[vazao-leitura-200 Round 6 Transaction Info] - Submitted: 11814 Succ: 11814 Fail:0 Unfinished:0
+2026.11.27-16:44:28.689 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:44:28.689 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:44:28.689 info  [caliper] [worker-message-handler] 	Worker#0 finished Round#6
+2026.11.27-16:44:28.695 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:44:28.695 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:44:28.696 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:44:28.696 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:44:28.696 info  [caliper] [worker-message-handler] 	Worker#3 finished Round#6
+2026.11.27-16:44:28.696 info  [caliper] [worker-message-handler] 	Worker#1 finished Round#6
+2026.11.27-16:44:28.701 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-16:44:28.701 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-16:44:28.702 info  [caliper] [worker-message-handler] 	Worker#2 finished Round#6
+2026.11.27-16:44:33.702 info  [caliper] [default-observer] 	Resetting txCount indicator count
+2026.11.27-16:44:33.703 info  [caliper] [report-builder] 	### Test result ###
+2026.11.27-16:44:33.705 info  [caliper] [report-builder] 	
++-------------------+-------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+| Name              | Succ  | Fail | Send Rate (TPS) | Max Latency (s) | Min Latency (s) | Avg Latency (s) | Throughput (TPS) |
+|-------------------|-------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| vazao-leitura-200 | 12004 | 0    | 200.1           | 0.17            | 0.00            | 0.01            | 200.0            |
++-------------------+-------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+
+2026.11.27-16:44:33.705 info  [caliper] [round-orchestrator] 	Finished round 7 (vazao-leitura-200) in 60.112 seconds
+2026.11.27-16:44:33.705 info  [caliper] [monitor.js] 	Stopping all monitors
+2026.11.27-16:44:33.706 info  [caliper] [report-builder] 	### All test results ###
+2026.11.27-16:44:33.707 info  [caliper] [report-builder] 	
++-------------------+-------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+| Name              | Succ  | Fail | Send Rate (TPS) | Max Latency (s) | Min Latency (s) | Avg Latency (s) | Throughput (TPS) |
+|-------------------|-------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| aquecimento       | 604   | 0    | 20.1            | 2.06            | 0.06            | 0.30            | 18.9             |
+|-------------------|-------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| vazao-escrita-10  | 604   | 0    | 10.1            | 2.06            | 0.06            | 0.49            | 9.7              |
+|-------------------|-------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| vazao-escrita-25  | 1504  | 0    | 25.1            | 2.05            | 0.06            | 0.25            | 24.2             |
+|-------------------|-------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| vazao-escrita-50  | 3004  | 0    | 50.1            | 2.03            | 0.04            | 0.18            | 48.4             |
+|-------------------|-------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| vazao-escrita-100 | 6000  | 0    | 99.4            | 52.97           | 0.26            | 31.67           | 83.3             |
+|-------------------|-------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| vazao-leitura-50  | 3004  | 0    | 50.1            | 0.08            | 0.00            | 0.01            | 50.1             |
+|-------------------|-------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| vazao-leitura-200 | 12004 | 0    | 200.1           | 0.17            | 0.00            | 0.01            | 200.0            |
++-------------------+-------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+
+2026.11.27-16:44:33.716 info  [caliper] [report-builder] 	Generated report with path /root/custodychain-tcc/backend/benchmark/resultados/20261127-163628/report.html
+2026.11.27-16:44:33.716 info  [caliper] [monitor.js] 	Stopping all monitors
+2026.11.27-16:44:33.717 info  [caliper] [worker-orchestrator] 	Sending exit message to connected workers
+2026.11.27-16:44:33.717 info  [caliper] [round-orchestrator] 	Benchmark finished in 483.16 seconds. Total rounds: 7. Successful rounds: 7. Failed rounds: 0.
+2026.11.27-16:44:33.717 info  [caliper] [worker-message-handler] 	Worker#0 is exiting
+2026.11.27-16:44:33.717 info  [caliper] [caliper-engine] 	Skipping end command due to benchmark flow conditioning
+2026.11.27-16:44:33.718 info  [caliper] [worker-message-handler] 	Worker#2 is exiting
+2026.11.27-16:44:33.718 info  [caliper] [cli-launch-manager] 	Benchmark successfully finished!
+2026.11.27-16:44:33.719 info  [caliper] [worker-message-handler] 	Worker#1 is exiting
+2026.11.27-16:44:33.719 info  [caliper] [worker-message-handler] 	Worker#3 is exiting

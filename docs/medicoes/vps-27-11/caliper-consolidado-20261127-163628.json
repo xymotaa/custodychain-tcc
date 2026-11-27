@@ -1,0 +1,475 @@
+{
+  "versao": 1,
+  "execucoes": [
+    "20261127-161124",
+    "20261127-161944",
+    "20261127-162811",
+    "20261127-163628"
+  ],
+  "ignoradasPorSerem_INCOMPLETAS": [],
+  "ambiente": {
+    "cpu": {
+      "modelo": "AMD EPYC 9355P 32-Core Processor",
+      "nucleos": 1
+    },
+    "memoriaGiB": 3.8,
+    "sistema": "Linux 6.8.0-151-generic (x64)",
+    "node": "v22.23.5",
+    "docker": "Docker version 29.1.3, build 29.1.3-0ubuntu3~24.04.2",
+    "fabric": "3.1.5",
+    "fabricCa": "1.5.12",
+    "batchTimeout": "2s",
+    "commit": "indisponível",
+    "arvoreLimpa": false,
+    "caliper": "0.7.1",
+    "fabricGateway": "1.7.1",
+    "grpcJs": "1.13.1",
+    "chaincode": {
+      "nome": "custodychain",
+      "versao": "1.0-154185118b2b",
+      "sequencia": 1,
+      "canal": "benchchannel"
+    },
+    "orderer": {
+      "nosRaft": 1,
+      "smartBft": false
+    },
+    "maxMessageCount": "10",
+    "discoDoDocker": "/var/lib/docker",
+    "outrosConteineres": 0
+  },
+  "rodadas": [
+    {
+      "rodada": "latencia-escrita",
+      "execucoes": 2,
+      "n": {
+        "mediana": 300,
+        "minimo": 300,
+        "maximo": 300
+      },
+      "falhas": {
+        "mediana": 0,
+        "minimo": 0,
+        "maximo": 0
+      },
+      "mediana": {
+        "mediana": 2038.5,
+        "minimo": 2037,
+        "maximo": 2040
+      },
+      "media": {
+        "mediana": 1529.8466666666668,
+        "minimo": 1527.42,
+        "maximo": 1532.2733333333333
+      },
+      "desvioPadrao": {
+        "mediana": 711.442628074901,
+        "minimo": 709.5262894717183,
+        "maximo": 713.3589666780836
+      },
+      "p95": {
+        "mediana": 2057,
+        "minimo": 2050,
+        "maximo": 2064
+      },
+      "p99": {
+        "mediana": 2080.5,
+        "minimo": 2056,
+        "maximo": 2105
+      },
+      "minimo": {
+        "mediana": 47.5,
+        "minimo": 41,
+        "maximo": 54
+      },
+      "maximo": {
+        "mediana": 2102.5,
+        "minimo": 2077,
+        "maximo": 2128
+      },
+      "vazaoTps": {
+        "mediana": 0.690365665709191,
+        "minimo": 0.6883559993667124,
+        "maximo": 0.6923753320516697
+      }
+    },
+    {
+      "rodada": "latencia-leitura",
+      "execucoes": 2,
+      "n": {
+        "mediana": 300,
+        "minimo": 300,
+        "maximo": 300
+      },
+      "falhas": {
+        "mediana": 0,
+        "minimo": 0,
+        "maximo": 0
+      },
+      "mediana": {
+        "mediana": 4,
+        "minimo": 4,
+        "maximo": 4
+      },
+      "media": {
+        "mediana": 4.631666666666667,
+        "minimo": 4.3933333333333335,
+        "maximo": 4.87
+      },
+      "desvioPadrao": {
+        "mediana": 2.415646385669794,
+        "minimo": 2.068708309336836,
+        "maximo": 2.762584462002752
+      },
+      "p95": {
+        "mediana": 8.5,
+        "minimo": 8,
+        "maximo": 9
+      },
+      "p99": {
+        "mediana": 12.5,
+        "minimo": 11,
+        "maximo": 14
+      },
+      "minimo": {
+        "mediana": 1.5,
+        "minimo": 1,
+        "maximo": 2
+      },
+      "maximo": {
+        "mediana": 23,
+        "minimo": 20,
+        "maximo": 26
+      },
+      "vazaoTps": {
+        "mediana": 229.46390083374513,
+        "minimo": 220.26431718061673,
+        "maximo": 238.66348448687353
+      }
+    },
+    {
+      "rodada": "vazao-escrita-10",
+      "execucoes": 2,
+      "n": {
+        "mediana": 604,
+        "minimo": 604,
+        "maximo": 604
+      },
+      "falhas": {
+        "mediana": 0,
+        "minimo": 0,
+        "maximo": 0
+      },
+      "mediana": {
+        "mediana": 480,
+        "minimo": 475,
+        "maximo": 485
+      },
+      "media": {
+        "mediana": 492.7450331125828,
+        "minimo": 487.1523178807947,
+        "maximo": 498.3377483443709
+      },
+      "desvioPadrao": {
+        "mediana": 334.4188279168128,
+        "minimo": 334.1877209202272,
+        "maximo": 334.64993491339845
+      },
+      "p95": {
+        "mediana": 891.5,
+        "minimo": 883,
+        "maximo": 900
+      },
+      "p99": {
+        "mediana": 943,
+        "minimo": 913,
+        "maximo": 973
+      },
+      "minimo": {
+        "mediana": 59.5,
+        "minimo": 58,
+        "maximo": 61
+      },
+      "maximo": {
+        "mediana": 2065,
+        "minimo": 2058,
+        "maximo": 2072
+      },
+      "vazaoTps": {
+        "mediana": 9.731889753237748,
+        "minimo": 9.730948928628967,
+        "maximo": 9.732830577846531
+      }
+    },
+    {
+      "rodada": "vazao-escrita-25",
+      "execucoes": 2,
+      "n": {
+        "mediana": 1504,
+        "minimo": 1504,
+        "maximo": 1504
+      },
+      "falhas": {
+        "mediana": 0,
+        "minimo": 0,
+        "maximo": 0
+      },
+      "mediana": {
+        "mediana": 239,
+        "minimo": 237,
+        "maximo": 241
+      },
+      "media": {
+        "mediana": 246.9341755319149,
+        "minimo": 244.44813829787233,
+        "maximo": 249.42021276595744
+      },
+      "desvioPadrao": {
+        "mediana": 155.6305557409584,
+        "minimo": 155.34945894467313,
+        "maximo": 155.91165253724367
+      },
+      "p95": {
+        "mediana": 412,
+        "minimo": 408,
+        "maximo": 416
+      },
+      "p99": {
+        "mediana": 454,
+        "minimo": 443,
+        "maximo": 465
+      },
+      "minimo": {
+        "mediana": 57,
+        "minimo": 56,
+        "maximo": 58
+      },
+      "maximo": {
+        "mediana": 2051.5,
+        "minimo": 2051,
+        "maximo": 2052
+      },
+      "vazaoTps": {
+        "mediana": 24.237931409859108,
+        "minimo": 24.237345494980097,
+        "maximo": 24.238517324738115
+      }
+    },
+    {
+      "rodada": "vazao-escrita-50",
+      "execucoes": 2,
+      "n": {
+        "mediana": 3004,
+        "minimo": 3004,
+        "maximo": 3004
+      },
+      "falhas": {
+        "mediana": 0,
+        "minimo": 0,
+        "maximo": 0
+      },
+      "mediana": {
+        "mediana": 155,
+        "minimo": 154,
+        "maximo": 156
+      },
+      "media": {
+        "mediana": 172.62350199733686,
+        "minimo": 166.73402130492676,
+        "maximo": 178.512982689747
+      },
+      "desvioPadrao": {
+        "mediana": 108.2291533921593,
+        "minimo": 99.38695618950001,
+        "maximo": 117.07135059481858
+      },
+      "p95": {
+        "mediana": 305,
+        "minimo": 270,
+        "maximo": 340
+      },
+      "p99": {
+        "mediana": 460.5,
+        "minimo": 361,
+        "maximo": 560
+      },
+      "minimo": {
+        "mediana": 47,
+        "minimo": 43,
+        "maximo": 51
+      },
+      "maximo": {
+        "mediana": 2038.5,
+        "minimo": 2029,
+        "maximo": 2048
+      },
+      "vazaoTps": {
+        "mediana": 48.42349925569286,
+        "minimo": 48.41101012054406,
+        "maximo": 48.435988390841665
+      }
+    },
+    {
+      "rodada": "vazao-escrita-100",
+      "execucoes": 2,
+      "n": {
+        "mediana": 6002,
+        "minimo": 6000,
+        "maximo": 6004
+      },
+      "falhas": {
+        "mediana": 0,
+        "minimo": 0,
+        "maximo": 0
+      },
+      "mediana": {
+        "mediana": 30627.75,
+        "minimo": 28644.5,
+        "maximo": 32611
+      },
+      "media": {
+        "mediana": 29740.17500371974,
+        "minimo": 27806.988840772818,
+        "maximo": 31673.361166666666
+      },
+      "desvioPadrao": {
+        "mediana": 12612.819273968806,
+        "minimo": 12172.340804478736,
+        "maximo": 13053.297743458874
+      },
+      "p95": {
+        "mediana": 47816.5,
+        "minimo": 45075,
+        "maximo": 50558
+      },
+      "p99": {
+        "mediana": 49266,
+        "minimo": 46578,
+        "maximo": 51954
+      },
+      "minimo": {
+        "mediana": 243,
+        "minimo": 223,
+        "maximo": 263
+      },
+      "maximo": {
+        "mediana": 50158.5,
+        "minimo": 47346,
+        "maximo": 52971
+      },
+      "vazaoTps": {
+        "mediana": 84.39321183182724,
+        "minimo": 83.28128253175099,
+        "maximo": 85.5051411319035
+      }
+    },
+    {
+      "rodada": "vazao-leitura-50",
+      "execucoes": 2,
+      "n": {
+        "mediana": 3004,
+        "minimo": 3004,
+        "maximo": 3004
+      },
+      "falhas": {
+        "mediana": 0,
+        "minimo": 0,
+        "maximo": 0
+      },
+      "mediana": {
+        "mediana": 11.5,
+        "minimo": 11,
+        "maximo": 12
+      },
+      "media": {
+        "mediana": 11.697902796271638,
+        "minimo": 11.264647137150465,
+        "maximo": 12.131158455392809
+      },
+      "desvioPadrao": {
+        "mediana": 3.887516131249763,
+        "minimo": 3.7640448732952603,
+        "maximo": 4.010987389204265
+      },
+      "p95": {
+        "mediana": 17,
+        "minimo": 16,
+        "maximo": 18
+      },
+      "p99": {
+        "mediana": 22.5,
+        "minimo": 22,
+        "maximo": 23
+      },
+      "minimo": {
+        "mediana": 4.5,
+        "minimo": 4,
+        "maximo": 5
+      },
+      "maximo": {
+        "mediana": 83,
+        "minimo": 82,
+        "maximo": 84
+      },
+      "vazaoTps": {
+        "mediana": 50.05540423199206,
+        "minimo": 50.05415312838457,
+        "maximo": 50.056655335599544
+      }
+    },
+    {
+      "rodada": "vazao-leitura-200",
+      "execucoes": 2,
+      "n": {
+        "mediana": 12004,
+        "minimo": 12004,
+        "maximo": 12004
+      },
+      "falhas": {
+        "mediana": 0,
+        "minimo": 0,
+        "maximo": 0
+      },
+      "mediana": {
+        "mediana": 7.5,
+        "minimo": 6,
+        "maximo": 9
+      },
+      "media": {
+        "mediana": 8.85434021992669,
+        "minimo": 7.7662445851382875,
+        "maximo": 9.942435854715095
+      },
+      "desvioPadrao": {
+        "mediana": 7.650073833040828,
+        "minimo": 6.879481820149839,
+        "maximo": 8.420665845931817
+      },
+      "p95": {
+        "mediana": 20.5,
+        "minimo": 19,
+        "maximo": 22
+      },
+      "p99": {
+        "mediana": 43,
+        "minimo": 40,
+        "maximo": 46
+      },
+      "minimo": {
+        "mediana": 1.5,
+        "minimo": 1,
+        "maximo": 2
+      },
+      "maximo": {
+        "mediana": 178,
+        "minimo": 167,
+        "maximo": 189
+      },
+      "vazaoTps": {
+        "mediana": 200.03332783424983,
+        "minimo": 200.02999450100813,
+        "maximo": 200.03666116749153
+      }
+    }
+  ]
+}
