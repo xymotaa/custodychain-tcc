@@ -1,5 +1,5 @@
 <!-- Autoria: Lucas Barros Mota (2026) -->
-<!-- Tabela a partir de 768px; lista de cartões abaixo disso. Grade de planilha no corpo: borda em todas as células; o cabeçalho fica sem grade.
+<!-- Tabela a partir de 768px; lista de cartões abaixo disso. Grade de planilha no corpo: borda em todas as células; o cabeçalho só prolonga as divisórias verticais.
      moldura={false}: para uso dentro de <Card semPadding>, que já traz a moldura do painel.
      Altura fixa no desktop: por padrão preenche a janela (sem rolar a página), com mínimo de 18rem; alturaDaJanela={false}
      usa só o espaço de porPagina linhas (telas com mais de uma tabela). Acima de porPagina itens aparece o paginador "‹ 1 2 3 ›". -->
@@ -35,7 +35,7 @@
 >
   <table class="w-full border-collapse text-left text-sm">
     <caption class="sr-only">{rotuloTabela}</caption>
-    <thead class="bg-surface text-xs text-muted">
+    <thead class="bg-surface text-xs text-muted [&_th:not(:first-child)]:border-l [&_th:not(:first-child)]:border-border">
       <tr>
         {#each colunas as coluna (coluna.chave)}<th scope="col" class="px-3 py-2 font-semibold" style={coluna.largura ? `width: ${coluna.largura}` : undefined}>{coluna.rotulo}</th>{/each}
         {#if acoes}<th scope="col" class="px-3 py-2 text-right font-semibold">Ações</th>{/if}
