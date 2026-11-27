@@ -20,6 +20,7 @@ export const ICONES = {
   check: ['M5 12l5 5 9-10'],
   alert: ['M12 3l10 18H2zM12 10v5M12 18v.5'],
   info: ['M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 11v6M12 7.5v.5'],
+  'chevron-down': ['M6 9l6 6 6-6'],
   'chevron-left': ['M15 6l-6 6 6 6'],
   'chevron-right': ['M9 6l6 6-6 6'],
   'chevrons-left': ['M11 6l-6 6 6 6M18 6l-6 6 6 6'],
