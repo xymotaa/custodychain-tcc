@@ -1,0 +1,426 @@
+// Autoria: Lucas Barros Mota (2026)
+// Seeder de demonstração (scripts/seed-demo.js), testado OFFLINE sobre a PILHA REAL em processo (wallet, gateway e chaincode de
+// verdade, banco em memória): nada aqui toca Fabric, MySQL ou ledger reais. O cliente HTTP é o mesmo do script, apontado para a
+// API em processo; só o cadastro de procedimentos (SQL no script) tem uma porta em memória.
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { comPilha } = require('../suporte-teste/cenarioDeVestigios');
+const { SENHA_ADMIN } = require('../suporte-teste/falsos');
+const { montarPlano, numeroCnjDoTjpa, imeiSintetico, LOGIN_DO_ADMIN } = require('../src/demo/planoDeDemonstracao');
+const { descreverPlano, descreverRelatorio } = require('../src/demo/descricaoDoPlano');
+const { criarClienteHttp, exigirCanalSeguro } = require('../src/demo/clienteHttp');
+const { criarArquivoDeCredenciais, gerarSenhaAleatoria } = require('../src/demo/credenciais');
+const { criarSemeador } = require('../src/demo/semeador');
+const { gerarPdfMinimo } = require('../src/demo/pdfMinimo');
+const { catalogo } = require('../src/domain/atributos');
+const { ESTADOS_DO_VESTIGIO } = require('../src/domain/estadosDoVestigio');
+
+const SCRIPT = path.join(__dirname, '..', 'scripts', 'seed-demo.js');
+const SENHA_MINIMA_DA_DEMONSTRAÇÃO = 14;
+const NOMES_DE_ARVORE_PROIBIDOS = ['Ipê', 'Aroeira', 'Jatobá', 'Buriti'];
+
+const pastaTemporaria = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cctcc-seed-demo-'));
+
+/** O administrador do harness vira "demo.admin" (a senha dele já é conhecida do teste): é o que o seed-admin faria na VPS. */
+const prepararAdministrador = (api, credenciais) => {
+  api.admin.login = LOGIN_DO_ADMIN;
+  credenciais.definir(LOGIN_DO_ADMIN, { papel: 'Administrador', senha: SENHA_ADMIN });
+};
+
+const procedimentosEmMemoria = (api) => ({
+  async garantir({ numero, nomeOperacao, tipo }) {
+    const lista = api.banco.vestigios.processos;
+    const existente = lista.find((p) => p.numero === numero);
+    if (existente) return { id: existente.id, criado: false };
+    const id = String(lista.length + 1);
+    lista.push({ id, pseudonimo: nomeOperacao, numero, tipo });
+    return { id, criado: true };
+  },
+});
+
+function criarSemeadorDeTeste(api, credenciais, linhasDeLog, extras = {}) {
+  const cliente = criarClienteHttp({
+    urlBase: api.base, aoEsperar: () => api.drenar(), aoBater429: async () => api.avancar(61_000), prazoDaOperacaoMs: 30_000,
+  });
+  return criarSemeador({
+    cliente, credenciais, procedimentos: procedimentosEmMemoria(api), registrar: (linha) => linhasDeLog.push(linha), ...extras,
+  });
+}
+
+async function comSemeadura(corpo, { agoraDoPlano = (api) => new Date(api.relogio.agora) } = {}) {
+  await comPilha({}, async (api) => {
+    const pasta = pastaTemporaria();
+    try {
+      const credenciais = criarArquivoDeCredenciais(path.join(pasta, 'credenciais.txt'));
+      prepararAdministrador(api, credenciais);
+      const linhasDeLog = [];
+      const semeador = criarSemeadorDeTeste(api, credenciais, linhasDeLog);
+      await corpo({ api, credenciais, linhasDeLog, semeador, plano: montarPlano({ agora: agoraDoPlano(api) }), pasta });
+    } finally {
+      fs.rmSync(pasta, { recursive: true, force: true });
+    }
+  });
+}
+
+const comoUsuario = async (api, credenciais, login) => {
+  const resposta = await api.entrar(login, credenciais.obter(login).senha);
+  assert.equal(resposta.status, 200, `login de ${login}`);
+  return { cookie: api.cookieDe(resposta), usuario: resposta.corpo.usuario };
+};
+
+// ------------------------------------------------------------------------------------------------------------------ plano
+
+test('plano: 9 procedimentos dos 4 tipos (2 de cada ou mais), sem nomes genéricos de árvore e com a marca de demonstração', () => {
+  const { procedimentos } = montarPlano();
+  assert.equal(procedimentos.length, 9);
+  for (const tipo of ['INQUERITO', 'PROCESSO', 'PIC', 'NOTICIA_DE_FATO']) {
+    assert.ok(procedimentos.filter((p) => p.tipo === tipo).length >= 2, `pelo menos 2 do tipo ${tipo}`);
+  }
+  for (const procedimento of procedimentos) {
+    assert.match(procedimento.nomeOperacao, /^Operação .+ \(demonstração\)$/);
+    assert.ok(!NOMES_DE_ARVORE_PROIBIDOS.some((nome) => procedimento.nomeOperacao.includes(nome)), procedimento.nomeOperacao);
+    assert.ok(procedimento.numero.length <= 40 && procedimento.nomeOperacao.length <= 120 && procedimento.orgaoOrigem.length <= 80);
+  }
+  assert.equal(new Set(procedimentos.map((p) => p.numero)).size, procedimentos.length, 'números distintos');
+});
+
+test('plano: os processos judiciais usam número CNJ com dígito verificador válido, TJPA (8.14), ano 2026 e sequência improvável', () => {
+  const judiciais = montarPlano().procedimentos.filter((p) => p.tipo === 'PROCESSO');
+  assert.ok(judiciais.length >= 2);
+  for (const { numero } of judiciais) {
+    const partes = /^(\d{7})-(\d{2})\.(2026)\.8\.14\.(\d{4})$/.exec(numero);
+    assert.ok(partes, `formato CNJ: ${numero}`);
+    const [, sequencial, dv, ano, origem] = partes;
+    assert.equal(BigInt(`${sequencial}${ano}814${origem}${dv}`) % 97n, 1n, `dígito verificador de ${numero}`);
+    assert.ok(sequencial.startsWith('9'), 'sequência improvável, que não corresponde a processo real');
+  }
+  assert.equal(numeroCnjDoTjpa({ sequencial: 9000101, origem: '0028' }), judiciais[0].numero);
+});
+
+test('plano: os 12 tipos do catálogo, com atributos válidos, lacres distintos, coletas no passado e todos os estados cobertos', () => {
+  const agora = new Date('2027-01-15T08:00:00.000Z');
+  const { vestigios } = montarPlano({ agora });
+  assert.deepEqual([...new Set(vestigios.map((v) => v.categoria))].sort(), catalogo.tipos.map((t) => t.categoria).sort());
+  assert.equal(new Set(vestigios.map((v) => v.lacre)).size, vestigios.length, 'lacres distintos');
+  assert.ok(vestigios.every((v) => v.lacre.startsWith('DEMO-') && v.lacre.length <= 40));
+  assert.ok(vestigios.every((v) => new Date(v.dataHoraColeta) < agora), 'coletas passadas');
+  assert.ok(vestigios.every((v) => v.descricao.includes('demonstração')));
+  const estados = new Set(vestigios.map((v) => v.estadoFinal));
+  for (const estado of Object.values(ESTADOS_DO_VESTIGIO).filter((e) => e !== ESTADOS_DO_VESTIGIO.RECONHECIDO)) {
+    assert.ok(estados.has(estado), `estado coberto: ${estado}`);
+  }
+});
+
+test('plano: só quem pode cadastra (Agente, Delegado, MP), Delegado e MP só enviam à Central, e há usuário sem vínculo de propósito', () => {
+  const plano = montarPlano();
+  assert.deepEqual([...new Set(plano.vestigios.map((v) => v.cadastrante))].sort(), ['demo.agente', 'demo.delegado', 'demo.mp']);
+  for (const passo of plano.vestigios.flatMap((v) => v.passos).filter((p) => p.tipo === 'transferir' && ['demo.delegado', 'demo.mp'].includes(p.ator))) {
+    assert.equal(passo.destino, 'demo.central');
+  }
+  assert.ok(plano.usuarios.every((u) => u.login.startsWith('demo.')));
+  const semVinculo = plano.usuarios.filter((u) => u.semVinculo);
+  assert.deepEqual(semVinculo.map((u) => u.login), ['demo.defesa-dpe']);
+  assert.ok(!plano.vinculos.some((v) => v.login === 'demo.defesa-dpe'));
+  const papeis = plano.usuarios.map((u) => `${u.perfil}/${u.cargo ?? '-'}/${u.instituicao ?? '-'}`).sort();
+  assert.deepEqual(papeis, [
+    'administrador/-/-', 'central/-/-', 'coletor/-/-', 'coletor/DELEGADO/-', 'externo/ADVOGADO/DPE', 'externo/ADVOGADO/OAB',
+    'externo/JUIZ/-', 'externo/MINISTERIO_PUBLICO/-', 'perito/-/-',
+  ]);
+});
+
+test('plano: remessas com motorista, placa Mercosul e rastreamento fictícios; IMEIs com dígito de Luhn', () => {
+  const transferencias = montarPlano().vestigios.flatMap((v) => v.passos).filter((p) => p.tipo === 'transferir');
+  assert.ok(transferencias.length > 0);
+  const placas = transferencias.map((p) => p.transporte.placa);
+  assert.equal(new Set(placas).size, placas.length, 'placas distintas');
+  for (const { transporte } of transferencias) {
+    assert.match(transporte.placa, /^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/);
+    assert.match(transporte.motorista, /Demonstração/);
+    assert.match(transporte.codigoRastreamento, /^DEMO-TR-/);
+  }
+  const imei = imeiSintetico(310001);
+  assert.match(imei, /^\d{15}$/);
+  const luhn = [...imei].reverse().reduce((total, c, i) => total + (i % 2 === 1 ? (Number(c) * 2 > 9 ? Number(c) * 2 - 9 : Number(c) * 2) : Number(c)), 0);
+  assert.equal(luhn % 10, 0);
+});
+
+test('PDF sintético: cabeçalho %PDF-1.4, xref apontando para o lugar certo e conteúdo diferente gera hash diferente', () => {
+  const pdf = gerarPdfMinimo(['Laudo (teste)', 'linha 2']);
+  const texto = pdf.toString('latin1');
+  assert.ok(texto.startsWith('%PDF-1.4\n') && texto.endsWith('%%EOF\n'));
+  const inicioDoXref = Number(/startxref\n(\d+)\n/.exec(texto)[1]);
+  assert.equal(texto.slice(inicioDoXref, inicioDoXref + 4), 'xref');
+  for (const [, posicao, numero] of texto.matchAll(/(\d{10}) 00000 n \n/g).map((m, i) => [m[0], Number(m[1]), i + 1])) {
+    assert.ok(texto.slice(posicao).startsWith(`${numero} 0 obj`));
+  }
+  assert.notDeepEqual(gerarPdfMinimo(['a']), gerarPdfMinimo(['b']));
+});
+
+// ------------------------------------------------------------------------------------------------------- credenciais
+
+test('credenciais: gravadas em 0600 (inclusive corrigindo arquivo antigo mais aberto), com troca atômica e leitura de volta', () => {
+  const pasta = pastaTemporaria();
+  try {
+    const caminho = path.join(pasta, 'cred.txt');
+    fs.writeFileSync(caminho, 'demo.x\tPapel\tsenha-antiga-0001\n', { mode: 0o644 });
+    const arquivo = criarArquivoDeCredenciais(caminho);
+    assert.equal(fs.statSync(caminho).mode & 0o777, 0o600, 'o modo do arquivo antigo é corrigido');
+    arquivo.definir('demo.y', { papel: 'Outro', senha: 'senha-nova-00000001', anterior: 'senha-provisoria-001' });
+    assert.equal(fs.statSync(caminho).mode & 0o777, 0o600);
+    const relido = criarArquivoDeCredenciais(caminho);
+    assert.deepEqual(relido.obter('demo.y'), { papel: 'Outro', senha: 'senha-nova-00000001', anterior: 'senha-provisoria-001' });
+    relido.remover('demo.y');
+    assert.equal(criarArquivoDeCredenciais(caminho).obter('demo.y'), null);
+    assert.deepEqual(fs.readdirSync(pasta), ['cred.txt'], 'nenhum temporário sobra');
+  } finally {
+    fs.rmSync(pasta, { recursive: true, force: true });
+  }
+  const geradas = new Set(Array.from({ length: 50 }, gerarSenhaAleatoria));
+  assert.equal(geradas.size, 50);
+  assert.ok([...geradas].every((senha) => senha.length >= SENHA_MINIMA_DA_DEMONSTRAÇÃO));
+});
+
+// ------------------------------------------------------------------------------------------------------------ simulação
+
+test('--simular imprime o plano sem criar arquivo de credenciais nem exigir banco, API ou .env', () => {
+  const pasta = pastaTemporaria();
+  try {
+    const caminho = path.join(pasta, 'nao-deve-existir.txt');
+    const saida = execFileSync(process.execPath, [SCRIPT, '--simular', '--credenciais', caminho], {
+      encoding: 'utf8', env: { PATH: process.env.PATH }, cwd: pasta,
+    });
+    assert.match(saida, /SIMULAÇÃO: nada é criado/);
+    for (const trecho of ['Usuários (9)', 'Procedimentos (9)', 'Vestígios (16)', 'Por estado final:', 'demo.defesa-dpe']) assert.ok(saida.includes(trecho), trecho);
+    assert.ok(!fs.existsSync(caminho));
+    assert.deepEqual(fs.readdirSync(pasta), [], 'o --simular não grava nada');
+  } finally {
+    fs.rmSync(pasta, { recursive: true, force: true });
+  }
+});
+
+test('descreverPlano lista usuários, procedimentos, vínculos e cada roteiro até o estado final', () => {
+  const linhas = descreverPlano(montarPlano());
+  assert.ok(linhas.some((l) => l.startsWith('  V08 Material biológico') && l.endsWith('=> CustodiaComprometida')));
+  assert.ok(linhas.some((l) => l.startsWith('Vínculos (24)')));
+});
+
+// ------------------------------------------------------------------------------------------------------ execução completa
+
+test('execução completa: usuários prontos, vínculos, 12 tipos, todos os estados, laudo v2, destinação com recibo, recusas e revogações', async () => {
+  await comSemeadura(async ({ api, credenciais, linhasDeLog, semeador, plano }) => {
+    const relatorio = await semeador.semear(plano);
+    assert.deepEqual(relatorio.estaExecucao.falhas, []);
+
+    // usuários: todos ativos e prontos para login, com a senha provisória já trocada (aptos ao `medir:latencia`)
+    assert.equal(relatorio.usuariosAtivos, 9);
+    for (const { login } of plano.usuarios) {
+      const { usuario } = await comoUsuario(api, credenciais, login);
+      assert.equal(usuario.deveTrocarSenha, false, `${login} deve estar com a troca de senha concluída`);
+    }
+    assert.equal(relatorio.estaExecucao.usuarios.criados, 8);
+
+    // 12 tipos e todos os estados
+    assert.equal(Object.keys(relatorio.vestigiosPorTipo).length, 12);
+    assert.equal(Object.values(relatorio.vestigiosPorTipo).reduce((a, b) => a + b, 0), 16);
+    assert.deepEqual(relatorio.vestigiosPorEstado, {
+      Periciado: 1, Armazenado: 5, EmPericia: 1, Descartado: 1, CustodiaComprometida: 1, Coletado: 4, Recebido: 2, EmTransporte: 1,
+    });
+
+    // procedimentos dos 4 tipos entraram pela porta de SQL; vínculos concedidos pela API
+    assert.equal(relatorio.estaExecucao.procedimentos.criados, 9);
+    assert.equal(relatorio.estaExecucao.vinculos.criados, 24);
+    const admin = await comoUsuario(api, credenciais, LOGIN_DO_ADMIN);
+    const usuarios = (await api.chamar('GET', '/api/usuarios', { cookie: admin.cookie })).corpo.usuarios;
+    for (const [login, esperado] of [['demo.juiz', 9], ['demo.mp', 9], ['demo.delegado', 4], ['demo.defesa-oab', 2]]) {
+      const { id } = usuarios.find((u) => u.login === login);
+      const vinculos = (await api.chamar('GET', `/api/usuarios/${id}/vinculos`, { cookie: admin.cookie })).corpo.vinculos;
+      assert.equal(vinculos.length, esperado, `vínculos de ${login}`);
+      assert.ok(vinculos.every((v) => v.documento.sha256.length === 64 && v.validaAte && v.situacao === 'VIGENTE'), `${login}: documento com hash e validade`);
+    }
+
+    // sem nenhuma senha no que o seeder escreve
+    const textoDoRelatorio = [...linhasDeLog, ...descreverRelatorio(relatorio), ...descreverPlano(plano), JSON.stringify(relatorio), ...api.logsDeErro].join('\n');
+    for (const senha of credenciais.senhas()) assert.ok(!textoDoRelatorio.includes(senha), 'senha vazou para o relatório ou o log');
+  });
+});
+
+test('execução completa: o que cada roteiro prova no ledger (laudo v2 em PDF, destinação executada com recibo, recusa, revogações, lacre)', async () => {
+  await comSemeadura(async ({ api, credenciais, semeador, plano }) => {
+    await semeador.semear(plano);
+    const admin = await comoUsuario(api, credenciais, LOGIN_DO_ADMIN);
+    const lista = (await api.chamar('GET', '/api/vestigios', { cookie: admin.cookie })).corpo.vestigios;
+    const por = (chave) => lista.find((v) => v.lacre === plano.vestigios.find((p) => p.chave === chave).lacre || v.lacre === plano.vestigios.find((p) => p.chave === chave).lacreNovo);
+    const eventos = async (chave) => (await api.chamar('GET', `/api/vestigios/${por(chave).id}/linha-do-tempo`, { cookie: admin.cookie })).corpo.eventos.map((e) => e.tipo);
+
+    // Periciado com laudo em PDF e versão 2
+    const laudos = (await api.chamar('GET', `/api/vestigios/${por('v01').id}/laudos`, { cookie: admin.cookie })).corpo.laudos;
+    assert.deepEqual(laudos.map((l) => l.versao), [1, 2]);
+    const baixado = await api.chamar('GET', `/api/vestigios/${por('v01').id}/laudos/2/arquivo`, { cookie: admin.cookie });
+    assert.ok(baixado.bytes.toString('latin1').startsWith('%PDF-1.4'));
+
+    // Descartado: determinado pelo Juiz, executado pela Central, com recibo
+    const descartado = (await api.chamar('GET', `/api/vestigios/${por('v04').id}`, { cookie: admin.cookie })).corpo.vestigio;
+    assert.equal(descartado.estado, 'Descartado');
+    assert.equal(descartado.destinacao.situacao, 'EXECUTADA');
+    assert.equal(descartado.destinacao.determinante.cargo, 'JUIZ');
+    assert.ok(descartado.destinacao.recibo, 'recibo do encerramento');
+    assert.equal(descartado.destinacao.executor.perfil, 'central');
+
+    // determinações revogadas: pelo Juiz (a do Delegado e a própria) e pelo Delegado (a própria); o vestígio segue Armazenado
+    for (const chave of ['v05', 'v06', 'v07']) {
+      const lido = (await api.chamar('GET', `/api/vestigios/${por(chave).id}`, { cookie: admin.cookie })).corpo.vestigio;
+      assert.equal(lido.estado, 'Armazenado');
+      assert.equal(lido.destinacao, null, `${chave}: nenhuma determinação vigente`);
+      assert.equal((await eventos(chave)).length, 6, `${chave}: cadastro + 5 atos`);
+    }
+
+    // remessa recusada (V10) e recusa por lacre divergente na entrada inicial (V11); ambas voltam ao custodiante e seguem a vida
+    assert.equal(por('v10').estado, 'Recebido');
+    assert.equal(por('v11').estado, 'Coletado');
+    assert.equal((await eventos('v11')).length, 3);
+    // custódia comprometida por lacre divergente DEPOIS da entrada inicial (V08), com a reselagem da perícia
+    assert.equal(por('v08').estado, 'CustodiaComprometida');
+    assert.equal(por('v08').lacreRompido, false);
+
+    // integridade contra o ledger
+    for (const { chave } of plano.vestigios) {
+      const integridade = (await api.chamar('GET', `/api/vestigios/${por(chave).id}/integridade`, { cookie: admin.cookie })).corpo;
+      assert.equal(integridade.integro, true, `${chave}: ${JSON.stringify(integridade.divergencias)}`);
+    }
+  });
+});
+
+test('escopo por vínculo: o usuário sem vínculo de propósito (demo.defesa-dpe) recebe 404 e lista vazia; a defesa vinculada vê só os seus procedimentos', async () => {
+  await comSemeadura(async ({ api, credenciais, semeador, plano }) => {
+    await semeador.semear(plano);
+    const admin = await comoUsuario(api, credenciais, LOGIN_DO_ADMIN);
+    const lista = (await api.chamar('GET', '/api/vestigios', { cookie: admin.cookie })).corpo.vestigios;
+    const dpe = await comoUsuario(api, credenciais, 'demo.defesa-dpe');
+    assert.deepEqual((await api.chamar('GET', '/api/processos', { cookie: dpe.cookie })).corpo.processos, []);
+    assert.deepEqual((await api.chamar('GET', '/api/vestigios', { cookie: dpe.cookie })).corpo.vestigios, []);
+    assert.equal((await api.chamar('GET', `/api/vestigios/${lista[0].id}`, { cookie: dpe.cookie })).status, 404);
+
+    const oab = await comoUsuario(api, credenciais, 'demo.defesa-oab');
+    const nomes = (await api.chamar('GET', '/api/processos', { cookie: oab.cookie })).corpo.processos.map((p) => p.pseudonimo).sort();
+    assert.deepEqual(nomes, ['Operação Cofre Aberto (demonstração)', 'Operação Maré Alta (demonstração)']);
+  });
+});
+
+test('senhas: todas com 14 ou mais caracteres, distintas entre si, em arquivo 0600, e nenhuma "senha anterior" pendente sobra no arquivo', async () => {
+  await comSemeadura(async ({ credenciais, semeador, plano }) => {
+    await semeador.semear(plano);
+    const senhas = credenciais.senhas();
+    assert.equal(senhas.length, 9, 'uma senha por usuário e nenhuma "anterior" pendente');
+    assert.equal(new Set(senhas).size, senhas.length, 'senhas diferentes entre si');
+    for (const login of credenciais.logins().filter((l) => l !== LOGIN_DO_ADMIN)) {
+      assert.ok(credenciais.obter(login).senha.length >= SENHA_MINIMA_DA_DEMONSTRAÇÃO, login);
+      assert.equal(credenciais.obter(login).anterior, undefined);
+    }
+    assert.equal(fs.statSync(credenciais.caminho).mode & 0o777, 0o600);
+    const conteudo = fs.readFileSync(credenciais.caminho, 'utf8');
+    assert.equal(conteudo.split('\n').filter((l) => l.startsWith('demo.')).length, 9);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------------- idempotência
+
+test('segunda execução: nada é duplicado, nada é regravado e o relatório diz o que já existia', async () => {
+  await comSemeadura(async ({ api, credenciais, semeador, plano, linhasDeLog }) => {
+    await semeador.semear(plano);
+    const operacoesAntes = api.banco.ledger.linhas.length;
+    const credenciaisAntes = fs.readFileSync(credenciais.caminho, 'utf8');
+    const vestigiosAntes = api.banco.vestigios.linhas.length;
+
+    const linhasDaSegunda = [];
+    const segunda = await criarSemeadorDeTeste(api, criarArquivoDeCredenciais(credenciais.caminho), linhasDaSegunda).semear(plano);
+    assert.deepEqual(segunda.estaExecucao.falhas, []);
+    assert.deepEqual(segunda.estaExecucao.usuarios, { criados: 0, existentes: 8, retomados: 0 });
+    assert.deepEqual(segunda.estaExecucao.procedimentos, { criados: 0, existentes: 9, retomados: 0 });
+    assert.deepEqual(segunda.estaExecucao.vinculos, { criados: 0, existentes: 24, retomados: 0 });
+    assert.deepEqual(segunda.estaExecucao.vestigios, { criados: 0, existentes: 16, retomados: 0 });
+    assert.equal(segunda.estaExecucao.operacoes.confirmadas, 0, 'nenhuma operação nova');
+    assert.equal(api.banco.ledger.linhas.length, operacoesAntes);
+    assert.equal(api.banco.vestigios.linhas.length, vestigiosAntes);
+    assert.equal(fs.readFileSync(credenciais.caminho, 'utf8'), credenciaisAntes, 'as senhas não mudam');
+    assert.ok(linhasDaSegunda.some((l) => l.includes('já existia')));
+    assert.ok(linhasDeLog.length > 0);
+  });
+});
+
+test('retomada: um roteiro interrompido continua do último evento confirmado, sem repetir passo nem duplicar vestígio', async () => {
+  await comSemeadura(async ({ api, credenciais, semeador, plano }) => {
+    const v01 = plano.vestigios.find((v) => v.chave === 'v01');
+    const parcial = { ...plano, vestigios: [{ ...v01, passos: v01.passos.slice(0, 2), estadoFinal: ESTADOS_DO_VESTIGIO.RECEBIDO }] };
+    const primeira = await semeador.semear(parcial);
+    assert.equal(primeira.estaExecucao.vestigios.criados, 1);
+
+    const segunda = await criarSemeadorDeTeste(api, criarArquivoDeCredenciais(credenciais.caminho), []).semear({ ...plano, vestigios: [v01] });
+    assert.deepEqual(segunda.estaExecucao.falhas, []);
+    assert.deepEqual(segunda.estaExecucao.vestigios, { criados: 0, existentes: 0, retomados: 1 });
+    assert.equal(api.banco.vestigios.linhas.filter((v) => v.lacres.some((l) => l.numero === v01.lacre)).length, 1);
+    assert.equal(segunda.vestigiosPorEstado.Periciado, 1);
+  });
+});
+
+test('falha isolada: um roteiro que falha entra no relatório e não impede os demais', async () => {
+  await comSemeadura(async ({ semeador, plano }) => {
+    const v09 = plano.vestigios.find((v) => v.chave === 'v09');
+    const quebrado = { ...v09, chave: 'v99', lacre: 'DEMO-V99', lacreNovo: 'DEMO-V99-R', procedimento: 'procedimento-que-nao-existe' };
+    const relatorio = await semeador.semear({ ...plano, vestigios: [quebrado, v09] });
+    assert.equal(relatorio.estaExecucao.falhas.length, 1);
+    assert.match(relatorio.estaExecucao.falhas[0].rotulo, /v99/);
+    assert.equal(relatorio.estaExecucao.vestigios.criados, 1, 'o roteiro seguinte rodou');
+  });
+});
+
+test('administrador: sem estar no arquivo e sem --criar-admin a semeadura para com mensagem clara; com --criar-admin grava a senha ANTES e chama o seed-admin só com login, nome e senha', async () => {
+  await comPilha({}, async (api) => {
+    const pasta = pastaTemporaria();
+    try {
+      const credenciais = criarArquivoDeCredenciais(path.join(pasta, 'cred.txt'));
+      const plano = { ...montarPlano({ agora: new Date(api.relogio.agora) }), vestigios: [] };
+      await assert.rejects(criarSemeadorDeTeste(api, credenciais, []).semear(plano), /não está no arquivo de credenciais/);
+      assert.equal(credenciais.obter(LOGIN_DO_ADMIN), null, 'nada foi gravado');
+
+      const chamadas = [];
+      let primeira = true;
+      // O admin do harness já existe com SENHA_ADMIN: o gerador a devolve uma única vez, como o seed-admin usaria a senha gerada.
+      const gerarSenha = () => { if (primeira) { primeira = false; return SENHA_ADMIN; } return gerarSenhaAleatoria(); };
+      const criarAdministrador = async (dados) => {
+        chamadas.push(Object.keys(dados).sort());
+        assert.equal(credenciais.obter(LOGIN_DO_ADMIN).senha, dados.senha, 'a senha já estava no arquivo quando o seed-admin foi chamado');
+        api.admin.login = dados.login; // o que o seed-admin faria: o administrador passa a existir com este login
+      };
+      const relatorio = await criarSemeadorDeTeste(api, credenciais, [], { gerarSenha, criarAdministrador }).semear(plano);
+      assert.deepEqual(chamadas, [['login', 'nome', 'senha']]);
+      assert.equal(relatorio.usuariosAtivos, 9);
+      assert.deepEqual(relatorio.estaExecucao.falhas, []);
+    } finally {
+      fs.rmSync(pasta, { recursive: true, force: true });
+    }
+  });
+});
+
+test('canal: http só é aceito em endereço local; fora dele (ou sem https) o cliente recusa antes de enviar qualquer senha', () => {
+  for (const url of ['http://127.0.0.1:3020', 'http://localhost:3020', 'https://demo.exemplo.org']) assert.doesNotThrow(() => exigirCanalSeguro(url), url);
+  assert.throws(() => criarClienteHttp({ urlBase: 'http://203.0.113.10:3020' }), /texto puro/);
+});
+
+test('credenciais: um temporário velho (com modo aberto) deixado por uma queda não é reaproveitado', () => {
+  const pasta = pastaTemporaria();
+  try {
+    const caminho = path.join(pasta, 'cred.txt');
+    fs.writeFileSync(`${caminho}.${process.pid}.tmp`, 'lixo', { mode: 0o666 });
+    criarArquivoDeCredenciais(caminho).definir('demo.z', { papel: 'P', senha: 'senha-qualquer-0001' });
+    assert.equal(fs.statSync(caminho).mode & 0o777, 0o600);
+    assert.deepEqual(fs.readdirSync(pasta), ['cred.txt']);
+  } finally {
+    fs.rmSync(pasta, { recursive: true, force: true });
+  }
+});

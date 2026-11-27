@@ -1,0 +1,451 @@
+
+== 15:46:42 bench-preparar (retomada)
+O canal de benchmark benchchannel já existe; nada a criar.
+[0;34mUsing docker and docker compose[0m
+[0;34mdeploying chaincode on channel 'benchchannel'[0m
+executing with the following
+- CHANNEL_NAME: [0;32mbenchchannel[0m
+- CC_NAME: [0;32mcustodychain[0m
+- CC_SRC_PATH: [0;32m/root/custodychain-tcc/backend/chaincode-custodychain[0m
+- CC_SRC_LANGUAGE: [0;32mjavascript[0m
+- CC_VERSION: [0;32m1.0-154185118b2b[0m
+- CC_SEQUENCE: [0;32m1[0m
+- CC_END_POLICY: [0;32mNA[0m
+- CC_COLL_CONFIG: [0;32mNA[0m
+- CC_INIT_FCN: [0;32mNA[0m
+- DELAY: [0;32m3[0m
+- MAX_RETRY: [0;32m5[0m
+- VERBOSE: [0;32mfalse[0m
+executing with the following
+- CC_NAME: [0;32mcustodychain[0m
+- CC_SRC_PATH: [0;32m/root/custodychain-tcc/backend/chaincode-custodychain[0m
+- CC_SRC_LANGUAGE: [0;32mjavascript[0m
+- CC_VERSION: [0;32m1.0-154185118b2b[0m
++ '[' false = true ']'
++ peer lifecycle chaincode package custodychain.tar.gz --path /root/custodychain-tcc/backend/chaincode-custodychain --lang node --label custodychain_1.0-154185118b2b
++ res=0
+[0;32mChaincode is packaged[0m
+[0;34mInstalling chaincode on peer0.org1...[0m
+[0;34mUsing organization 1[0m
++ peer lifecycle chaincode queryinstalled --output json
++ jq -r 'try (.installed_chaincodes[].package_id)'
++ grep '^custodychain_1.0-154185118b2b:bcdb11bb2af006762207aa220954ef9d55d40c9efb10a73ee6d218898baa58b0$'
++ test 1 -ne 0
++ peer lifecycle chaincode install custodychain.tar.gz
++ res=0
+[34m2026-11-27 15:46:48.627 UTC 0001 INFO[0m [cli.lifecycle.chaincode] [34;1msubmitInstallProposal[0m -> Installed remotely: response:<status:200 payload:"\n^custodychain_1.0-154185118b2b:bcdb11bb2af006762207aa220954ef9d55d40c9efb10a73ee6d218898baa58b0\022\035custodychain_1.0-154185118b2b" > 
+[34m2026-11-27 15:46:48.627 UTC 0002 INFO[0m [cli.lifecycle.chaincode] [34;1msubmitInstallProposal[0m -> Chaincode code package identifier: custodychain_1.0-154185118b2b:bcdb11bb2af006762207aa220954ef9d55d40c9efb10a73ee6d218898baa58b0
+[0;32mChaincode is installed on peer0.org1[0m
+[0;34mInstall chaincode on peer0.org2...[0m
+[0;34mUsing organization 2[0m
++ peer lifecycle chaincode queryinstalled --output json
++ jq -r 'try (.installed_chaincodes[].package_id)'
++ grep '^custodychain_1.0-154185118b2b:bcdb11bb2af006762207aa220954ef9d55d40c9efb10a73ee6d218898baa58b0$'
++ test 1 -ne 0
++ peer lifecycle chaincode install custodychain.tar.gz
++ res=0
+[34m2026-11-27 15:46:53.923 UTC 0001 INFO[0m [cli.lifecycle.chaincode] [34;1msubmitInstallProposal[0m -> Installed remotely: response:<status:200 payload:"\n^custodychain_1.0-154185118b2b:bcdb11bb2af006762207aa220954ef9d55d40c9efb10a73ee6d218898baa58b0\022\035custodychain_1.0-154185118b2b" > 
+[34m2026-11-27 15:46:53.923 UTC 0002 INFO[0m [cli.lifecycle.chaincode] [34;1msubmitInstallProposal[0m -> Chaincode code package identifier: custodychain_1.0-154185118b2b:bcdb11bb2af006762207aa220954ef9d55d40c9efb10a73ee6d218898baa58b0
+[0;32mChaincode is installed on peer0.org2[0m
+[0;34mUsing organization 1[0m
++ peer lifecycle chaincode queryinstalled --output json
++ jq -r 'try (.installed_chaincodes[].package_id)'
++ grep '^custodychain_1.0-154185118b2b:bcdb11bb2af006762207aa220954ef9d55d40c9efb10a73ee6d218898baa58b0$'
++ res=0
+custodychain_1.0-154185118b2b:bcdb11bb2af006762207aa220954ef9d55d40c9efb10a73ee6d218898baa58b0
+[0;32mQuery installed successful on peer0.org1 on channel[0m
+[0;34mUsing organization 1[0m
++ peer lifecycle chaincode approveformyorg -o localhost:7050 --ordererTLSHostnameOverride orderer.example.com --tls --cafile /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/tlsca/tlsca.example.com-cert.pem --channelID benchchannel --name custodychain --version 1.0-154185118b2b --package-id custodychain_1.0-154185118b2b:bcdb11bb2af006762207aa220954ef9d55d40c9efb10a73ee6d218898baa58b0 --sequence 1
++ res=0
+[34m2026-11-27 15:46:56.109 UTC 0001 INFO[0m [chaincodeCmd] [34;1mClientWait[0m -> txid [94db51acde56f002070324eedddda8f40fc3977f7ac79599be4d20d24ca90ae9] committed with status (VALID) at localhost:7051
+[0;32mChaincode definition approved on peer0.org1 on channel 'benchchannel'[0m
+[0;34mUsing organization 1[0m
+[0;34mChecking the commit readiness of the chaincode definition on peer0.org1 on channel 'benchchannel'...[0m
+[0;34mAttempting to check the commit readiness of the chaincode definition on peer0.org1, Retry after 3 seconds.[0m
++ peer lifecycle chaincode checkcommitreadiness --channelID benchchannel --name custodychain --version 1.0-154185118b2b --sequence 1 --output json
++ res=0
+{
+	"approvals": {
+		"Org1MSP": true,
+		"Org2MSP": false
+	}
+}
+[0;34mChecking the commit readiness of the chaincode definition successful on peer0.org1 on channel 'benchchannel'[0m
+[0;34mUsing organization 2[0m
+[0;34mChecking the commit readiness of the chaincode definition on peer0.org2 on channel 'benchchannel'...[0m
+[0;34mAttempting to check the commit readiness of the chaincode definition on peer0.org2, Retry after 3 seconds.[0m
++ peer lifecycle chaincode checkcommitreadiness --channelID benchchannel --name custodychain --version 1.0-154185118b2b --sequence 1 --output json
++ res=0
+{
+	"approvals": {
+		"Org1MSP": true,
+		"Org2MSP": false
+	}
+}
+[0;34mChecking the commit readiness of the chaincode definition successful on peer0.org2 on channel 'benchchannel'[0m
+[0;34mUsing organization 2[0m
++ peer lifecycle chaincode approveformyorg -o localhost:7050 --ordererTLSHostnameOverride orderer.example.com --tls --cafile /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/tlsca/tlsca.example.com-cert.pem --channelID benchchannel --name custodychain --version 1.0-154185118b2b --package-id custodychain_1.0-154185118b2b:bcdb11bb2af006762207aa220954ef9d55d40c9efb10a73ee6d218898baa58b0 --sequence 1
++ res=0
+[34m2026-11-27 15:47:04.244 UTC 0001 INFO[0m [chaincodeCmd] [34;1mClientWait[0m -> txid [07037c5fcedae01daf2008ccc24e6c114a7d3c8c422a421daaae232c0fb5682a] committed with status (VALID) at localhost:9051
+[0;32mChaincode definition approved on peer0.org2 on channel 'benchchannel'[0m
+[0;34mUsing organization 1[0m
+[0;34mChecking the commit readiness of the chaincode definition on peer0.org1 on channel 'benchchannel'...[0m
+[0;34mAttempting to check the commit readiness of the chaincode definition on peer0.org1, Retry after 3 seconds.[0m
++ peer lifecycle chaincode checkcommitreadiness --channelID benchchannel --name custodychain --version 1.0-154185118b2b --sequence 1 --output json
++ res=0
+{
+	"approvals": {
+		"Org1MSP": true,
+		"Org2MSP": true
+	}
+}
+[0;34mChecking the commit readiness of the chaincode definition successful on peer0.org1 on channel 'benchchannel'[0m
+[0;34mUsing organization 2[0m
+[0;34mChecking the commit readiness of the chaincode definition on peer0.org2 on channel 'benchchannel'...[0m
+[0;34mAttempting to check the commit readiness of the chaincode definition on peer0.org2, Retry after 3 seconds.[0m
++ peer lifecycle chaincode checkcommitreadiness --channelID benchchannel --name custodychain --version 1.0-154185118b2b --sequence 1 --output json
++ res=0
+{
+	"approvals": {
+		"Org1MSP": true,
+		"Org2MSP": true
+	}
+}
+[0;34mChecking the commit readiness of the chaincode definition successful on peer0.org2 on channel 'benchchannel'[0m
+[0;34mUsing organization 1[0m
+[0;34mUsing organization 2[0m
++ peer lifecycle chaincode commit -o localhost:7050 --ordererTLSHostnameOverride orderer.example.com --tls --cafile /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/tlsca/tlsca.example.com-cert.pem --channelID benchchannel --name custodychain --peerAddresses localhost:7051 --tlsRootCertFiles /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/tlsca/tlsca.org1.example.com-cert.pem --peerAddresses localhost:9051 --tlsRootCertFiles /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/tlsca/tlsca.org2.example.com-cert.pem --version 1.0-154185118b2b --sequence 1
++ res=0
+[34m2026-11-27 15:47:12.398 UTC 0001 INFO[0m [chaincodeCmd] [34;1mClientWait[0m -> txid [cd6082028e5339e4f3b5a47a1b9a9330712ffe32c3554d965897c354cfc6de96] committed with status (VALID) at localhost:9051
+[34m2026-11-27 15:47:12.399 UTC 0002 INFO[0m [chaincodeCmd] [34;1mClientWait[0m -> txid [cd6082028e5339e4f3b5a47a1b9a9330712ffe32c3554d965897c354cfc6de96] committed with status (VALID) at localhost:7051
+[0;32mChaincode definition committed on channel 'benchchannel'[0m
+[0;34mUsing organization 1[0m
+[0;34mQuerying chaincode definition on peer0.org1 on channel 'benchchannel'...[0m
+[0;34mAttempting to Query committed status on peer0.org1, Retry after 3 seconds.[0m
++ peer lifecycle chaincode querycommitted --channelID benchchannel --name custodychain
++ res=0
+Committed chaincode definition for chaincode 'custodychain' on channel 'benchchannel':
+Version: 1.0-154185118b2b, Sequence: 1, Endorsement Plugin: escc, Validation Plugin: vscc, Approvals: [Org1MSP: true, Org2MSP: true]
+[0;32mQuery chaincode definition successful on peer0.org1 on channel 'benchchannel'[0m
+[0;34mUsing organization 2[0m
+[0;34mQuerying chaincode definition on peer0.org2 on channel 'benchchannel'...[0m
+[0;34mAttempting to Query committed status on peer0.org2, Retry after 3 seconds.[0m
++ peer lifecycle chaincode querycommitted --channelID benchchannel --name custodychain
++ res=0
+Committed chaincode definition for chaincode 'custodychain' on channel 'benchchannel':
+Version: 1.0-154185118b2b, Sequence: 1, Endorsement Plugin: escc, Validation Plugin: vscc, Approvals: [Org1MSP: true, Org2MSP: true]
+[0;32mQuery chaincode definition successful on peer0.org2 on channel 'benchchannel'[0m
+[0;34mChaincode initialization is not required[0m
+Chaincode custodychain implantado em benchchannel (versão 1.0-154185118b2b, sequência 1).
+Reinicie o gateway se ele estava aberto antes do upgrade: ./custody.sh stop && ./custody.sh up
+Implantação registrada em backend/benchmark/gerado/implantacao.json (custodychain 1.0-154185118b2b, sequência 1, canal benchchannel).
+Próximo passo: cd backend/benchmark && npm install && npm run preparar
+
+== 15:47:18 npm ci
+npm warn deprecated path-dirname@1.0.2: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
+npm warn deprecated inflight@1.0.6: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.
+npm warn deprecated glob@7.2.3: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+npm warn deprecated prom-client@12.0.0: prom-client has been replaced by @prometheus-io/client
+
+added 344 packages, and audited 345 packages in 7s
+
+30 packages are looking for funding
+  run `npm fund` for details
+
+15 vulnerabilities (5 low, 1 moderate, 9 high)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+npm warn install-scripts 3 packages have install scripts not yet covered by allowScripts:
+npm warn install-scripts   es5-ext@0.10.64 (postinstall:  node -e "try{require('./_postinstall')}catch(e){}" || exit 0)
+npm warn install-scripts   protobufjs@7.6.6 (postinstall: node scripts/postinstall)
+npm warn install-scripts   ssh2@1.17.0 (install: node install.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+
+== 15:47:25 npm test (offline)
+
+> custodychain-benchmark@0.1.0 test
+> node --test test/*.test.js
+
+TAP version 13
+# Subtest: o aquecimento fica fora dos resultados e as estatísticas vêm das latências dos sucessos
+ok 1 - o aquecimento fica fora dos resultados e as estatísticas vêm das latências dos sucessos
+  ---
+  duration_ms: 1.443631
+  type: 'test'
+  ...
+# Subtest: falhas são contadas mas não entram na latência
+ok 2 - falhas são contadas mas não entram na latência
+  ---
+  duration_ms: 0.213569
+  type: 'test'
+  ...
+# Subtest: a vazão é sucessos / (último final - primeiro criado) em segundos
+ok 3 - a vazão é sucessos / (último final - primeiro criado) em segundos
+  ---
+  duration_ms: 0.124927
+  type: 'test'
+  ...
+# Subtest: execução com código de saída diferente de zero, rodada ausente ou contagem errada é INCOMPLETA
+ok 4 - execução com código de saída diferente de zero, rodada ausente ou contagem errada é INCOMPLETA
+  ---
+  duration_ms: 0.318637
+  type: 'test'
+  ...
+# Subtest: a contenção cruza os txIds com os blocos: MVCC no bloco, sem bloco é recusa de domínio e há um vencedor por ativo
+ok 5 - a contenção cruza os txIds com os blocos: MVCC no bloco, sem bloco é recusa de domínio e há um vencedor por ativo
+  ---
+  duration_ms: 0.246008
+  type: 'test'
+  ...
+# Subtest: a tabela de resumo do Caliper é lida e a divergência de contagem vira aviso, sem falhar
+ok 6 - a tabela de resumo do Caliper é lida e a divergência de contagem vira aviso, sem falhar
+  ---
+  duration_ms: 0.542782
+  type: 'test'
+  ...
+# Subtest: a consolidação tira a mediana (mín, máx) entre execuções completas e deixa as incompletas de fora
+ok 7 - a consolidação tira a mediana (mín, máx) entre execuções completas e deixa as incompletas de fora
+  ---
+  duration_ms: 1.026697
+  type: 'test'
+  ...
+# Subtest: não consolida ambientes diferentes nem consolida sem execução completa
+ok 8 - não consolida ambientes diferentes nem consolida sem execução completa
+  ---
+  duration_ms: 0.397275
+  type: 'test'
+  ...
+# Subtest: a saída em arquivos (JSON, Markdown e CSV) é gerada a partir da pasta da execução e não contém PEM
+ok 9 - a saída em arquivos (JSON, Markdown e CSV) é gerada a partir da pasta da execução e não contém PEM
+  ---
+  duration_ms: 1.733255
+  type: 'test'
+  ...
+# Subtest: decodifica o número, o tamanho e o código de validação de cada transação
+ok 10 - decodifica o número, o tamanho e o código de validação de cada transação
+  ---
+  duration_ms: 2.886151
+  type: 'test'
+  ...
+# Subtest: o resumo de crescimento conta por código e ignora transações de configuração
+ok 11 - o resumo de crescimento conta por código e ignora transações de configuração
+  ---
+  duration_ms: 1.038596
+  type: 'test'
+  ...
+# Subtest: o índice por txId permite cruzar as transações do Caliper com o bloco e o código
+ok 12 - o índice por txId permite cruzar as transações do Caliper com o bloco e o código
+  ---
+  duration_ms: 0.281522
+  type: 'test'
+  ...
+# Subtest: o preparo faz bootstrap, registro, ativação e VC, e o ativo de leitura fica legível
+ok 13 - o preparo faz bootstrap, registro, ativação e VC, e o ativo de leitura fica legível
+  ---
+  duration_ms: 11.159286
+  type: 'test'
+  ...
+# Subtest: o preparo é reexecutável sobre o mesmo ledger (passos já feitos são tolerados)
+ok 14 - o preparo é reexecutável sobre o mesmo ledger (passos já feitos são tolerados)
+  ---
+  duration_ms: 7.054201
+  type: 'test'
+  ...
+# Subtest: a carga de escrita (COLETA_REGISTRAR assinada na hora) é aceita pelo chaincode, com ativos distintos
+ok 15 - a carga de escrita (COLETA_REGISTRAR assinada na hora) é aceita pelo chaincode, com ativos distintos
+  ---
+  duration_ms: 6.113101
+  type: 'test'
+  ...
+# Subtest: a contenção: o primeiro REMESSA_CRIAR no ativo vale e o segundo é recusado como erro de domínio
+ok 16 - a contenção: o primeiro REMESSA_CRIAR no ativo vale e o segundo é recusado como erro de domínio
+  ---
+  duration_ms: 4.103553
+  type: 'test'
+  ...
+# Subtest: cada operação montada traz operationId e nonce novos e janela atual
+ok 17 - cada operação montada traz operationId e nonce novos e janela atual
+  ---
+  duration_ms: 0.760078
+  type: 'test'
+  ...
+# Subtest: o gerador de VC aceita o claim cargo opcional e a VC segue válida sem ele
+ok 18 - o gerador de VC aceita o claim cargo opcional e a VC segue válida sem ele
+  ---
+  duration_ms: 2.096208
+  type: 'test'
+  ...
+# Subtest: o canal de benchmark precisa casar bench[a-z0-9-]* e nunca ser mychannel
+ok 19 - o canal de benchmark precisa casar bench[a-z0-9-]* e nunca ser mychannel
+  ---
+  duration_ms: 0.827019
+  type: 'test'
+  ...
+# Subtest: o keystore precisa ter exatamente um arquivo _sk
+ok 20 - o keystore precisa ter exatamente um arquivo _sk
+  ---
+  duration_ms: 0.490874
+  type: 'test'
+  ...
+# Subtest: o limite de espaço livre recusa disco abaixo do mínimo e aceita acima
+ok 21 - o limite de espaço livre recusa disco abaixo do mínimo e aceita acima
+  ---
+  duration_ms: 0.171716
+  type: 'test'
+  ...
+# Subtest: sem permissão no diretório do Docker, mede o primeiro ancestral acessível
+ok 22 - sem permissão no diretório do Docker, mede o primeiro ancestral acessível
+  ---
+  duration_ms: 0.214331
+  type: 'test'
+  ...
+# Subtest: o networkConfig.yaml gerado tem só caminhos e nenhum PEM
+ok 23 - o networkConfig.yaml gerado tem só caminhos e nenhum PEM
+  ---
+  duration_ms: 0.324466
+  type: 'test'
+  ...
+# Subtest: identidades.json é gravado com modo 0600, sem PEM, e só abre para o canal dono
+ok 24 - identidades.json é gravado com modo 0600, sem PEM, e só abre para o canal dono
+  ---
+  duration_ms: 2.662095
+  type: 'test'
+  ...
+1..24
+# tests 24
+# suites 0
+# pass 24
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 522.716496
+
+== 15:47:26 preparar
+
+> custodychain-benchmark@0.1.0 preparar
+> node scripts/preparar.js
+
+Canal de benchmark: benchchannel; espaço livre no Docker: 43.6 GiB.
+Identidades sintéticas e ativo de leitura criados no canal de benchmark.
+networkConfig.yaml gerado (só caminhos): gerado/networkConfig.yaml
+
+== 15:47:43 smoke
+
+> custodychain-benchmark@0.1.0 smoke
+> node scripts/executar.js smoke
+
+2026.11.27-15:47:43.902 info  [caliper] [cli-launch-manager] 	Set workspace path: /root/custodychain-tcc/backend/benchmark
+2026.11.27-15:47:43.904 info  [caliper] [cli-launch-manager] 	Set benchmark configuration path: /root/custodychain-tcc/backend/benchmark/benchmarks/smoke.yaml
+2026.11.27-15:47:43.904 info  [caliper] [cli-launch-manager] 	Set network configuration path: /root/custodychain-tcc/backend/benchmark/gerado/networkConfig.yaml
+2026.11.27-15:47:43.904 info  [caliper] [cli-launch-manager] 	Set SUT type: fabric
+2026.11.27-15:47:43.921 info  [caliper] [benchmark-validator] 	No observer specified, will default to `none`
+2026.11.27-15:47:43.924 info  [caliper] [caliper-engine] 	Starting benchmark flow
+2026.11.27-15:47:43.924 info  [caliper] [caliper-engine] 	Skipping start commands due to benchmark flow conditioning
+2026.11.27-15:47:43.924 info  [caliper] [caliper-engine] 	Skipping initialization phase due to benchmark flow conditioning
+2026.11.27-15:47:43.926 info  [caliper] [caliper-engine] 	Skipping install smart contract phase due to benchmark flow conditioning
+2026.11.27-15:47:44.008 info  [caliper] [FabricConnectorFactory] 	Initializing peer gateway connector compatible with installed fabric-gateway SDK: 1.7.1
+2026.11.27-15:47:44.017 info  [caliper] [IdentityManager] 	Adding User1 (admin=false) as User1 for organization Org1MSP
+2026.11.27-15:47:44.019 info  [caliper] [monitor.js] 	No resource monitors specified
+2026.11.27-15:47:44.020 info  [caliper] [default-observer] 	Observer interval set to 5000 milliseconds
+2026.11.27-15:47:44.022 info  [caliper] [round-orchestrator] 	Preparing worker connections
+2026.11.27-15:47:44.022 info  [caliper] [worker-orchestrator] 	Launching worker 1 of 1
+2026.11.27-15:47:44.025 info  [caliper] [worker-orchestrator] 	Messenger not configured, entering configure phase...
+2026.11.27-15:47:44.026 info  [caliper] [worker-orchestrator] 	No existing workers detected, entering worker launch phase...
+2026.11.27-15:47:44.026 info  [caliper] [worker-orchestrator] 	Waiting for 1 workers to be connected...
+2026.11.27-15:47:44.246 info  [caliper] [cli-launch-worker] 	Set workspace path: /root/custodychain-tcc/backend/benchmark
+2026.11.27-15:47:44.247 info  [caliper] [cli-launch-worker] 	Set benchmark configuration path: /root/custodychain-tcc/backend/benchmark/benchmarks/smoke.yaml
+2026.11.27-15:47:44.247 info  [caliper] [cli-launch-worker] 	Set network configuration path: /root/custodychain-tcc/backend/benchmark/gerado/networkConfig.yaml
+2026.11.27-15:47:44.247 info  [caliper] [cli-launch-worker] 	Set SUT type: fabric
+2026.11.27-15:47:44.275 info  [caliper] [worker-orchestrator] 	1 workers connected, progressing to worker assignment phase.
+2026.11.27-15:47:44.275 info  [caliper] [worker-orchestrator] 	Workers currently unassigned, awaiting index assignment...
+2026.11.27-15:47:44.275 info  [caliper] [worker-orchestrator] 	Waiting for 1 workers to be assigned...
+2026.11.27-15:47:44.284 info  [caliper] [worker-orchestrator] 	1 workers assigned, progressing to worker initialization phase.
+2026.11.27-15:47:44.284 info  [caliper] [worker-orchestrator] 	Waiting for 1 workers to be ready...
+2026.11.27-15:47:44.284 info  [caliper] [worker-message-handler] 	Initializing Worker#0...
+2026.11.27-15:47:44.362 info  [caliper] [FabricConnectorFactory] 	Initializing peer gateway connector compatible with installed fabric-gateway SDK: 1.7.1
+2026.11.27-15:47:44.379 info  [caliper] [IdentityManager] 	Adding User1 (admin=false) as User1 for organization Org1MSP
+2026.11.27-15:47:44.381 info  [caliper] [worker-message-handler] 	Worker#0 initialized
+2026.11.27-15:47:44.382 info  [caliper] [worker-orchestrator] 	1 workers ready, progressing to test preparation phase.
+2026.11.27-15:47:44.382 info  [caliper] [round-orchestrator] 	Started round 1 (smoke-escrita)
+2026.11.27-15:47:44.383 info  [caliper] [worker-message-handler] 	Preparing Worker#0 for Round#0
+2026.11.27-15:47:44.394 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-15:47:44.395 info  [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 0 is starting...
+2026.11.27-15:47:44.397 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-15:47:44.397 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-15:47:44.397 info  [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 0 is completed
+2026.11.27-15:47:44.397 info  [caliper] [worker-message-handler] 	Worker#0 prepared for Round#0
+2026.11.27-15:47:44.398 info  [caliper] [worker-orchestrator] 	1 workers prepared, progressing to test phase.
+2026.11.27-15:47:44.398 info  [caliper] [round-orchestrator] 	Monitors successfully started
+2026.11.27-15:47:44.399 info  [caliper] [worker-message-handler] 	Worker#0 is starting Round#0
+2026.11.27-15:47:44.401 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-15:47:44.402 info  [caliper] [caliper-worker] 	Worker #0 starting workload loop
+2026.11.27-15:47:47.785 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-15:47:47.785 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-15:47:47.786 info  [caliper] [worker-message-handler] 	Worker#0 finished Round#0
+2026.11.27-15:47:52.793 info  [caliper] [default-observer] 	Resetting txCount indicator count
+2026.11.27-15:47:52.794 info  [caliper] [report-builder] 	### Test result ###
+2026.11.27-15:47:52.797 info  [caliper] [report-builder] 	
++---------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+| Name          | Succ | Fail | Send Rate (TPS) | Max Latency (s) | Min Latency (s) | Avg Latency (s) | Throughput (TPS) |
+|---------------|------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| smoke-escrita | 5    | 0    | 5.7             | 2.14            | 1.27            | 1.68            | 2.3              |
++---------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+
+2026.11.27-15:47:52.798 info  [caliper] [round-orchestrator] 	Finished round 1 (smoke-escrita) in 2.382 seconds
+2026.11.27-15:47:52.798 info  [caliper] [monitor.js] 	Stopping all monitors
+2026.11.27-15:47:52.798 info  [caliper] [round-orchestrator] 	Waiting 5 seconds for the next round...
+2026.11.27-15:47:57.799 info  [caliper] [round-orchestrator] 	Started round 2 (smoke-leitura)
+2026.11.27-15:47:57.801 info  [caliper] [worker-message-handler] 	Preparing Worker#0 for Round#1
+2026.11.27-15:47:57.803 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-15:47:57.803 info  [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 1 is starting...
+2026.11.27-15:47:57.805 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-15:47:57.805 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-15:47:57.805 info  [caliper] [caliper-worker] 	Info: worker 0 prepare test phase for round 1 is completed
+2026.11.27-15:47:57.805 info  [caliper] [worker-message-handler] 	Worker#0 prepared for Round#1
+2026.11.27-15:47:57.806 info  [caliper] [worker-orchestrator] 	1 workers prepared, progressing to test phase.
+2026.11.27-15:47:57.806 info  [caliper] [round-orchestrator] 	Monitors successfully started
+2026.11.27-15:47:57.806 info  [caliper] [worker-message-handler] 	Worker#0 is starting Round#1
+2026.11.27-15:47:57.807 info  [caliper] [connectors/peer-gateway/PeerGateway] 	Generating contract map for user User1
+2026.11.27-15:47:57.807 info  [caliper] [caliper-worker] 	Worker #0 starting workload loop
+2026.11.27-15:47:59.340 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gateway for user User1
+2026.11.27-15:47:59.340 info  [caliper] [connectors/peer-gateway/PeerGateway] 	disconnecting gRpc client at peer Org1MSP_localhost:7051
+2026.11.27-15:47:59.341 info  [caliper] [worker-message-handler] 	Worker#0 finished Round#1
+2026.11.27-15:48:04.343 info  [caliper] [default-observer] 	Resetting txCount indicator count
+2026.11.27-15:48:04.343 info  [caliper] [report-builder] 	### Test result ###
+2026.11.27-15:48:04.344 info  [caliper] [report-builder] 	
++---------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+| Name          | Succ | Fail | Send Rate (TPS) | Max Latency (s) | Min Latency (s) | Avg Latency (s) | Throughput (TPS) |
+|---------------|------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| smoke-leitura | 5    | 0    | 22.0            | 0.02            | 0.01            | 0.01            | 21.4             |
++---------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+
+2026.11.27-15:48:04.344 info  [caliper] [round-orchestrator] 	Finished round 2 (smoke-leitura) in 0.531 seconds
+2026.11.27-15:48:04.344 info  [caliper] [monitor.js] 	Stopping all monitors
+2026.11.27-15:48:04.345 info  [caliper] [report-builder] 	### All test results ###
+2026.11.27-15:48:04.345 info  [caliper] [report-builder] 	
++---------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+| Name          | Succ | Fail | Send Rate (TPS) | Max Latency (s) | Min Latency (s) | Avg Latency (s) | Throughput (TPS) |
+|---------------|------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| smoke-escrita | 5    | 0    | 5.7             | 2.14            | 1.27            | 1.68            | 2.3              |
+|---------------|------|------|-----------------|-----------------|-----------------|-----------------|------------------|
+| smoke-leitura | 5    | 0    | 22.0            | 0.02            | 0.01            | 0.01            | 21.4             |
++---------------+------+------+-----------------+-----------------+-----------------+-----------------+------------------+
+
+2026.11.27-15:48:04.353 info  [caliper] [report-builder] 	Generated report with path /root/custodychain-tcc/backend/benchmark/resultados/20261127-154743/report.html
+2026.11.27-15:48:04.353 info  [caliper] [monitor.js] 	Stopping all monitors
+2026.11.27-15:48:04.353 info  [caliper] [worker-orchestrator] 	Sending exit message to connected workers
+2026.11.27-15:48:04.354 info  [caliper] [round-orchestrator] 	Benchmark finished in 19.972 seconds. Total rounds: 2. Successful rounds: 2. Failed rounds: 0.
+2026.11.27-15:48:04.354 info  [caliper] [caliper-engine] 	Skipping end command due to benchmark flow conditioning
+2026.11.27-15:48:04.354 info  [caliper] [cli-launch-manager] 	Benchmark successfully finished!
+2026.11.27-15:48:04.354 info  [caliper] [worker-message-handler] 	Worker#0 is exiting
+
+Execução 20261127-154743 (smoke): COMPLETA. Saída: ../../docs/medicoes/caliper-20261127-154743.{json,md,csv}
+RESULTADO: OK (parou no smoke; nenhuma medição longa foi executada)

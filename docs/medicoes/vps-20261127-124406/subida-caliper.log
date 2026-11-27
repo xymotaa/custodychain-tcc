@@ -1,0 +1,503 @@
+
+== 15:44:55 ambiente
+vCPU: 1
+Mem:           3.8Gi       457Mi       1.3Gi       760Ki       2.3Gi       3.4Gi
+/dev/sda1        48G  2.8G   45G   6% /
+SO: Ubuntu 24.04.5 LTS
+6.8.0-151-generic
+Docker version 29.1.3, build 29.1.3-0ubuntu3~24.04.2
+Docker Compose version 2.40.3+ds1-0ubuntu1~24.04.1
+v22.23.5
+11.21.3
+outros contêineres em execução: 0
+
+== 15:44:55 extração
+
+== 15:44:56 fabric-up (baixa imagens; demora)
+Fabric 3.1.5 (fabric-ca 1.5.12): baixando as imagens fixadas.
+[0;34mUsing docker and docker compose[0m
+[0;34mStarting nodes with CLI timeout of '5' tries and CLI delay of '3' seconds and using database 'leveldb' with crypto from 'Certificate Authorities'[0m
+[0;34mLOCAL_VERSION=v2.5.9[0m
+[0;34mDOCKER_IMAGE_VERSION=v3.1.5[0m
+[1;33mLocal fabric binaries and docker images are out of sync. This may cause problems.[0m
+[0;34mCA_LOCAL_VERSION=v1.5.12[0m
+[0;34mCA_DOCKER_IMAGE_VERSION=v1.5.12[0m
+[0;34mGenerating certificates using Fabric CA[0m
+time="2026-11-27T15:45:01Z" level=warning msg="/root/custodychain-tcc/backend/network/compose/compose-ca.yaml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+time="2026-11-27T15:45:01Z" level=warning msg="/root/custodychain-tcc/backend/network/compose/docker/docker-compose-ca.yaml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+ Network fabric_test  Creating
+ Network fabric_test  Created
+ Container ca_org2  Creating
+ Container ca_orderer  Creating
+ Container ca_org1  Creating
+ Container ca_org2  Created
+ Container ca_orderer  Created
+ Container ca_org1  Created
+ Container ca_org2  Starting
+ Container ca_orderer  Starting
+ Container ca_org1  Starting
+ Container ca_org2  Started
+ Container ca_org1  Started
+ Container ca_orderer  Started
+[0;34mCreating Org1 Identities[0m
+[0;34mEnrolling the CA admin[0m
++ fabric-ca-client enroll -u https://admin:adminpw@localhost:7054 --caname ca-org1 --tls.certfiles /root/custodychain-tcc/backend/network/organizations/fabric-ca/org1/ca-cert.pem
+2026/11/27 15:45:03 [INFO] Created a default configuration file at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/fabric-ca-client-config.yaml
+2026/11/27 15:45:03 [INFO] TLS Enabled
+2026/11/27 15:45:03 [INFO] generating key: &{A:ecdsa S:256}
+2026/11/27 15:45:03 [INFO] encoded CSR
+2026/11/27 15:45:03 [INFO] Stored client certificate at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/msp/signcerts/cert.pem
+2026/11/27 15:45:03 [INFO] Stored root CA certificate at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/msp/cacerts/localhost-7054-ca-org1.pem
+2026/11/27 15:45:03 [INFO] Stored Issuer public key at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/msp/IssuerPublicKey
+2026/11/27 15:45:03 [INFO] Stored Issuer revocation public key at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/msp/IssuerRevocationPublicKey
+[0;34mRegistering peer0[0m
++ fabric-ca-client register --caname ca-org1 --id.name peer0 --id.secret peer0pw --id.type peer --tls.certfiles /root/custodychain-tcc/backend/network/organizations/fabric-ca/org1/ca-cert.pem
+2026/11/27 15:45:03 [INFO] Configuration file location: /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/fabric-ca-client-config.yaml
+2026/11/27 15:45:03 [INFO] TLS Enabled
+2026/11/27 15:45:03 [INFO] TLS Enabled
+Password: peer0pw
+[0;34mRegistering user[0m
++ fabric-ca-client register --caname ca-org1 --id.name user1 --id.secret user1pw --id.type client --tls.certfiles /root/custodychain-tcc/backend/network/organizations/fabric-ca/org1/ca-cert.pem
+2026/11/27 15:45:03 [INFO] Configuration file location: /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/fabric-ca-client-config.yaml
+2026/11/27 15:45:03 [INFO] TLS Enabled
+2026/11/27 15:45:03 [INFO] TLS Enabled
+Password: user1pw
+[0;34mRegistering the org admin[0m
++ fabric-ca-client register --caname ca-org1 --id.name org1admin --id.secret org1adminpw --id.type admin --tls.certfiles /root/custodychain-tcc/backend/network/organizations/fabric-ca/org1/ca-cert.pem
+2026/11/27 15:45:03 [INFO] Configuration file location: /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/fabric-ca-client-config.yaml
+2026/11/27 15:45:03 [INFO] TLS Enabled
+2026/11/27 15:45:03 [INFO] TLS Enabled
+Password: org1adminpw
+[0;34mGenerating the peer0 msp[0m
++ fabric-ca-client enroll -u https://peer0:peer0pw@localhost:7054 --caname ca-org1 -M /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/peers/peer0.org1.example.com/msp --tls.certfiles /root/custodychain-tcc/backend/network/organizations/fabric-ca/org1/ca-cert.pem
+2026/11/27 15:45:03 [INFO] TLS Enabled
+2026/11/27 15:45:03 [INFO] generating key: &{A:ecdsa S:256}
+2026/11/27 15:45:03 [INFO] encoded CSR
+2026/11/27 15:45:03 [INFO] Stored client certificate at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/peers/peer0.org1.example.com/msp/signcerts/cert.pem
+2026/11/27 15:45:03 [INFO] Stored root CA certificate at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/peers/peer0.org1.example.com/msp/cacerts/localhost-7054-ca-org1.pem
+2026/11/27 15:45:03 [INFO] Stored Issuer public key at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/peers/peer0.org1.example.com/msp/IssuerPublicKey
+2026/11/27 15:45:03 [INFO] Stored Issuer revocation public key at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/peers/peer0.org1.example.com/msp/IssuerRevocationPublicKey
+[0;34mGenerating the peer0-tls certificates, use --csr.hosts to specify Subject Alternative Names[0m
++ fabric-ca-client enroll -u https://peer0:peer0pw@localhost:7054 --caname ca-org1 -M /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/peers/peer0.org1.example.com/tls --enrollment.profile tls --csr.hosts peer0.org1.example.com --csr.hosts localhost --tls.certfiles /root/custodychain-tcc/backend/network/organizations/fabric-ca/org1/ca-cert.pem
+2026/11/27 15:45:03 [INFO] TLS Enabled
+2026/11/27 15:45:03 [INFO] generating key: &{A:ecdsa S:256}
+2026/11/27 15:45:03 [INFO] encoded CSR
+2026/11/27 15:45:03 [INFO] Stored client certificate at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/peers/peer0.org1.example.com/tls/signcerts/cert.pem
+2026/11/27 15:45:03 [INFO] Stored TLS root CA certificate at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/peers/peer0.org1.example.com/tls/tlscacerts/tls-localhost-7054-ca-org1.pem
+2026/11/27 15:45:03 [INFO] Stored Issuer public key at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/peers/peer0.org1.example.com/tls/IssuerPublicKey
+2026/11/27 15:45:03 [INFO] Stored Issuer revocation public key at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/peers/peer0.org1.example.com/tls/IssuerRevocationPublicKey
+[0;34mGenerating the user msp[0m
++ fabric-ca-client enroll -u https://user1:user1pw@localhost:7054 --caname ca-org1 -M /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/users/User1@org1.example.com/msp --tls.certfiles /root/custodychain-tcc/backend/network/organizations/fabric-ca/org1/ca-cert.pem
+2026/11/27 15:45:03 [INFO] TLS Enabled
+2026/11/27 15:45:03 [INFO] generating key: &{A:ecdsa S:256}
+2026/11/27 15:45:03 [INFO] encoded CSR
+2026/11/27 15:45:03 [INFO] Stored client certificate at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/users/User1@org1.example.com/msp/signcerts/cert.pem
+2026/11/27 15:45:03 [INFO] Stored root CA certificate at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/users/User1@org1.example.com/msp/cacerts/localhost-7054-ca-org1.pem
+2026/11/27 15:45:03 [INFO] Stored Issuer public key at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/users/User1@org1.example.com/msp/IssuerPublicKey
+2026/11/27 15:45:03 [INFO] Stored Issuer revocation public key at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/users/User1@org1.example.com/msp/IssuerRevocationPublicKey
+[0;34mGenerating the org admin msp[0m
++ fabric-ca-client enroll -u https://org1admin:org1adminpw@localhost:7054 --caname ca-org1 -M /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/users/Admin@org1.example.com/msp --tls.certfiles /root/custodychain-tcc/backend/network/organizations/fabric-ca/org1/ca-cert.pem
+2026/11/27 15:45:03 [INFO] TLS Enabled
+2026/11/27 15:45:03 [INFO] generating key: &{A:ecdsa S:256}
+2026/11/27 15:45:03 [INFO] encoded CSR
+2026/11/27 15:45:03 [INFO] Stored client certificate at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/users/Admin@org1.example.com/msp/signcerts/cert.pem
+2026/11/27 15:45:03 [INFO] Stored root CA certificate at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/users/Admin@org1.example.com/msp/cacerts/localhost-7054-ca-org1.pem
+2026/11/27 15:45:03 [INFO] Stored Issuer public key at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/users/Admin@org1.example.com/msp/IssuerPublicKey
+2026/11/27 15:45:03 [INFO] Stored Issuer revocation public key at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org1.example.com/users/Admin@org1.example.com/msp/IssuerRevocationPublicKey
+[0;34mCreating Org2 Identities[0m
+[0;34mEnrolling the CA admin[0m
++ fabric-ca-client enroll -u https://admin:adminpw@localhost:8054 --caname ca-org2 --tls.certfiles /root/custodychain-tcc/backend/network/organizations/fabric-ca/org2/ca-cert.pem
+2026/11/27 15:45:03 [INFO] Created a default configuration file at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/fabric-ca-client-config.yaml
+2026/11/27 15:45:03 [INFO] TLS Enabled
+2026/11/27 15:45:03 [INFO] generating key: &{A:ecdsa S:256}
+2026/11/27 15:45:03 [INFO] encoded CSR
+2026/11/27 15:45:03 [INFO] Stored client certificate at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/msp/signcerts/cert.pem
+2026/11/27 15:45:03 [INFO] Stored root CA certificate at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/msp/cacerts/localhost-8054-ca-org2.pem
+2026/11/27 15:45:03 [INFO] Stored Issuer public key at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/msp/IssuerPublicKey
+2026/11/27 15:45:03 [INFO] Stored Issuer revocation public key at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/msp/IssuerRevocationPublicKey
+[0;34mRegistering peer0[0m
++ fabric-ca-client register --caname ca-org2 --id.name peer0 --id.secret peer0pw --id.type peer --tls.certfiles /root/custodychain-tcc/backend/network/organizations/fabric-ca/org2/ca-cert.pem
+2026/11/27 15:45:03 [INFO] Configuration file location: /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/fabric-ca-client-config.yaml
+2026/11/27 15:45:03 [INFO] TLS Enabled
+2026/11/27 15:45:03 [INFO] TLS Enabled
+Password: peer0pw
+[0;34mRegistering user[0m
++ fabric-ca-client register --caname ca-org2 --id.name user1 --id.secret user1pw --id.type client --tls.certfiles /root/custodychain-tcc/backend/network/organizations/fabric-ca/org2/ca-cert.pem
+2026/11/27 15:45:04 [INFO] Configuration file location: /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/fabric-ca-client-config.yaml
+2026/11/27 15:45:04 [INFO] TLS Enabled
+2026/11/27 15:45:04 [INFO] TLS Enabled
+Password: user1pw
+[0;34mRegistering the org admin[0m
++ fabric-ca-client register --caname ca-org2 --id.name org2admin --id.secret org2adminpw --id.type admin --tls.certfiles /root/custodychain-tcc/backend/network/organizations/fabric-ca/org2/ca-cert.pem
+2026/11/27 15:45:04 [INFO] Configuration file location: /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/fabric-ca-client-config.yaml
+2026/11/27 15:45:04 [INFO] TLS Enabled
+2026/11/27 15:45:04 [INFO] TLS Enabled
+Password: org2adminpw
+[0;34mGenerating the peer0 msp[0m
++ fabric-ca-client enroll -u https://peer0:peer0pw@localhost:8054 --caname ca-org2 -M /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/peers/peer0.org2.example.com/msp --tls.certfiles /root/custodychain-tcc/backend/network/organizations/fabric-ca/org2/ca-cert.pem
+2026/11/27 15:45:04 [INFO] TLS Enabled
+2026/11/27 15:45:04 [INFO] generating key: &{A:ecdsa S:256}
+2026/11/27 15:45:04 [INFO] encoded CSR
+2026/11/27 15:45:04 [INFO] Stored client certificate at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/peers/peer0.org2.example.com/msp/signcerts/cert.pem
+2026/11/27 15:45:04 [INFO] Stored root CA certificate at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/peers/peer0.org2.example.com/msp/cacerts/localhost-8054-ca-org2.pem
+2026/11/27 15:45:04 [INFO] Stored Issuer public key at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/peers/peer0.org2.example.com/msp/IssuerPublicKey
+2026/11/27 15:45:04 [INFO] Stored Issuer revocation public key at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/peers/peer0.org2.example.com/msp/IssuerRevocationPublicKey
+[0;34mGenerating the peer0-tls certificates, use --csr.hosts to specify Subject Alternative Names[0m
++ fabric-ca-client enroll -u https://peer0:peer0pw@localhost:8054 --caname ca-org2 -M /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/peers/peer0.org2.example.com/tls --enrollment.profile tls --csr.hosts peer0.org2.example.com --csr.hosts localhost --tls.certfiles /root/custodychain-tcc/backend/network/organizations/fabric-ca/org2/ca-cert.pem
+2026/11/27 15:45:04 [INFO] TLS Enabled
+2026/11/27 15:45:04 [INFO] generating key: &{A:ecdsa S:256}
+2026/11/27 15:45:04 [INFO] encoded CSR
+2026/11/27 15:45:04 [INFO] Stored client certificate at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/peers/peer0.org2.example.com/tls/signcerts/cert.pem
+2026/11/27 15:45:04 [INFO] Stored TLS root CA certificate at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/peers/peer0.org2.example.com/tls/tlscacerts/tls-localhost-8054-ca-org2.pem
+2026/11/27 15:45:04 [INFO] Stored Issuer public key at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/peers/peer0.org2.example.com/tls/IssuerPublicKey
+2026/11/27 15:45:04 [INFO] Stored Issuer revocation public key at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/peers/peer0.org2.example.com/tls/IssuerRevocationPublicKey
+[0;34mGenerating the user msp[0m
++ fabric-ca-client enroll -u https://user1:user1pw@localhost:8054 --caname ca-org2 -M /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/users/User1@org2.example.com/msp --tls.certfiles /root/custodychain-tcc/backend/network/organizations/fabric-ca/org2/ca-cert.pem
+2026/11/27 15:45:04 [INFO] TLS Enabled
+2026/11/27 15:45:04 [INFO] generating key: &{A:ecdsa S:256}
+2026/11/27 15:45:04 [INFO] encoded CSR
+2026/11/27 15:45:04 [INFO] Stored client certificate at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/users/User1@org2.example.com/msp/signcerts/cert.pem
+2026/11/27 15:45:04 [INFO] Stored root CA certificate at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/users/User1@org2.example.com/msp/cacerts/localhost-8054-ca-org2.pem
+2026/11/27 15:45:04 [INFO] Stored Issuer public key at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/users/User1@org2.example.com/msp/IssuerPublicKey
+2026/11/27 15:45:04 [INFO] Stored Issuer revocation public key at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/users/User1@org2.example.com/msp/IssuerRevocationPublicKey
+[0;34mGenerating the org admin msp[0m
++ fabric-ca-client enroll -u https://org2admin:org2adminpw@localhost:8054 --caname ca-org2 -M /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/users/Admin@org2.example.com/msp --tls.certfiles /root/custodychain-tcc/backend/network/organizations/fabric-ca/org2/ca-cert.pem
+2026/11/27 15:45:04 [INFO] TLS Enabled
+2026/11/27 15:45:04 [INFO] generating key: &{A:ecdsa S:256}
+2026/11/27 15:45:04 [INFO] encoded CSR
+2026/11/27 15:45:04 [INFO] Stored client certificate at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/users/Admin@org2.example.com/msp/signcerts/cert.pem
+2026/11/27 15:45:04 [INFO] Stored root CA certificate at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/users/Admin@org2.example.com/msp/cacerts/localhost-8054-ca-org2.pem
+2026/11/27 15:45:04 [INFO] Stored Issuer public key at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/users/Admin@org2.example.com/msp/IssuerPublicKey
+2026/11/27 15:45:04 [INFO] Stored Issuer revocation public key at /root/custodychain-tcc/backend/network/organizations/peerOrganizations/org2.example.com/users/Admin@org2.example.com/msp/IssuerRevocationPublicKey
+[0;34mCreating Orderer Org Identities[0m
+[0;34mEnrolling the CA admin[0m
++ fabric-ca-client enroll -u https://admin:adminpw@localhost:9054 --caname ca-orderer --tls.certfiles /root/custodychain-tcc/backend/network/organizations/fabric-ca/ordererOrg/ca-cert.pem
+2026/11/27 15:45:04 [INFO] Created a default configuration file at /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/fabric-ca-client-config.yaml
+2026/11/27 15:45:04 [INFO] TLS Enabled
+2026/11/27 15:45:04 [INFO] generating key: &{A:ecdsa S:256}
+2026/11/27 15:45:04 [INFO] encoded CSR
+2026/11/27 15:45:04 [INFO] Stored client certificate at /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/msp/signcerts/cert.pem
+2026/11/27 15:45:04 [INFO] Stored root CA certificate at /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/msp/cacerts/localhost-9054-ca-orderer.pem
+2026/11/27 15:45:04 [INFO] Stored Issuer public key at /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/msp/IssuerPublicKey
+2026/11/27 15:45:04 [INFO] Stored Issuer revocation public key at /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/msp/IssuerRevocationPublicKey
+[0;34mRegistering orderer[0m
++ fabric-ca-client register --caname ca-orderer --id.name orderer --id.secret ordererpw --id.type orderer --tls.certfiles /root/custodychain-tcc/backend/network/organizations/fabric-ca/ordererOrg/ca-cert.pem
+2026/11/27 15:45:04 [INFO] Configuration file location: /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/fabric-ca-client-config.yaml
+2026/11/27 15:45:04 [INFO] TLS Enabled
+2026/11/27 15:45:04 [INFO] TLS Enabled
+Password: ordererpw
+[0;34mRegistering the orderer admin[0m
++ fabric-ca-client register --caname ca-orderer --id.name ordererAdmin --id.secret ordererAdminpw --id.type admin --tls.certfiles /root/custodychain-tcc/backend/network/organizations/fabric-ca/ordererOrg/ca-cert.pem
+2026/11/27 15:45:04 [INFO] Configuration file location: /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/fabric-ca-client-config.yaml
+2026/11/27 15:45:04 [INFO] TLS Enabled
+2026/11/27 15:45:04 [INFO] TLS Enabled
+Password: ordererAdminpw
+[0;34mGenerating the orderer msp[0m
++ fabric-ca-client enroll -u https://orderer:ordererpw@localhost:9054 --caname ca-orderer -M /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/orderers/orderer.example.com/msp --tls.certfiles /root/custodychain-tcc/backend/network/organizations/fabric-ca/ordererOrg/ca-cert.pem
+2026/11/27 15:45:04 [INFO] TLS Enabled
+2026/11/27 15:45:04 [INFO] generating key: &{A:ecdsa S:256}
+2026/11/27 15:45:04 [INFO] encoded CSR
+2026/11/27 15:45:04 [INFO] Stored client certificate at /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/orderers/orderer.example.com/msp/signcerts/cert.pem
+2026/11/27 15:45:04 [INFO] Stored root CA certificate at /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/orderers/orderer.example.com/msp/cacerts/localhost-9054-ca-orderer.pem
+2026/11/27 15:45:04 [INFO] Stored Issuer public key at /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/orderers/orderer.example.com/msp/IssuerPublicKey
+2026/11/27 15:45:04 [INFO] Stored Issuer revocation public key at /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/orderers/orderer.example.com/msp/IssuerRevocationPublicKey
+[0;34mGenerating the orderer-tls certificates, use --csr.hosts to specify Subject Alternative Names[0m
++ fabric-ca-client enroll -u https://orderer:ordererpw@localhost:9054 --caname ca-orderer -M /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/orderers/orderer.example.com/tls --enrollment.profile tls --csr.hosts orderer.example.com --csr.hosts localhost --tls.certfiles /root/custodychain-tcc/backend/network/organizations/fabric-ca/ordererOrg/ca-cert.pem
+2026/11/27 15:45:04 [INFO] TLS Enabled
+2026/11/27 15:45:04 [INFO] generating key: &{A:ecdsa S:256}
+2026/11/27 15:45:04 [INFO] encoded CSR
+2026/11/27 15:45:04 [INFO] Stored client certificate at /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/orderers/orderer.example.com/tls/signcerts/cert.pem
+2026/11/27 15:45:04 [INFO] Stored TLS root CA certificate at /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/orderers/orderer.example.com/tls/tlscacerts/tls-localhost-9054-ca-orderer.pem
+2026/11/27 15:45:04 [INFO] Stored Issuer public key at /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/orderers/orderer.example.com/tls/IssuerPublicKey
+2026/11/27 15:45:04 [INFO] Stored Issuer revocation public key at /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/orderers/orderer.example.com/tls/IssuerRevocationPublicKey
+[0;34mGenerating the admin msp[0m
++ fabric-ca-client enroll -u https://ordererAdmin:ordererAdminpw@localhost:9054 --caname ca-orderer -M /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/users/Admin@example.com/msp --tls.certfiles /root/custodychain-tcc/backend/network/organizations/fabric-ca/ordererOrg/ca-cert.pem
+2026/11/27 15:45:04 [INFO] TLS Enabled
+2026/11/27 15:45:04 [INFO] generating key: &{A:ecdsa S:256}
+2026/11/27 15:45:04 [INFO] encoded CSR
+2026/11/27 15:45:04 [INFO] Stored client certificate at /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/users/Admin@example.com/msp/signcerts/cert.pem
+2026/11/27 15:45:04 [INFO] Stored root CA certificate at /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/users/Admin@example.com/msp/cacerts/localhost-9054-ca-orderer.pem
+2026/11/27 15:45:04 [INFO] Stored Issuer public key at /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/users/Admin@example.com/msp/IssuerPublicKey
+2026/11/27 15:45:04 [INFO] Stored Issuer revocation public key at /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/users/Admin@example.com/msp/IssuerRevocationPublicKey
+[0;34mGenerating CCP files for Org1 and Org2[0m
+time="2026-11-27T15:45:05Z" level=warning msg="/root/custodychain-tcc/backend/network/compose/compose-test-net.yaml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+time="2026-11-27T15:45:05Z" level=warning msg="/root/custodychain-tcc/backend/network/compose/docker/docker-compose-test-net.yaml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+ Volume compose_orderer.example.com  Creating
+ Volume compose_orderer.example.com  Created
+ Volume compose_peer0.org1.example.com  Creating
+ Volume compose_peer0.org1.example.com  Created
+ Volume compose_peer0.org2.example.com  Creating
+ Volume compose_peer0.org2.example.com  Created
+time="2026-11-27T15:45:05Z" level=warning msg="Found orphan containers ([ca_org1 ca_orderer ca_org2]) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container orderer.example.com  Creating
+ Container peer0.org1.example.com  Creating
+ Container peer0.org2.example.com  Creating
+ Container orderer.example.com  Created
+ Container peer0.org1.example.com  Created
+ Container peer0.org2.example.com  Created
+ Container peer0.org1.example.com  Starting
+ Container peer0.org2.example.com  Starting
+ Container orderer.example.com  Starting
+ Container orderer.example.com  Started
+ Container peer0.org1.example.com  Started
+ Container peer0.org2.example.com  Started
+CONTAINER ID   IMAGE                              COMMAND                  CREATED                  STATUS                  PORTS                                                                                                                                   NAMES
+1b3706ff4005   hyperledger/fabric-peer:3.1.5      "peer node start"        Less than a second ago   Up Less than a second   0.0.0.0:9051->9051/tcp, [::]:9051->9051/tcp, 7051/tcp, 0.0.0.0:9445->9445/tcp, [::]:9445->9445/tcp                                      peer0.org2.example.com
+07f2229b7ae7   hyperledger/fabric-peer:3.1.5      "peer node start"        Less than a second ago   Up Less than a second   0.0.0.0:7051->7051/tcp, [::]:7051->7051/tcp, 0.0.0.0:9444->9444/tcp, [::]:9444->9444/tcp                                                peer0.org1.example.com
+c9ce6a311f30   hyperledger/fabric-orderer:3.1.5   "orderer"                Less than a second ago   Up Less than a second   0.0.0.0:7050->7050/tcp, [::]:7050->7050/tcp, 0.0.0.0:7053->7053/tcp, [::]:7053->7053/tcp, 0.0.0.0:9443->9443/tcp, [::]:9443->9443/tcp   orderer.example.com
+c4ff3a8873a1   hyperledger/fabric-ca:1.5.12       "sh -c 'fabric-ca-se…"   4 seconds ago            Up 3 seconds            0.0.0.0:7054->7054/tcp, [::]:7054->7054/tcp, 0.0.0.0:17054->17054/tcp, [::]:17054->17054/tcp                                            ca_org1
+8e45bccca601   hyperledger/fabric-ca:1.5.12       "sh -c 'fabric-ca-se…"   4 seconds ago            Up 3 seconds            0.0.0.0:9054->9054/tcp, [::]:9054->9054/tcp, 7054/tcp, 0.0.0.0:19054->19054/tcp, [::]:19054->19054/tcp                                  ca_orderer
+dab1ceb0c301   hyperledger/fabric-ca:1.5.12       "sh -c 'fabric-ca-se…"   4 seconds ago            Up 3 seconds            0.0.0.0:8054->8054/tcp, [::]:8054->8054/tcp, 7054/tcp, 0.0.0.0:18054->18054/tcp, [::]:18054->18054/tcp                                  ca_org2
+[0;34mUsing docker and docker compose[0m
+[0;34mCreating channel 'mychannel'.[0m
+[0;34mIf network is not up, starting nodes with CLI timeout of '5' tries and CLI delay of '3' seconds and using database 'leveldb [0m
+Network Running Already
+[0;34mUsing docker and docker compose[0m
+[0;34mGenerating channel genesis block 'mychannel.block'[0m
+[0;34mUsing organization 1[0m
+/root/custodychain-tcc/backend/network/../bin/configtxgen
++ '[' 0 -eq 1 ']'
++ configtxgen -profile ChannelUsingRaft -outputBlock ./channel-artifacts/mychannel.block -channelID mychannel
+[34m2026-11-27 15:45:05.810 UTC 0001 INFO[0m [common.tools.configtxgen] [34;1mmain[0m -> Loading configuration
+[34m2026-11-27 15:45:05.813 UTC 0002 INFO[0m [common.tools.configtxgen.localconfig] [34;1mcompleteInitialization[0m -> orderer type: etcdraft
+[34m2026-11-27 15:45:05.813 UTC 0003 INFO[0m [common.tools.configtxgen.localconfig] [34;1mcompleteInitialization[0m -> Orderer.EtcdRaft.Options unset, setting to tick_interval:"500ms" election_tick:10 heartbeat_tick:1 max_inflight_blocks:5 snapshot_interval_size:16777216 
+[34m2026-11-27 15:45:05.813 UTC 0004 INFO[0m [common.tools.configtxgen.localconfig] [34;1mLoad[0m -> Loaded configuration: /root/custodychain-tcc/backend/network/configtx/configtx.yaml
+[34m2026-11-27 15:45:05.813 UTC 0005 INFO[0m [common.tools.configtxgen] [34;1mdoOutputBlock[0m -> Generating genesis block
+[34m2026-11-27 15:45:05.813 UTC 0006 INFO[0m [common.tools.configtxgen] [34;1mdoOutputBlock[0m -> Creating application channel genesis block
+[34m2026-11-27 15:45:05.814 UTC 0007 INFO[0m [common.tools.configtxgen] [34;1mdoOutputBlock[0m -> Writing genesis block
++ res=0
+[0;34mCreating channel mychannel[0m
+[0;34mAdding orderers[0m
++ . scripts/orderer.sh mychannel
++ '[' 0 -eq 1 ']'
++ res=0
+Status: 201
+{
+	"name": "mychannel",
+	"url": "/participation/v1/channels/mychannel",
+	"consensusRelation": "consenter",
+	"status": "active",
+	"height": 1
+}
+
+[0;32mChannel 'mychannel' created[0m
+[0;34mJoining org1 peer to the channel...[0m
+[0;34mUsing organization 1[0m
++ peer channel join -b ./channel-artifacts/mychannel.block
++ res=0
+[34m2026-11-27 15:45:11.875 UTC 0001 INFO[0m [channelCmd] [34;1mInitCmdFactory[0m -> Endorser and orderer connections initialized
+[34m2026-11-27 15:45:11.899 UTC 0002 INFO[0m [channelCmd] [34;1mexecuteJoin[0m -> Successfully submitted proposal to join channel
+[0;34mJoining org2 peer to the channel...[0m
+[0;34mUsing organization 2[0m
++ peer channel join -b ./channel-artifacts/mychannel.block
++ res=0
+[34m2026-11-27 15:45:14.937 UTC 0001 INFO[0m [channelCmd] [34;1mInitCmdFactory[0m -> Endorser and orderer connections initialized
+[34m2026-11-27 15:45:14.962 UTC 0002 INFO[0m [channelCmd] [34;1mexecuteJoin[0m -> Successfully submitted proposal to join channel
+[0;34mSetting anchor peer for org1...[0m
+[0;34mUsing organization 1[0m
+[0;34mFetching channel config for channel mychannel[0m
+[0;34mUsing organization 1[0m
+[0;34mFetching the most recent configuration block for the channel[0m
+++ peer channel fetch config /root/custodychain-tcc/backend/network/channel-artifacts/config_block.pb -o localhost:7050 --ordererTLSHostnameOverride orderer.example.com -c mychannel --tls --cafile /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/tlsca/tlsca.example.com-cert.pem
+[34m2026-11-27 15:45:15.013 UTC 0001 INFO[0m [channelCmd] [34;1mInitCmdFactory[0m -> Endorser and orderer connections initialized
+[34m2026-11-27 15:45:15.016 UTC 0002 INFO[0m [cli.common] [34;1mreadBlock[0m -> Received block: 0
+[34m2026-11-27 15:45:15.016 UTC 0003 INFO[0m [channelCmd] [34;1mfetch[0m -> Retrieving last config block: 0
+[34m2026-11-27 15:45:15.017 UTC 0004 INFO[0m [cli.common] [34;1mreadBlock[0m -> Received block: 0
+[0;34mDecoding config block to JSON and isolating config to /root/custodychain-tcc/backend/network/channel-artifacts/Org1MSPconfig.json[0m
+++ configtxlator proto_decode --input /root/custodychain-tcc/backend/network/channel-artifacts/config_block.pb --type common.Block --output /root/custodychain-tcc/backend/network/channel-artifacts/config_block.json
+++ jq '.data.data[0].payload.data.config' /root/custodychain-tcc/backend/network/channel-artifacts/config_block.json
+++ res=0
+[0;34mGenerating anchor peer update transaction for Org1 on channel mychannel[0m
+++ jq '.channel_group.groups.Application.groups.Org1MSP.values += {"AnchorPeers":{"mod_policy": "Admins","value":{"anchor_peers": [{"host": "peer0.org1.example.com","port": 7051}]},"version": "0"}}' /root/custodychain-tcc/backend/network/channel-artifacts/Org1MSPconfig.json
+++ res=0
+++ configtxlator proto_encode --input /root/custodychain-tcc/backend/network/channel-artifacts/Org1MSPconfig.json --type common.Config --output /root/custodychain-tcc/backend/network/channel-artifacts/original_config.pb
+++ configtxlator proto_encode --input /root/custodychain-tcc/backend/network/channel-artifacts/Org1MSPmodified_config.json --type common.Config --output /root/custodychain-tcc/backend/network/channel-artifacts/modified_config.pb
+++ configtxlator compute_update --channel_id mychannel --original /root/custodychain-tcc/backend/network/channel-artifacts/original_config.pb --updated /root/custodychain-tcc/backend/network/channel-artifacts/modified_config.pb --output /root/custodychain-tcc/backend/network/channel-artifacts/config_update.pb
+++ configtxlator proto_decode --input /root/custodychain-tcc/backend/network/channel-artifacts/config_update.pb --type common.ConfigUpdate --output /root/custodychain-tcc/backend/network/channel-artifacts/config_update.json
+++ jq .
++++ cat /root/custodychain-tcc/backend/network/channel-artifacts/config_update.json
+++ echo '{"payload":{"header":{"channel_header":{"channel_id":"mychannel", "type":2}},"data":{"config_update":{' '"channel_id":' '"mychannel",' '"isolated_data":' '{},' '"read_set":' '{' '"groups":' '{' '"Application":' '{' '"groups":' '{' '"Org1MSP":' '{' '"groups":' '{},' '"mod_policy":' '"",' '"policies":' '{' '"Admins":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '},' '"Endorsement":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '},' '"Readers":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '},' '"Writers":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '}' '},' '"values":' '{' '"MSP":' '{' '"mod_policy":' '"",' '"value":' null, '"version":' '"0"' '}' '},' '"version":' '"0"' '}' '},' '"mod_policy":' '"",' '"policies":' '{},' '"values":' '{},' '"version":' '"0"' '}' '},' '"mod_policy":' '"",' '"policies":' '{},' '"values":' '{},' '"version":' '"0"' '},' '"write_set":' '{' '"groups":' '{' '"Application":' '{' '"groups":' '{' '"Org1MSP":' '{' '"groups":' '{},' '"mod_policy":' '"Admins",' '"policies":' '{' '"Admins":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '},' '"Endorsement":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '},' '"Readers":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '},' '"Writers":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '}' '},' '"values":' '{' '"AnchorPeers":' '{' '"mod_policy":' '"Admins",' '"value":' '{' '"anchor_peers":' '[' '{' '"host":' '"peer0.org1.example.com",' '"port":' 7051 '}' ']' '},' '"version":' '"0"' '},' '"MSP":' '{' '"mod_policy":' '"",' '"value":' null, '"version":' '"0"' '}' '},' '"version":' '"1"' '}' '},' '"mod_policy":' '"",' '"policies":' '{},' '"values":' '{},' '"version":' '"0"' '}' '},' '"mod_policy":' '"",' '"policies":' '{},' '"values":' '{},' '"version":' '"0"' '}' '}}}}'
+++ configtxlator proto_encode --input /root/custodychain-tcc/backend/network/channel-artifacts/config_update_in_envelope.json --type common.Envelope --output /root/custodychain-tcc/backend/network/channel-artifacts/Org1MSPanchors.tx
+[34m2026-11-27 15:45:15.124 UTC 0001 INFO[0m [channelCmd] [34;1mInitCmdFactory[0m -> Endorser and orderer connections initialized
+[34m2026-11-27 15:45:15.142 UTC 0002 INFO[0m [channelCmd] [34;1mupdate[0m -> Successfully submitted channel update
+[0;32mAnchor peer set for org 'Org1MSP' on channel 'mychannel'[0m
+[0;34mSetting anchor peer for org2...[0m
+[0;34mUsing organization 2[0m
+[0;34mFetching channel config for channel mychannel[0m
+[0;34mUsing organization 2[0m
+[0;34mFetching the most recent configuration block for the channel[0m
+++ peer channel fetch config /root/custodychain-tcc/backend/network/channel-artifacts/config_block.pb -o localhost:7050 --ordererTLSHostnameOverride orderer.example.com -c mychannel --tls --cafile /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/tlsca/tlsca.example.com-cert.pem
+[34m2026-11-27 15:45:15.212 UTC 0001 INFO[0m [channelCmd] [34;1mInitCmdFactory[0m -> Endorser and orderer connections initialized
+[34m2026-11-27 15:45:15.214 UTC 0002 INFO[0m [cli.common] [34;1mreadBlock[0m -> Received block: 1
+[34m2026-11-27 15:45:15.214 UTC 0003 INFO[0m [channelCmd] [34;1mfetch[0m -> Retrieving last config block: 1
+[34m2026-11-27 15:45:15.214 UTC 0004 INFO[0m [cli.common] [34;1mreadBlock[0m -> Received block: 1
+[0;34mDecoding config block to JSON and isolating config to /root/custodychain-tcc/backend/network/channel-artifacts/Org2MSPconfig.json[0m
+++ configtxlator proto_decode --input /root/custodychain-tcc/backend/network/channel-artifacts/config_block.pb --type common.Block --output /root/custodychain-tcc/backend/network/channel-artifacts/config_block.json
+++ jq '.data.data[0].payload.data.config' /root/custodychain-tcc/backend/network/channel-artifacts/config_block.json
+++ res=0
+[0;34mGenerating anchor peer update transaction for Org2 on channel mychannel[0m
+++ jq '.channel_group.groups.Application.groups.Org2MSP.values += {"AnchorPeers":{"mod_policy": "Admins","value":{"anchor_peers": [{"host": "peer0.org2.example.com","port": 9051}]},"version": "0"}}' /root/custodychain-tcc/backend/network/channel-artifacts/Org2MSPconfig.json
+++ res=0
+++ configtxlator proto_encode --input /root/custodychain-tcc/backend/network/channel-artifacts/Org2MSPconfig.json --type common.Config --output /root/custodychain-tcc/backend/network/channel-artifacts/original_config.pb
+++ configtxlator proto_encode --input /root/custodychain-tcc/backend/network/channel-artifacts/Org2MSPmodified_config.json --type common.Config --output /root/custodychain-tcc/backend/network/channel-artifacts/modified_config.pb
+++ configtxlator compute_update --channel_id mychannel --original /root/custodychain-tcc/backend/network/channel-artifacts/original_config.pb --updated /root/custodychain-tcc/backend/network/channel-artifacts/modified_config.pb --output /root/custodychain-tcc/backend/network/channel-artifacts/config_update.pb
+++ configtxlator proto_decode --input /root/custodychain-tcc/backend/network/channel-artifacts/config_update.pb --type common.ConfigUpdate --output /root/custodychain-tcc/backend/network/channel-artifacts/config_update.json
+++ jq .
++++ cat /root/custodychain-tcc/backend/network/channel-artifacts/config_update.json
+++ echo '{"payload":{"header":{"channel_header":{"channel_id":"mychannel", "type":2}},"data":{"config_update":{' '"channel_id":' '"mychannel",' '"isolated_data":' '{},' '"read_set":' '{' '"groups":' '{' '"Application":' '{' '"groups":' '{' '"Org2MSP":' '{' '"groups":' '{},' '"mod_policy":' '"",' '"policies":' '{' '"Admins":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '},' '"Endorsement":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '},' '"Readers":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '},' '"Writers":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '}' '},' '"values":' '{' '"MSP":' '{' '"mod_policy":' '"",' '"value":' null, '"version":' '"0"' '}' '},' '"version":' '"0"' '}' '},' '"mod_policy":' '"",' '"policies":' '{},' '"values":' '{},' '"version":' '"0"' '}' '},' '"mod_policy":' '"",' '"policies":' '{},' '"values":' '{},' '"version":' '"0"' '},' '"write_set":' '{' '"groups":' '{' '"Application":' '{' '"groups":' '{' '"Org2MSP":' '{' '"groups":' '{},' '"mod_policy":' '"Admins",' '"policies":' '{' '"Admins":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '},' '"Endorsement":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '},' '"Readers":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '},' '"Writers":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '}' '},' '"values":' '{' '"AnchorPeers":' '{' '"mod_policy":' '"Admins",' '"value":' '{' '"anchor_peers":' '[' '{' '"host":' '"peer0.org2.example.com",' '"port":' 9051 '}' ']' '},' '"version":' '"0"' '},' '"MSP":' '{' '"mod_policy":' '"",' '"value":' null, '"version":' '"0"' '}' '},' '"version":' '"1"' '}' '},' '"mod_policy":' '"",' '"policies":' '{},' '"values":' '{},' '"version":' '"0"' '}' '},' '"mod_policy":' '"",' '"policies":' '{},' '"values":' '{},' '"version":' '"0"' '}' '}}}}'
+++ configtxlator proto_encode --input /root/custodychain-tcc/backend/network/channel-artifacts/config_update_in_envelope.json --type common.Envelope --output /root/custodychain-tcc/backend/network/channel-artifacts/Org2MSPanchors.tx
+[34m2026-11-27 15:45:15.300 UTC 0001 INFO[0m [channelCmd] [34;1mInitCmdFactory[0m -> Endorser and orderer connections initialized
+[34m2026-11-27 15:45:15.310 UTC 0002 INFO[0m [channelCmd] [34;1mupdate[0m -> Successfully submitted channel update
+[0;32mAnchor peer set for org 'Org2MSP' on channel 'mychannel'[0m
+[0;32mChannel 'mychannel' joined[0m
+Imagens Fabric em uso:
+  orderer.example.com: hyperledger/fabric-orderer:3.1.5
+  peer0.org1.example.com: hyperledger/fabric-peer:3.1.5
+  peer0.org2.example.com: hyperledger/fabric-peer:3.1.5
+  ca_org1: hyperledger/fabric-ca:1.5.12
+  ca_org2: hyperledger/fabric-ca:1.5.12
+  ca_orderer: hyperledger/fabric-ca:1.5.12
+Rede Fabric pronta (canal mychannel). Próximo passo: ./custody.sh deploy-cc
+
+== 15:45:15 bench-preparar (cria o benchchannel e implanta o chaincode)
+Criando o canal de benchmark benchchannel (o canal de produção e a rede não são alterados).
+[0;34mUsing docker and docker compose[0m
+[0;34mCreating channel 'benchchannel'.[0m
+[0;34mIf network is not up, starting nodes with CLI timeout of '5' tries and CLI delay of '3' seconds and using database 'leveldb [0m
+Network Running Already
+[0;34mUsing docker and docker compose[0m
+[0;34mGenerating channel genesis block 'benchchannel.block'[0m
+[0;34mUsing organization 1[0m
+/root/custodychain-tcc/backend/network/../bin/configtxgen
++ '[' 0 -eq 1 ']'
++ configtxgen -profile ChannelUsingRaft -outputBlock ./channel-artifacts/benchchannel.block -channelID benchchannel
+[34m2026-11-27 15:45:15.610 UTC 0001 INFO[0m [common.tools.configtxgen] [34;1mmain[0m -> Loading configuration
+[34m2026-11-27 15:45:15.612 UTC 0002 INFO[0m [common.tools.configtxgen.localconfig] [34;1mcompleteInitialization[0m -> orderer type: etcdraft
+[34m2026-11-27 15:45:15.612 UTC 0003 INFO[0m [common.tools.configtxgen.localconfig] [34;1mcompleteInitialization[0m -> Orderer.EtcdRaft.Options unset, setting to tick_interval:"500ms" election_tick:10 heartbeat_tick:1 max_inflight_blocks:5 snapshot_interval_size:16777216 
+[34m2026-11-27 15:45:15.612 UTC 0004 INFO[0m [common.tools.configtxgen.localconfig] [34;1mLoad[0m -> Loaded configuration: /root/custodychain-tcc/backend/network/configtx/configtx.yaml
+[34m2026-11-27 15:45:15.613 UTC 0005 INFO[0m [common.tools.configtxgen] [34;1mdoOutputBlock[0m -> Generating genesis block
+[34m2026-11-27 15:45:15.613 UTC 0006 INFO[0m [common.tools.configtxgen] [34;1mdoOutputBlock[0m -> Creating application channel genesis block
+[34m2026-11-27 15:45:15.614 UTC 0007 INFO[0m [common.tools.configtxgen] [34;1mdoOutputBlock[0m -> Writing genesis block
++ res=0
+[0;34mCreating channel benchchannel[0m
+[0;34mAdding orderers[0m
++ . scripts/orderer.sh benchchannel
++ '[' 0 -eq 1 ']'
++ res=0
+[34m2026-11-27 15:45:15.300 UTC 0001 INFO[0m [channelCmd] [34;1mInitCmdFactory[0m -> Endorser and orderer connections initialized
+[34m2026-11-27 15:45:15.310 UTC 0002 INFO[0m [channelCmd] [34;1mupdate[0m -> Successfully submitted channel update
+Status: 201
+{
+	"name": "benchchannel",
+	"url": "/participation/v1/channels/benchchannel",
+	"consensusRelation": "consenter",
+	"status": "active",
+	"height": 1
+}
+
+[0;32mChannel 'benchchannel' created[0m
+[0;34mJoining org1 peer to the channel...[0m
+[0;34mUsing organization 1[0m
++ peer channel join -b ./channel-artifacts/benchchannel.block
++ res=0
+[34m2026-11-27 15:45:21.690 UTC 0001 INFO[0m [channelCmd] [34;1mInitCmdFactory[0m -> Endorser and orderer connections initialized
+[34m2026-11-27 15:45:21.720 UTC 0002 INFO[0m [channelCmd] [34;1mexecuteJoin[0m -> Successfully submitted proposal to join channel
+[0;34mJoining org2 peer to the channel...[0m
+[0;34mUsing organization 2[0m
++ peer channel join -b ./channel-artifacts/benchchannel.block
++ res=0
+[34m2026-11-27 15:45:24.760 UTC 0001 INFO[0m [channelCmd] [34;1mInitCmdFactory[0m -> Endorser and orderer connections initialized
+[34m2026-11-27 15:45:24.781 UTC 0002 INFO[0m [channelCmd] [34;1mexecuteJoin[0m -> Successfully submitted proposal to join channel
+[0;34mSetting anchor peer for org1...[0m
+[0;34mUsing organization 1[0m
+[0;34mFetching channel config for channel benchchannel[0m
+[0;34mUsing organization 1[0m
+[0;34mFetching the most recent configuration block for the channel[0m
+++ peer channel fetch config /root/custodychain-tcc/backend/network/channel-artifacts/config_block.pb -o localhost:7050 --ordererTLSHostnameOverride orderer.example.com -c benchchannel --tls --cafile /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/tlsca/tlsca.example.com-cert.pem
+[34m2026-11-27 15:45:24.821 UTC 0001 INFO[0m [channelCmd] [34;1mInitCmdFactory[0m -> Endorser and orderer connections initialized
+[34m2026-11-27 15:45:24.822 UTC 0002 INFO[0m [cli.common] [34;1mreadBlock[0m -> Received block: 0
+[34m2026-11-27 15:45:24.822 UTC 0003 INFO[0m [channelCmd] [34;1mfetch[0m -> Retrieving last config block: 0
+[34m2026-11-27 15:45:24.823 UTC 0004 INFO[0m [cli.common] [34;1mreadBlock[0m -> Received block: 0
+[0;34mDecoding config block to JSON and isolating config to /root/custodychain-tcc/backend/network/channel-artifacts/Org1MSPconfig.json[0m
+++ configtxlator proto_decode --input /root/custodychain-tcc/backend/network/channel-artifacts/config_block.pb --type common.Block --output /root/custodychain-tcc/backend/network/channel-artifacts/config_block.json
+++ jq '.data.data[0].payload.data.config' /root/custodychain-tcc/backend/network/channel-artifacts/config_block.json
+++ res=0
+[0;34mGenerating anchor peer update transaction for Org1 on channel benchchannel[0m
+++ jq '.channel_group.groups.Application.groups.Org1MSP.values += {"AnchorPeers":{"mod_policy": "Admins","value":{"anchor_peers": [{"host": "peer0.org1.example.com","port": 7051}]},"version": "0"}}' /root/custodychain-tcc/backend/network/channel-artifacts/Org1MSPconfig.json
+++ res=0
+++ configtxlator proto_encode --input /root/custodychain-tcc/backend/network/channel-artifacts/Org1MSPconfig.json --type common.Config --output /root/custodychain-tcc/backend/network/channel-artifacts/original_config.pb
+++ configtxlator proto_encode --input /root/custodychain-tcc/backend/network/channel-artifacts/Org1MSPmodified_config.json --type common.Config --output /root/custodychain-tcc/backend/network/channel-artifacts/modified_config.pb
+++ configtxlator compute_update --channel_id benchchannel --original /root/custodychain-tcc/backend/network/channel-artifacts/original_config.pb --updated /root/custodychain-tcc/backend/network/channel-artifacts/modified_config.pb --output /root/custodychain-tcc/backend/network/channel-artifacts/config_update.pb
+++ configtxlator proto_decode --input /root/custodychain-tcc/backend/network/channel-artifacts/config_update.pb --type common.ConfigUpdate --output /root/custodychain-tcc/backend/network/channel-artifacts/config_update.json
+++ jq .
++++ cat /root/custodychain-tcc/backend/network/channel-artifacts/config_update.json
+++ echo '{"payload":{"header":{"channel_header":{"channel_id":"benchchannel", "type":2}},"data":{"config_update":{' '"channel_id":' '"benchchannel",' '"isolated_data":' '{},' '"read_set":' '{' '"groups":' '{' '"Application":' '{' '"groups":' '{' '"Org1MSP":' '{' '"groups":' '{},' '"mod_policy":' '"",' '"policies":' '{' '"Admins":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '},' '"Endorsement":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '},' '"Readers":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '},' '"Writers":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '}' '},' '"values":' '{' '"MSP":' '{' '"mod_policy":' '"",' '"value":' null, '"version":' '"0"' '}' '},' '"version":' '"0"' '}' '},' '"mod_policy":' '"",' '"policies":' '{},' '"values":' '{},' '"version":' '"0"' '}' '},' '"mod_policy":' '"",' '"policies":' '{},' '"values":' '{},' '"version":' '"0"' '},' '"write_set":' '{' '"groups":' '{' '"Application":' '{' '"groups":' '{' '"Org1MSP":' '{' '"groups":' '{},' '"mod_policy":' '"Admins",' '"policies":' '{' '"Admins":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '},' '"Endorsement":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '},' '"Readers":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '},' '"Writers":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '}' '},' '"values":' '{' '"AnchorPeers":' '{' '"mod_policy":' '"Admins",' '"value":' '{' '"anchor_peers":' '[' '{' '"host":' '"peer0.org1.example.com",' '"port":' 7051 '}' ']' '},' '"version":' '"0"' '},' '"MSP":' '{' '"mod_policy":' '"",' '"value":' null, '"version":' '"0"' '}' '},' '"version":' '"1"' '}' '},' '"mod_policy":' '"",' '"policies":' '{},' '"values":' '{},' '"version":' '"0"' '}' '},' '"mod_policy":' '"",' '"policies":' '{},' '"values":' '{},' '"version":' '"0"' '}' '}}}}'
+++ configtxlator proto_encode --input /root/custodychain-tcc/backend/network/channel-artifacts/config_update_in_envelope.json --type common.Envelope --output /root/custodychain-tcc/backend/network/channel-artifacts/Org1MSPanchors.tx
+[34m2026-11-27 15:45:24.903 UTC 0001 INFO[0m [channelCmd] [34;1mInitCmdFactory[0m -> Endorser and orderer connections initialized
+[34m2026-11-27 15:45:24.911 UTC 0002 INFO[0m [channelCmd] [34;1mupdate[0m -> Successfully submitted channel update
+[0;32mAnchor peer set for org 'Org1MSP' on channel 'benchchannel'[0m
+[0;34mSetting anchor peer for org2...[0m
+[0;34mUsing organization 2[0m
+[0;34mFetching channel config for channel benchchannel[0m
+[0;34mUsing organization 2[0m
+[0;34mFetching the most recent configuration block for the channel[0m
+++ peer channel fetch config /root/custodychain-tcc/backend/network/channel-artifacts/config_block.pb -o localhost:7050 --ordererTLSHostnameOverride orderer.example.com -c benchchannel --tls --cafile /root/custodychain-tcc/backend/network/organizations/ordererOrganizations/example.com/tlsca/tlsca.example.com-cert.pem
+[34m2026-11-27 15:45:24.981 UTC 0001 INFO[0m [channelCmd] [34;1mInitCmdFactory[0m -> Endorser and orderer connections initialized
+[34m2026-11-27 15:45:24.986 UTC 0002 INFO[0m [cli.common] [34;1mreadBlock[0m -> Received block: 1
+[34m2026-11-27 15:45:24.986 UTC 0003 INFO[0m [channelCmd] [34;1mfetch[0m -> Retrieving last config block: 1
+[34m2026-11-27 15:45:24.987 UTC 0004 INFO[0m [cli.common] [34;1mreadBlock[0m -> Received block: 1
+[0;34mDecoding config block to JSON and isolating config to /root/custodychain-tcc/backend/network/channel-artifacts/Org2MSPconfig.json[0m
+++ configtxlator proto_decode --input /root/custodychain-tcc/backend/network/channel-artifacts/config_block.pb --type common.Block --output /root/custodychain-tcc/backend/network/channel-artifacts/config_block.json
+++ jq '.data.data[0].payload.data.config' /root/custodychain-tcc/backend/network/channel-artifacts/config_block.json
+++ res=0
+[0;34mGenerating anchor peer update transaction for Org2 on channel benchchannel[0m
+++ jq '.channel_group.groups.Application.groups.Org2MSP.values += {"AnchorPeers":{"mod_policy": "Admins","value":{"anchor_peers": [{"host": "peer0.org2.example.com","port": 9051}]},"version": "0"}}' /root/custodychain-tcc/backend/network/channel-artifacts/Org2MSPconfig.json
+++ res=0
+++ configtxlator proto_encode --input /root/custodychain-tcc/backend/network/channel-artifacts/Org2MSPconfig.json --type common.Config --output /root/custodychain-tcc/backend/network/channel-artifacts/original_config.pb
+++ configtxlator proto_encode --input /root/custodychain-tcc/backend/network/channel-artifacts/Org2MSPmodified_config.json --type common.Config --output /root/custodychain-tcc/backend/network/channel-artifacts/modified_config.pb
+++ configtxlator compute_update --channel_id benchchannel --original /root/custodychain-tcc/backend/network/channel-artifacts/original_config.pb --updated /root/custodychain-tcc/backend/network/channel-artifacts/modified_config.pb --output /root/custodychain-tcc/backend/network/channel-artifacts/config_update.pb
+++ configtxlator proto_decode --input /root/custodychain-tcc/backend/network/channel-artifacts/config_update.pb --type common.ConfigUpdate --output /root/custodychain-tcc/backend/network/channel-artifacts/config_update.json
+++ jq .
++++ cat /root/custodychain-tcc/backend/network/channel-artifacts/config_update.json
+++ echo '{"payload":{"header":{"channel_header":{"channel_id":"benchchannel", "type":2}},"data":{"config_update":{' '"channel_id":' '"benchchannel",' '"isolated_data":' '{},' '"read_set":' '{' '"groups":' '{' '"Application":' '{' '"groups":' '{' '"Org2MSP":' '{' '"groups":' '{},' '"mod_policy":' '"",' '"policies":' '{' '"Admins":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '},' '"Endorsement":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '},' '"Readers":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '},' '"Writers":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '}' '},' '"values":' '{' '"MSP":' '{' '"mod_policy":' '"",' '"value":' null, '"version":' '"0"' '}' '},' '"version":' '"0"' '}' '},' '"mod_policy":' '"",' '"policies":' '{},' '"values":' '{},' '"version":' '"0"' '}' '},' '"mod_policy":' '"",' '"policies":' '{},' '"values":' '{},' '"version":' '"0"' '},' '"write_set":' '{' '"groups":' '{' '"Application":' '{' '"groups":' '{' '"Org2MSP":' '{' '"groups":' '{},' '"mod_policy":' '"Admins",' '"policies":' '{' '"Admins":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '},' '"Endorsement":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '},' '"Readers":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '},' '"Writers":' '{' '"mod_policy":' '"",' '"policy":' null, '"version":' '"0"' '}' '},' '"values":' '{' '"AnchorPeers":' '{' '"mod_policy":' '"Admins",' '"value":' '{' '"anchor_peers":' '[' '{' '"host":' '"peer0.org2.example.com",' '"port":' 9051 '}' ']' '},' '"version":' '"0"' '},' '"MSP":' '{' '"mod_policy":' '"",' '"value":' null, '"version":' '"0"' '}' '},' '"version":' '"1"' '}' '},' '"mod_policy":' '"",' '"policies":' '{},' '"values":' '{},' '"version":' '"0"' '}' '},' '"mod_policy":' '"",' '"policies":' '{},' '"values":' '{},' '"version":' '"0"' '}' '}}}}'
+++ configtxlator proto_encode --input /root/custodychain-tcc/backend/network/channel-artifacts/config_update_in_envelope.json --type common.Envelope --output /root/custodychain-tcc/backend/network/channel-artifacts/Org2MSPanchors.tx
+[34m2026-11-27 15:45:25.070 UTC 0001 INFO[0m [channelCmd] [34;1mInitCmdFactory[0m -> Endorser and orderer connections initialized
+[34m2026-11-27 15:45:25.079 UTC 0002 INFO[0m [channelCmd] [34;1mupdate[0m -> Successfully submitted channel update
+[0;32mAnchor peer set for org 'Org2MSP' on channel 'benchchannel'[0m
+[0;32mChannel 'benchchannel' joined[0m
+[0;34mUsing docker and docker compose[0m
+[0;34mdeploying chaincode on channel 'benchchannel'[0m
+executing with the following
+- CHANNEL_NAME: [0;32mbenchchannel[0m
+- CC_NAME: [0;32mcustodychain[0m
+- CC_SRC_PATH: [0;32m/root/custodychain-tcc/backend/chaincode-custodychain[0m
+- CC_SRC_LANGUAGE: [0;32mjavascript[0m
+- CC_VERSION: [0;32m1.0-154185118b2b[0m
+- CC_SEQUENCE: [0;32m1[0m
+- CC_END_POLICY: [0;32mNA[0m
+- CC_COLL_CONFIG: [0;32mNA[0m
+- CC_INIT_FCN: [0;32mNA[0m
+- DELAY: [0;32m3[0m
+- MAX_RETRY: [0;32m5[0m
+- VERBOSE: [0;32mfalse[0m
+executing with the following
+- CC_NAME: [0;32mcustodychain[0m
+- CC_SRC_PATH: [0;32m/root/custodychain-tcc/backend/chaincode-custodychain[0m
+- CC_SRC_LANGUAGE: [0;32mjavascript[0m
+- CC_VERSION: [0;32m1.0-154185118b2b[0m
++ '[' false = true ']'
++ peer lifecycle chaincode package custodychain.tar.gz --path /root/custodychain-tcc/backend/chaincode-custodychain --lang node --label custodychain_1.0-154185118b2b
++ res=0
+[0;32mChaincode is packaged[0m
+[0;34mInstalling chaincode on peer0.org1...[0m
+[0;34mUsing organization 1[0m
++ peer lifecycle chaincode queryinstalled --output json
++ jq -r 'try (.installed_chaincodes[].package_id)'
++ grep '^custodychain_1.0-154185118b2b:bcdb11bb2af006762207aa220954ef9d55d40c9efb10a73ee6d218898baa58b0$'
++ test 1 -ne 0
++ peer lifecycle chaincode install custodychain.tar.gz
++ res=1
+Error: chaincode install failed with status: 500 - failed to invoke backing implementation of 'InstallChaincode': could not build chaincode: docker build failed: docker image build failed: error during connect: Post "http://%2Fhost%2Fvar%2Frun%2Fdocker.sock/v1.52/build?networkmode=fabric_test&rm=0&t=dev-peer0.org1.example.com-custodychain_1.0-154185118b2b-bcdb11bb2af006762207aa220954ef9d55d40c9efb10a73ee6d218898baa58b0-7984029edd7d62a056a745e999245e887cdde5660dd7a6351db9c0776933700e": docker build failed: Failed to pull hyperledger/fabric-nodeenv:3.1: Error response from daemon: failed to resolve reference "docker.io/hyperledger/fabric-nodeenv:3.1": docker.io/hyperledger/fabric-nodeenv:3.1: not found
+[0;31mChaincode installation on peer0.org1 has failed[0m
+[0;31mDeploying chaincode failed[0m
+RESULTADO: FALHOU na etapa: bench-preparar
