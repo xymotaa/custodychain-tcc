@@ -251,8 +251,11 @@ async function iniciarApi(opcoes = {}) {
       headers: { ...(tipo && (corpo !== undefined || bruto !== undefined) ? { 'content-type': tipo } : {}), ...(cookie ? { cookie } : {}) },
       body: bruto ?? (corpo === undefined ? undefined : JSON.stringify(corpo)),
     });
-    const texto = await resposta.text();
-    return { status: resposta.status, cabecalhos: resposta.headers, texto, corpo: texto ? JSON.parse(texto) : null };
+    // `bytes` é o corpo intacto (download de PDF); só a resposta JSON é interpretada em `corpo`.
+    const bytes = Buffer.from(await resposta.arrayBuffer());
+    const texto = bytes.toString('utf8');
+    const ehJson = (resposta.headers.get('content-type') ?? '').includes('json');
+    return { status: resposta.status, cabecalhos: resposta.headers, texto, bytes, corpo: ehJson && texto ? JSON.parse(texto) : null };
   };
   const entrar = (login = 'admin', senha = SENHA_ADMIN) => chamar('POST', '/api/sessao', { corpo: { login, senha } });
   const cookieDe = (resposta) => (resposta.cabecalhos.get('set-cookie') ?? '').split(';')[0];

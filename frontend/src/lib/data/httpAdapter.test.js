@@ -301,14 +301,41 @@ test('registrarEvento: cada tipo do contrato chega ao servidor com os seus parâ
     { vestigioId: '5', tipo: 'transferir', destinoId: '7' },
     { vestigioId: '5', tipo: 'recusar', justificativa: 'Embalagem violada.' },
     { vestigioId: '5', tipo: 'iniciarPericia' },
-    { vestigioId: '5', tipo: 'emitirLaudo', conclusao: 'Sem indícios.' },
-    { vestigioId: '5', tipo: 'armazenar' },
+        { vestigioId: '5', tipo: 'armazenar' },
   ];
   for (const { vestigioId, ...corpo } of pedidos) {
     falso(resposta(202, { operationId: OP1 }), estado('PUBLICADO'), resposta(200, { vestigio: VESTIGIO }));
     await http.registrarEvento({ vestigioId, ...corpo });
     assert.deepEqual(JSON.parse(chamadas[0].body), corpo);
   }
+});
+
+test('registrarEvento (emitirLaudo): o PDF é enviado ANTES do POST e o arquivo não vai no corpo; sem o arquivo nada é chamado', async () => {
+  const pdf = new Blob(['%PDF-1.4 laudo'], { type: 'application/pdf' });
+  const laudo = { nome: 'laudo.pdf', tamanho: pdf.size, sha256: 'a'.repeat(64) };
+  falso(resposta(201, { sha256: laudo.sha256 }), resposta(202, { operationId: OP1 }), estado('PUBLICADO'), resposta(200, { vestigio: VESTIGIO }));
+  await http.registrarEvento({ vestigioId: '5', tipo: 'emitirLaudo', laudo, arquivoLaudo: pdf });
+  assert.deepEqual(chamadas.slice(0, 2).map((c) => [c.method, c.url]), [['PUT', `/api/anexos/${laudo.sha256}`], ['POST', '/api/vestigios/5/eventos']]);
+  assert.equal(chamadas[0].headers['Content-Type'], 'application/octet-stream');
+  assert.deepEqual(JSON.parse(chamadas[1].body), { tipo: 'emitirLaudo', laudo });
+
+  falso();
+  await assert.rejects(http.registrarEvento({ vestigioId: '5', tipo: 'emitirLaudo', laudo }), /PDF do laudo não está disponível/);
+  assert.deepEqual(chamadas, []);
+});
+
+test('baixarArquivoDoLaudo: GET do arquivo da versão devolve o blob e o nome do Content-Disposition; erro do servidor vira mensagem', async () => {
+  const blob = new Blob(['%PDF-1.4']);
+  falso({ ok: true, status: 200, headers: { get: (nome) => (nome === 'content-disposition' ? 'attachment; filename="laudo_v2.pdf"' : null) }, blob: async () => blob });
+  const baixado = await http.baixarArquivoDoLaudo('5', 2);
+  assert.equal(chamadas[0].url, '/api/vestigios/5/laudos/2/arquivo');
+  assert.deepEqual([baixado.blob === blob, baixado.nome], [true, 'laudo_v2.pdf']);
+
+  falso({ ok: true, status: 200, headers: { get: () => null }, blob: async () => blob });
+  assert.equal((await http.baixarArquivoDoLaudo('5', 3)).nome, 'laudo-v3.pdf');
+
+  falso(resposta(409, { codigo: 'ARQUIVO_DO_LAUDO_ALTERADO', mensagem: 'O arquivo guardado deste laudo não confere com o hash registrado.' }));
+  await assert.rejects(http.baixarArquivoDoLaudo('5', 1), (erro) => erro.status === 409 && erro.codigo === 'ARQUIVO_DO_LAUDO_ALTERADO' && /não confere/.test(erro.message));
 });
 
 test('registrarEvento: 409 por agregado ocupado, RN16, transição inválida e FALHA do ledger chegam como mensagens legíveis', async () => {

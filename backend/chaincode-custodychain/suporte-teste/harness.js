@@ -116,7 +116,7 @@ async function registrarEAtivar(contrato, ctx, admin, titular, metodoDid, numero
   await contrato.AtivarDidV2(ctx, JSON.stringify(ativacao), admin.keyId, assinar(admin.privateKey, ativacao));
 }
 
-function criarVcPermissao(admin, { subjectDid, perfil, authorization, credentialId } = {}) {
+function criarVcPermissao(admin, { subjectDid, perfil, cargo, authorization, credentialId } = {}) {
   const id = credentialId || CREDENCIAL_PADRAO;
   const credencial = {
     '@context': ['https://www.w3.org/2018/credentials/v1'],
@@ -125,7 +125,7 @@ function criarVcPermissao(admin, { subjectDid, perfil, authorization, credential
     issuer: admin.did,
     issuanceDate: '2027-01-15T08:00:00.000Z',
     expirationDate: '2027-01-16T08:00:00.000Z',
-    credentialSubject: { id: subjectDid, perfil, ...(authorization ? { authorization } : {}) },
+    credentialSubject: { id: subjectDid, perfil, ...(cargo ? { cargo } : {}), ...(authorization ? { authorization } : {}) },
     credentialStatus: { id: `${id}#status`, type: 'CustodyChainLedgerStatusV1' },
   };
   return {

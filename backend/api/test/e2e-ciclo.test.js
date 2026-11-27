@@ -48,10 +48,11 @@ describe('E2E ciclo de custódia (wallet + gateway + chaincode + MySQL reais)', 
   };
   const LACRE_ERRADO = `E2E-ERRADO-${sufixo}`;
   const JUSTIFICATIVA = `Recusa sintética do ensaio ${sufixo}`;
-  const CONCLUSAO = `Laudo sintético do ensaio ${sufixo}`;
+  const PDF_DO_LAUDO = Buffer.from(`%PDF-1.4\n% Laudo sintetico do ensaio ${sufixo}\n%%EOF\n`, 'latin1');
+  const SHA_DO_LAUDO = crypto.createHash('sha256').update(PDF_DO_LAUDO).digest('hex');
   const MOTIVO_DO_ROMPIMENTO = `Rompimento sintético do ensaio ${sufixo}`;
   const LACRE_NOVO = `E2E-NOVO-${sufixo}`;
-  textosDeCaso.push(LACRE_ERRADO, JUSTIFICATIVA, CONCLUSAO, MOTIVO_DO_ROMPIMENTO, LACRE_NOVO);
+  textosDeCaso.push(LACRE_ERRADO, JUSTIFICATIVA, MOTIVO_DO_ROMPIMENTO, LACRE_NOVO);
 
   before(async () => {
     const config = lerConfig();
@@ -176,7 +177,12 @@ describe('E2E ciclo de custódia (wallet + gateway + chaincode + MySQL reais)', 
     await evento('central', b.id, { tipo: 'transferir', destinoId: usuarios.perito.id }, 'EmTransporte');
     await evento('perito', b.id, { tipo: 'receber', lacreInformado: b.lacre }, 'Recebido');
     await evento('perito', b.id, { tipo: 'iniciarPericia', justificativa: MOTIVO_DO_ROMPIMENTO }, 'EmPericia');
-    await evento('perito', b.id, { tipo: 'emitirLaudo', conclusao: CONCLUSAO }, 'Periciado');
+    const envio = await fetch(`${base}/api/anexos/${SHA_DO_LAUDO}`, {
+      method: 'PUT', headers: { 'content-type': 'application/octet-stream', cookie: sessoes.perito }, body: PDF_DO_LAUDO,
+    });
+    assert.ok([200, 201].includes(envio.status), `envio do laudo: ${envio.status}`);
+    const laudo = { nome: 'laudo-ensaio.pdf', tamanho: PDF_DO_LAUDO.length, sha256: SHA_DO_LAUDO };
+    await evento('perito', b.id, { tipo: 'emitirLaudo', laudo }, 'Periciado');
     await evento('perito', b.id, { tipo: 'resselar', novoLacre: LACRE_NOVO }, 'Periciado');
     await evento('perito', b.id, { tipo: 'transferir', destinoId: usuarios.central.id }, 'EmTransporte');
     await evento('central', b.id, { tipo: 'receber', lacreInformado: LACRE_NOVO }, 'Recebido');

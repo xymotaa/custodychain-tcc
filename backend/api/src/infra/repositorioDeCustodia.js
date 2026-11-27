@@ -9,10 +9,19 @@ const { lerInstante, formatarInstante } = require('./instantes');
 const ETAPA_DO_TRANSPORTE = 6;
 const TIPO_DA_REMESSA = 'REMESSA';
 
+// `conteudo` só existe nos laudos antigos (texto); nos novos o laudo é o PDF em `arquivo` (anexo do tipo LAUDO).
 const paraLaudo = (linha) => (linha ? {
   id: String(linha.id), numero: linha.numero, versao: linha.versao, conteudo: linha.conteudo,
   hashLaudo: linha.hashLaudo, hashVestigios: linha.hashVestigios, assinadoEm: lerInstante(linha.assinadoEm),
+  arquivo: linha.arquivoSha256
+    ? { id: String(linha.arquivoId), nome: linha.arquivoNome, tamanho: Number(linha.arquivoTamanho), sha256: linha.arquivoSha256 }
+    : null,
 } : null);
+
+const COLUNAS_DO_LAUDO = `l.id, l.numero, l.versao, l.conteudo, l.hash_laudo AS hashLaudo, l.hash_vestigios AS hashVestigios,
+                l.assinado_em AS assinadoEm, ax.id AS arquivoId, ax.nome_arquivo AS arquivoNome, ax.tamanho_bytes AS arquivoTamanho,
+                ax.hash_sha256 AS arquivoSha256`;
+const JUNCOES_DO_LAUDO = `FROM laudo l JOIN pericia p ON p.id = l.pericia_id LEFT JOIN anexo ax ON ax.id = l.anexo_pdf_id`;
 
 function criarRepositorioDeCustodia(executor) {
   return {
@@ -212,9 +221,7 @@ function criarRepositorioDeCustodia(executor) {
     /** Laudo vigente = a maior versão CONFIRMADA pelo ledger (assinado_em preenchido na TX2). */
     async buscarLaudoVigente(vestigioId) {
       const [linhas] = await executor.query(
-        `SELECT l.id, l.numero, l.versao, l.conteudo, l.hash_laudo AS hashLaudo, l.hash_vestigios AS hashVestigios,
-                l.assinado_em AS assinadoEm
-           FROM laudo l JOIN pericia p ON p.id = l.pericia_id
+        `SELECT ${COLUNAS_DO_LAUDO} ${JUNCOES_DO_LAUDO}
           WHERE p.vestigio_id = ? AND l.assinado_em IS NOT NULL
           ORDER BY l.versao DESC LIMIT 1`,
         [vestigioId],
@@ -225,21 +232,22 @@ function criarRepositorioDeCustodia(executor) {
     /** Todas as versões confirmadas, da mais antiga à mais nova (RN05: nenhuma é sobrescrita). */
     async listarLaudosConfirmados(vestigioId) {
       const [linhas] = await executor.query(
-        `SELECT l.id, l.numero, l.versao, l.conteudo, l.hash_laudo AS hashLaudo, l.hash_vestigios AS hashVestigios,
-                l.assinado_em AS assinadoEm
-           FROM laudo l JOIN pericia p ON p.id = l.pericia_id
+        `SELECT ${COLUNAS_DO_LAUDO} ${JUNCOES_DO_LAUDO}
           WHERE p.vestigio_id = ? AND l.assinado_em IS NOT NULL ORDER BY l.versao`,
         [vestigioId],
       );
       return linhas.map(paraLaudo);
     },
 
-    /** TX1 da emissão: o conteúdo e os hashes ficam gravados antes de o ledger confirmar; nunca se edita. */
-    async inserirLaudo({ periciaId, numero, versao, laudoAnteriorId, conteudo, hashLaudo, hashVestigios }) {
+    /**
+     * TX1 da emissão: o arquivo (anexo_pdf_id) e os hashes ficam gravados antes de o ledger confirmar; nunca se edita.
+     * `conteudo` é nulo nos laudos em PDF; só os laudos antigos (texto) o têm.
+     */
+    async inserirLaudo({ periciaId, numero, versao, laudoAnteriorId, conteudo = null, anexoPdfId = null, hashLaudo, hashVestigios }) {
       const [resultado] = await executor.query(
-        `INSERT INTO laudo (pericia_id, numero, versao, laudo_anterior_id, conteudo, hash_laudo, hash_vestigios)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [periciaId, numero, versao, laudoAnteriorId, conteudo, hashLaudo, hashVestigios],
+        `INSERT INTO laudo (pericia_id, numero, versao, laudo_anterior_id, conteudo, anexo_pdf_id, hash_laudo, hash_vestigios)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [periciaId, numero, versao, laudoAnteriorId, conteudo, anexoPdfId, hashLaudo, hashVestigios],
       );
       return String(resultado.insertId);
     },

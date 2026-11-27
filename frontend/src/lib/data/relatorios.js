@@ -49,7 +49,7 @@ export function montarComprovante({ vestigio, processo, eventos, integridade, la
         integro: doLedger?.ok ?? null,
       };
     }),
-    laudoVigente: vigente ? { versao: vigente.versao, hashLaudo: vigente.hashLaudo, emitidoEm: vigente.emitidoEm } : null,
+    laudoVigente: vigente ? { versao: vigente.versao, hashLaudo: vigente.hashLaudo, emitidoEm: vigente.emitidoEm, arquivo: vigente.arquivo ?? null } : null,
     geradoEm,
     simulado,
   };

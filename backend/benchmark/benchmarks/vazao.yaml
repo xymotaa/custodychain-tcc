@@ -1,0 +1,68 @@
+# Autoria: Lucas Barros Mota (2026)
+# Vazão com carga aberta (fixed-rate, 60 s por patamar, 4 workers; tps = taxa TOTAL, dividida entre os workers).
+# O aquecimento (30 s a 20 tps) é descartado na análise.
+test:
+  name: vazao
+  description: Vazão de escrita (4 patamares) e de leitura (2 patamares) do chaincode custodychain.
+  workers:
+    number: 4
+  rounds:
+    - label: aquecimento
+      txDuration: 30
+      rateControl:
+        type: fixed-rate
+        opts:
+          tps: 20
+      workload:
+        module: workloads/registrar-coleta.js
+    - label: vazao-escrita-10
+      txDuration: 60
+      rateControl:
+        type: fixed-rate
+        opts:
+          tps: 10
+      workload:
+        module: workloads/registrar-coleta.js
+    - label: vazao-escrita-25
+      txDuration: 60
+      rateControl:
+        type: fixed-rate
+        opts:
+          tps: 25
+      workload:
+        module: workloads/registrar-coleta.js
+    - label: vazao-escrita-50
+      txDuration: 60
+      rateControl:
+        type: fixed-rate
+        opts:
+          tps: 50
+      workload:
+        module: workloads/registrar-coleta.js
+    - label: vazao-escrita-100
+      txDuration: 60
+      rateControl:
+        type: fixed-rate
+        opts:
+          tps: 100
+      workload:
+        module: workloads/registrar-coleta.js
+    - label: vazao-leitura-50
+      txDuration: 60
+      rateControl:
+        type: fixed-rate
+        opts:
+          tps: 50
+      workload:
+        module: workloads/ler-ativo.js
+    - label: vazao-leitura-200
+      txDuration: 60
+      rateControl:
+        type: fixed-rate
+        opts:
+          tps: 200
+      workload:
+        module: workloads/ler-ativo.js
+monitors:
+  transaction:
+    - module: ./observadores/gravar-transacoes.js

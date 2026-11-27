@@ -25,7 +25,7 @@ const { exigirPermissao, pode, perfisDeDestinoDe } = require('../domain/permisso
 const { perfilParaFrontend } = require('../domain/perfis');
 const { ESTADOS_DO_VESTIGIO: E, podeTransitar, estadoAposRecebimento, ehEntradaInicial } = require('../domain/estadosDoVestigio');
 const { calcularHashDoVestigio } = require('../domain/hashVestigio');
-const { hashDoLaudo, hashDosVestigios, lacresConferem } = require('../domain/laudo');
+const { comecaComoPdf, hashDosVestigios, lacresConferem, PREFIXO_DO_PDF } = require('../domain/laudo');
 const { montarEnvelopeDeOperacao } = require('../domain/envelopeAssinado');
 const { TIPOS_DE_OPERACAO, EVENTOS, eventoNumerado } = require('../domain/tiposDeOperacao');
 const { hashCanonico } = require('../../../shared/c14n.cjs');
@@ -43,7 +43,7 @@ const {
 const LIMITE_LACRE = 40;
 const LIMITE_JUSTIFICATIVA = 2000;
 const JUSTIFICATIVA_MINIMA = 10;
-const LIMITE_CONCLUSAO = 5000;
+const TIPO_DO_ANEXO_DE_LAUDO = 'LAUDO';
 const ERRNO_DUPLICADO = 'ER_DUP_ENTRY';
 const LIMITE_OBSERVACAO = 2000;
 const LIMITE_DOCUMENTO_DE_ENCERRAMENTO = 60;
@@ -173,6 +173,12 @@ function criarCasosDeUsoDeCustodia({
   const naWallet = (ator, chamada) => comWallet(chamada, { aoPerderSessao: () => aoPerderSessao(ator) });
   const instanteDoEncerramento = criarValidadorDoInstanteDeEncerramento(agora);
 
+  /** O laudo é um PDF de verdade: confere os primeiros bytes do arquivo já guardado, não o nome nem o content-type. */
+  async function exigirArquivoPdf(laudo) {
+    const inicio = await armazem.lerInicio(laudo.sha256, PREFIXO_DO_PDF.length);
+    if (!comecaComoPdf(inicio)) throw new ErroAplicacao(422, 'LAUDO_NAO_E_PDF', 'O laudo deve ser um arquivo PDF.');
+  }
+
   /** Destinatário apto: ativo, com identidade ativa, perfil que recebe (policy.js) e VC de permissão vigente. */
   async function exigirDestinatarioApto(destinoId, ator) {
     if (typeof destinoId !== 'string' || !PADRAO_ID.test(destinoId)) throw requisicaoInvalida('Selecione o destinatário.');
@@ -298,26 +304,34 @@ function criarCasosDeUsoDeCustodia({
     },
 
     emitirLaudo: {
-      acao: 'emitirLaudo', operacao: 'LAUDO_EMITIR', evento: EVENTOS.VESTIGIO_LAUDO_EMITIR, parametros: ['conclusao'],
+      acao: 'emitirLaudo', operacao: 'LAUDO_EMITIR', evento: EVENTOS.VESTIGIO_LAUDO_EMITIR, parametros: ['laudo'],
       async preparar({ vestigio, ator, parametros }) {
         exigirCustodiante(vestigio, ator);
         // Nova versão (RN05) é permitida com o vestígio já Periciado; a primeira emissão parte de EmPericia.
         if (vestigio.estado !== E.PERICIADO) exigirTransicao(vestigio, E.PERICIADO);
-        if (!textoValido(parametros.conclusao, LIMITE_CONCLUSAO)) throw requisicaoInvalida('Informe a conclusão do laudo.');
-        const conteudo = parametros.conclusao.trim();
-        const hashLaudo = hashDoLaudo(conteudo);
+        const { laudo } = parametros;
+        exigirDescricaoDeAnexo(laudo);
+        await exigirAnexoEnviado(armazem, laudo);
+        await exigirArquivoPdf(laudo);
+        const vigente = await unidade.custodia.buscarLaudoVigente(vestigio.id);
+        // O hash do laudo é o do arquivo: o mesmo PDF reenviado seria uma "versão" sem nada de novo (RN05).
+        if (vigente?.hashLaudo === laudo.sha256) throw conflito('LAUDO_REPETIDO', 'Este arquivo já é o laudo vigente. Envie o PDF corrigido para emitir uma nova versão.');
         const hashVestigios = hashDosVestigios(calcularHashDoVestigio({ ...vestigio, anexoSha256: vestigio.anexo?.sha256 }));
         const laudoVersao = (await unidade.custodia.maiorVersaoDoLaudo(vestigio.id)) + 1;
-        const vigente = await unidade.custodia.buscarLaudoVigente(vestigio.id);
         return {
-          payload: { hashLaudo, hashVestigios, laudoVersao, ...(vigente ? { laudoAnteriorHash: vigente.hashLaudo } : {}) },
+          // RN15: ao ledger vão só os hashes; o PDF fica no armazém do servidor.
+          payload: { hashLaudo: laudo.sha256, hashVestigios, laudoVersao, ...(vigente ? { laudoAnteriorHash: vigente.hashLaudo } : {}) },
           comando: { autorId: ator.id, laudoVersao, de: vestigio.estado, para: E.PERICIADO },
           async gravarIntencao(tx) {
             const pericia = await tx.custodia.buscarUltimaPericia(vestigio.id);
             if (!pericia) throw conflito('PERICIA_INEXISTENTE', 'Não há perícia registrada para este vestígio.');
+            const anexoPdfId = await tx.vestigios.inserirAnexo({
+              vestigioId: vestigio.id, tipo: TIPO_DO_ANEXO_DE_LAUDO, nomeArquivo: nomeSeguroDeArquivo(laudo.nome),
+              caminhoRelativo: laudo.sha256, hashSha256: laudo.sha256, tamanhoBytes: laudo.tamanho, enviadoPorId: ator.id,
+            });
             const laudoId = await tx.custodia.inserirLaudo({
               periciaId: pericia.id, numero: `LD-${vestigio.rotuloRE}`, versao: laudoVersao, laudoAnteriorId: vigente?.id ?? null,
-              conteudo, hashLaudo, hashVestigios,
+              anexoPdfId, hashLaudo: laudo.sha256, hashVestigios,
             });
             return { laudoId };
           },

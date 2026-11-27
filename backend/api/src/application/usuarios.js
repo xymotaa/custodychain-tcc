@@ -134,7 +134,7 @@ function criarCasosDeUsoDeUsuarios({
     return { registrar: false, ativar: !ativo, projetarRegistro: true, projetarAtivacao: ativo };
   }
 
-  async function assinarEtapas({ ator, alvo, identidade, plano, documento, perfilCodigo, senha }) {
+  async function assinarEtapas({ ator, alvo, identidade, plano, documento, perfilCodigo, cargo, senha }) {
     const etapas = [];
     if (plano.registrar) {
       const comando = montarComandoDeRegistro({
@@ -159,7 +159,7 @@ function criarCasosDeUsoDeUsuarios({
       });
     }
     const { credencial, emitidaEm, validaAte } = montarCredencialDePermissao(
-      { emissorDid: ator.did, titularDid: alvo.did, perfilCodigo }, relogio(),
+      { emissorDid: ator.did, titularDid: alvo.did, perfilCodigo, cargo }, relogio(),
     );
     const assinada = await naWallet(ator, () => carteira.assinarCredencial(ator.handleDaWallet, credencial));
     etapas.push({
@@ -220,7 +220,7 @@ function criarCasosDeUsoDeUsuarios({
     const identidade = await obterOuCriarIdentidadeNaWallet(ator, { did: alvo.did, senha, retomada: Boolean(alvo.existente) });
     const documento = alvo.existente ? await consultarDidNoLedger(alvo.did) : null;
     const plano = planejar(documento, identidade);
-    const etapas = await assinarEtapas({ ator, alvo, identidade, plano, documento, perfilCodigo: entrada.perfilCodigo, senha });
+    const etapas = await assinarEtapas({ ator, alvo, identidade, plano, documento, perfilCodigo: entrada.perfilCodigo, cargo: entrada.cargo, senha });
     const senhaHash = alvo.existente ? null : await gerarHashDeSenha(senha);
 
     const { id, operacoes } = await gravarNaOutbox({

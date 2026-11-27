@@ -1,5 +1,5 @@
 // Autoria: Lucas Barros Mota (2026)
-// Etapa 2: destinação em três atos (DETERMINAR, EXECUTAR, REVOGAR). A autoridade (EXTERNO ou COLETOR, o Delegado) determina
+// Etapa 2: destinação em três atos (DETERMINAR, EXECUTAR, REVOGAR). A autoridade (Juiz ou Delegado, conforme o cargo da VC) determina
 // anexando a decisão (só o hash vai ao ledger); a Central custodiante executa com o vestígio Armazenado e o hash do
 // encerramento; a autoridade pode revogar a determinação pendente. Contrato real sobre o stub em memória.
 'use strict';
@@ -15,6 +15,7 @@ const HASH_DECISAO = '9'.repeat(64);
 const HASH_ENCERRAMENTO = 'd'.repeat(64);
 const HASH_JUSTIFICATIVA = 'e'.repeat(64);
 
+const DEVOLUCAO = { tipo: 'DEVOLUCAO_INTERESSADO' };
 const determinar = (c, quem = c.pessoas.externo, extras = {}) =>
   c.enviar(quem, 'DESTINACAO_DETERMINAR', { tipo: 'DESCARTE', decisaoAnexoSha256: HASH_DECISAO, ...extras });
 const executar = (c, quem, determinacao, extras = {}) =>
@@ -58,9 +59,9 @@ test('caminho feliz: o Externo determina, a Central custodiante executa e o vest
 test('determinar não exige ser o custodiante e vale em qualquer estado diferente de Descartado; o Coletor (Delegado) também determina', async () => {
   const c = await cenario();
   await coletar(c);
-  const emColetado = await determinar(c, c.pessoas.coletor, { tipo: 'DEVOLUCAO_INTERESSADO' });
+  const emColetado = await determinar(c, c.pessoas.delegado, DEVOLUCAO);
   assert.equal((await c.ativo()).estado, 'Coletado');
-  await revogar(c, c.pessoas.coletor, emColetado);
+  await revogar(c, c.pessoas.delegado, emColetado);
   const remessa = await remeter(c, c.pessoas.coletor, c.pessoas.central);
   await determinar(c);
   await receber(c, c.pessoas.central, remessa);
@@ -69,24 +70,24 @@ test('determinar não exige ser o custodiante e vale em qualquer estado diferent
 
 test('perfis: só EXTERNO e COLETOR determinam e revogam; só CUSTODIA executa', async () => {
   const c = await cenario();
-  const { central, outraCentral, perito, externo, coletor } = c.pessoas;
+  const { central, outraCentral, perito, externo, delegado } = c.pessoas;
   await chegarAArmazenado(c);
   for (const pessoa of [central, outraCentral, perito]) await rejeitaCom(determinar(c, pessoa), 'CC_NAO_AUTORIZADO');
-  const determinacao = await determinar(c, coletor);
-  for (const pessoa of [perito, externo, coletor]) await rejeitaCom(executar(c, pessoa, determinacao), 'CC_NAO_AUTORIZADO');
+  const determinacao = await determinar(c, delegado, DEVOLUCAO);
+  for (const pessoa of [perito, externo, delegado]) await rejeitaCom(executar(c, pessoa, determinacao), 'CC_NAO_AUTORIZADO');
   for (const pessoa of [central, perito]) await rejeitaCom(revogar(c, pessoa, determinacao), 'CC_NAO_AUTORIZADO');
   assert.ok((await c.ativo()).destinacaoDeterminada, 'a determinação segue pendente');
 });
 
-test('DETERMINAR: RESTITUICAO, tipo desconhecido, GUARDA_CONTRAPROVA e texto livre são CC_PAYLOAD_INVALIDO', async () => {
+test('DETERMINAR: RESTITUICAO, tipo desconhecido e texto livre são CC_PAYLOAD_INVALIDO', async () => {
   const c = await cenario();
   await chegarAArmazenado(c);
-  for (const tipo of ['RESTITUICAO', 'GUARDA_CONTRAPROVA', 'INCINERAR']) {
+  for (const tipo of ['RESTITUICAO', 'INCINERAR']) {
     await rejeitaCom(determinar(c, c.pessoas.externo, { tipo }), 'CC_PAYLOAD_INVALIDO');
   }
   await rejeitaCom(determinar(c, c.pessoas.externo, { observacao: 'cumpre o ofício' }), 'CC_PAYLOAD_INVALIDO');
   await rejeitaCom(determinar(c, c.pessoas.externo, { decisaoAnexoSha256: 'decisao.pdf' }), 'CC_PAYLOAD_INVALIDO');
-  for (const tipo of ['DESCARTE', 'TRANSFERENCIA_DEFINITIVA', 'ANALISE_DESTRUTIVA', 'DEVOLUCAO_INTERESSADO', 'OUTROS']) {
+  for (const tipo of ['DESCARTE', 'TRANSFERENCIA_DEFINITIVA', 'ANALISE_DESTRUTIVA', 'DEVOLUCAO_INTERESSADO', 'OUTROS', 'DEPOSITO', 'GUARDA_CONTRAPROVA']) {
     const outro = await cenario();
     await chegarAArmazenado(outro);
     await determinar(outro, outro.pessoas.externo, { tipo });
@@ -98,7 +99,7 @@ test('DETERMINAR: determinação dupla e vestígio Descartado são recusados; re
   const c = await cenario();
   await chegarAArmazenado(c);
   const primeira = await determinar(c);
-  await rejeitaCom(determinar(c, c.pessoas.coletor), 'CC_DESTINACAO_PENDENTE');
+  await rejeitaCom(determinar(c, c.pessoas.delegado, DEVOLUCAO), 'CC_DESTINACAO_PENDENTE');
   await revogar(c, c.pessoas.externo, primeira);
   const antes = await c.ativo();
   assert.ok(!('destinacaoDeterminada' in antes));
@@ -106,20 +107,6 @@ test('DETERMINAR: determinação dupla e vestígio Descartado são recusados; re
   const segunda = await determinar(c, c.pessoas.externo, { tipo: 'TRANSFERENCIA_DEFINITIVA' });
   await executar(c, c.pessoas.central, segunda);
   await rejeitaCom(determinar(c), 'CC_TRANSICAO_INVALIDA');
-});
-
-test('coexistência com o fluxo antigo: solicitação pendente bloqueia a determinação e a determinação bloqueia a solicitação', async () => {
-  const c = await cenario();
-  await chegarAArmazenado(c);
-  const solicitacao = await c.enviar(c.pessoas.central, 'DESTINACAO_SOLICITAR', { tipo: 'DESCARTE', autorizacaoAnexoSha256: HASH_DECISAO });
-  await rejeitaCom(determinar(c), 'CC_DESTINACAO_PENDENTE');
-  await c.enviar(c.pessoas.externo, 'DESTINACAO_RECUSAR', { solicitacaoOperationId: solicitacao.operationId, justificativaHash: HASH_JUSTIFICATIVA });
-  const determinacao = await determinar(c);
-  await rejeitaCom(
-    c.enviar(c.pessoas.central, 'DESTINACAO_SOLICITAR', { tipo: 'DESCARTE', autorizacaoAnexoSha256: HASH_DECISAO }), 'CC_DESTINACAO_PENDENTE',
-  );
-  await executar(c, c.pessoas.central, determinacao);
-  assert.equal((await c.ativo()).estado, 'Descartado');
 });
 
 test('EXECUTAR: só o custodiante atual, só com o vestígio Armazenado e com o id da determinação pendente', async () => {
@@ -220,7 +207,7 @@ test('nenhuma operação nova apaga estado (RN11)', async () => {
 
 test('COLETA_REGISTRAR para EXTERNO (Ministério Público): vira o custodiante inicial e encaminha o vestígio à Central', async () => {
   const c = await cenario();
-  const { externo, central, perito } = c.pessoas;
+  const { mp: externo, central, perito } = c.pessoas;
   await c.enviar(externo, 'COLETA_REGISTRAR', { hashVestigio: HASH_VESTIGIO });
   let ativo = await c.ativo();
   assert.deepEqual([ativo.estado, ativo.custodianDid, ativo.seq], ['Coletado', externo.did, 1]);
@@ -241,7 +228,7 @@ test('COLETA_REGISTRAR para EXTERNO (Ministério Público): vira o custodiante i
 
 test('o EXTERNO que coletou não pode mandar a remessa a quem não recebe, e a Central recusada devolve o vestígio a ele', async () => {
   const c = await cenario();
-  const { externo, central, coletor } = c.pessoas;
+  const { mp: externo, central, coletor } = c.pessoas;
   await c.enviar(externo, 'COLETA_REGISTRAR', { hashVestigio: HASH_VESTIGIO });
   await rejeitaCom(remeter(c, externo, coletor), 'CC_DESTINO_INVALIDO');
   const remessa = await remeter(c, externo, central);

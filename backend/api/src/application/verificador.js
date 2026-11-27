@@ -10,7 +10,7 @@ const { naoEncontrado, ledgerIndisponivel } = require('../domain/erros');
 const { exigirPermissao } = require('../domain/permissoes');
 const { calcularHashDoVestigio, dadosAncoraveis } = require('../domain/hashVestigio');
 const { lerOperacaoGravada } = require('../domain/envelopeAssinado');
-const { hashDoLaudo, hashDosVestigios } = require('../domain/laudo');
+const { hashReproduzidoDoLaudo, hashDosVestigios } = require('../domain/laudo');
 const { hashDosAtributos } = require('../domain/atributos');
 const { hashDoEncerramento } = require('../domain/destinacao');
 const { hashCanonico } = require('../../../shared/c14n.cjs');
@@ -198,10 +198,18 @@ function criarCasosDoVerificador({ unidade, gateway, armazem, agora = () => new 
     if (!ativo.hashLaudo && !laudo) return [];
     const reproduz = ativo.hashLaudo && laudo
       && ativo.laudoVersao === laudo.versao
-      && hashDoLaudo(laudo.conteudo ?? '') === ativo.hashLaudo
+      && hashReproduzidoDoLaudo(laudo) === ativo.hashLaudo
       && laudo.hashLaudo === ativo.hashLaudo
       && laudo.hashVestigios === hashDosVestigios(hashRecalculado);
     return reproduz ? [] : [DIVERGENCIAS.LAUDO_DIVERGENTE];
+  }
+
+  /** O PDF do laudo vigente tem de continuar íntegro no armazém (os laudos antigos, em texto, não têm arquivo). */
+  async function conferirArquivoDoLaudo(laudo) {
+    if (!laudo?.arquivo) return [];
+    const emDisco = await armazem.calcularSha256(laudo.arquivo.sha256);
+    if (emDisco === null) return [DIVERGENCIAS.ANEXO_AUSENTE];
+    return emDisco === laudo.arquivo.sha256 ? [] : [DIVERGENCIAS.ANEXO_ALTERADO];
   }
 
   /** O que o ledger diz de si mesmo: seq contínua e ultimoOperationHash igual ao da última operação do histórico. */
@@ -233,7 +241,7 @@ function criarCasosDoVerificador({ unidade, gateway, armazem, agora = () => new 
     const publicados = new Set(registros.filter((registro) => registro.estado === 'PUBLICADO').map((registro) => registro.operationId));
     const estadoProjetado = historico.findLast((item) => publicados.has(item.operationId))?.estadoApos;
     const divergencias = [
-      ...conferirAtivo(vestigio, ativo, hashRecalculado, { laudo, bancoAtrasado, estadoProjetado }), ...await conferirAnexo(vestigio, ativo), ...await conferirAnexosDaDestinacao(vestigio),
+      ...conferirAtivo(vestigio, ativo, hashRecalculado, { laudo, bancoAtrasado, estadoProjetado }), ...await conferirAnexo(vestigio, ativo), ...await conferirAnexosDaDestinacao(vestigio), ...await conferirArquivoDoLaudo(laudo),
       ...conferirSequencia(ativo, historico),
     ];
     divergencias.push(...conferirConjuntoDeOperacoes(historico, registros));

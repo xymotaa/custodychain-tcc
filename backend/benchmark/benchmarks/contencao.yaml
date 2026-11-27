@@ -1,0 +1,23 @@
+# Autoria: Lucas Barros Mota (2026)
+# Contenção MVCC: 4 workers disparam REMESSA_CRIAR sobre os MESMOS 50 ativos (o k-ésimo de cada worker mira o ativo k).
+# txNumber = ativos x workers (cada worker faz 50 transações); 8 tps no total (2 por worker), com largada simultânea.
+# Os ativos são semeados fora da medição (ver workloads/contencao.js). Última rodada na ordem de corte.
+test:
+  name: contencao
+  description: Conflitos de versão (MVCC) quando vários clientes escrevem no mesmo vestígio ao mesmo tempo.
+  workers:
+    number: 4
+  rounds:
+    - label: contencao-remessa
+      txNumber: 200
+      rateControl:
+        type: fixed-rate
+        opts:
+          tps: 8
+      workload:
+        module: workloads/contencao.js
+        arguments:
+          ativos: 50
+monitors:
+  transaction:
+    - module: ./observadores/gravar-transacoes.js

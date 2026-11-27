@@ -7,15 +7,15 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { entradaDe, cadastrar, ativoNoLedger, DESCRICAO, LACRE } = require('../suporte-teste/cenarioDeVestigios');
 const {
-  CONCLUSAO, JUSTIFICATIVA_DA_PERICIA, LACRE_NOVO, resselar, comElenco, enviar, ler, integridade, linhaDoTempo, executar, cadastrarColetado, receberNaCentral, periciar,
+  LAUDO_PDF, LAUDO_PDF_V2, sha256DoPdf, descricaoDoLaudo, emitirLaudo, JUSTIFICATIVA_DA_PERICIA, LACRE_NOVO, resselar, comElenco, enviar, ler, integridade, linhaDoTempo, executar, cadastrarColetado, receberNaCentral, periciar,
 } = require('../suporte-teste/elencoDeCustodia');
 const { ACOES_POR_PERFIL } = require('../src/domain/permissoes');
-const { hashDoLaudo } = require('../src/domain/laudo');
 const { hashCanonico } = require('../../shared/c14n.cjs');
 
 const LACRE_ERRADO = 'LAC-ERRADO-999';
 const JUSTIFICATIVA = 'Embalagem violada na chegada, recusado.';
-const CONCLUSAO_V2 = 'Retificação: o material apresenta marcas de desgaste.';
+const SHA_DO_LAUDO = sha256DoPdf(LAUDO_PDF);
+const SHA_DO_LAUDO_V2 = sha256DoPdf(LAUDO_PDF_V2);
 
 
 test('ciclo completo: Coletado a Armazenado com o verificador Íntegro em cada passo e a linha do tempo inteira', async () => {
@@ -58,7 +58,7 @@ test('ciclo completo: Coletado a Armazenado com o verificador Íntegro em cada p
     await verificarAgora('Recebido');
     await executar(api, cookies.perito, vestigioId, { tipo: 'iniciarPericia', justificativa: JUSTIFICATIVA_DA_PERICIA });
     await verificarAgora('EmPericia');
-    await executar(api, cookies.perito, vestigioId, { tipo: 'emitirLaudo', conclusao: CONCLUSAO });
+    await emitirLaudo(api, cookies.perito, vestigioId, LAUDO_PDF);
     await verificarAgora('Periciado');
 
     // R1: o lacre rompido ao iniciar a perícia não deixa o vestígio seguir; o Perito reseala e então devolve (D2).
@@ -80,7 +80,7 @@ test('ciclo completo: Coletado a Armazenado com o verificador Íntegro em cada p
     // Projeções: perícia concluída, laudo confirmado, lacre rompido, armazenamento e remessas aceitas.
     const banco = api.banco.custodia;
     assert.deepEqual(banco.pericias.map((p) => p.situacao), ['CONCLUIDA']);
-    assert.deepEqual(banco.laudos.map((l) => [l.versao, l.conteudo, l.hashLaudo, Boolean(l.assinadoEm)]), [[1, CONCLUSAO, hashDoLaudo(CONCLUSAO), true]]);
+    assert.deepEqual(banco.laudos.map((l) => [l.versao, l.conteudo, l.hashLaudo, Boolean(l.assinadoEm)]), [[1, null, SHA_DO_LAUDO, true]]);
     const [lacreDoCadastro, lacreNovo] = api.banco.vestigios.linhas[0].lacres;
     assert.deepEqual([lacreDoCadastro.situacao, lacreDoCadastro.justificativaRompimento], ['ROMPIDO', JUSTIFICATIVA_DA_PERICIA]);
     assert.deepEqual([lacreNovo.numero, lacreNovo.situacao, lacreNovo.lacreAnteriorId], [LACRE_NOVO, 'INTACTO', lacreDoCadastro.id]);
@@ -90,7 +90,7 @@ test('ciclo completo: Coletado a Armazenado com o verificador Íntegro em cada p
     assert.deepEqual([vestigio.etapa, vestigio.fase], [9, 'INTERNA']);
 
     const ledger = await ativoNoLedger(api, vestigio.assetRef);
-    assert.deepEqual([ledger.estado, ledger.seq, ledger.laudoVersao, ledger.hashLaudo], ['Armazenado', 11, 1, hashDoLaudo(CONCLUSAO)]);
+    assert.deepEqual([ledger.estado, ledger.seq, ledger.laudoVersao, ledger.hashLaudo], ['Armazenado', 11, 1, SHA_DO_LAUDO]);
 
     const linha = await linhaDoTempo(api, cookies.administrador, vestigioId);
     assert.deepEqual(linha.map((e) => e.tipo), [
@@ -129,7 +129,7 @@ test('RN15/RNF17: nenhum texto de caso, de lacre, de justificativa ou de laudo, 
       .filter(([chave]) => /^(SOP|ASSET|AOP):/.test(chave))
       .map(([, valor]) => valor.toString()).join('\n');
     assert.ok(ledgerInteiro.length > 1000);
-    for (const proibido of [DESCRICAO, 'Pistola', LACRE, 'LAC-', LACRE_ERRADO, JUSTIFICATIVA, 'Embalagem', CONCLUSAO, 'Clara', 'Carlos', 'Paulo',
+    for (const proibido of [DESCRICAO, 'Pistola', LACRE, 'LAC-', LACRE_ERRADO, JUSTIFICATIVA, 'Embalagem', 'laudo sintetico', 'Clara', 'Carlos', 'Paulo',
       'u-coletor', 'u-central', 'u-perito', 'Caso Ipê', 'Aparelho celular', 'RE-2027']) {
       assert.ok(!ledgerInteiro.includes(proibido), `o ledger contém "${proibido}"`);
     }
@@ -173,18 +173,20 @@ test('DP-7: laudos versionados (texto e hash) para quem verifica; o vestígio tr
     assert.equal((await ler(api, cookies.perito, vestigioId)).laudoVigente, null);
 
     await periciar({ api, elenco }, vestigioId);
-    await executar(api, cookies.perito, vestigioId, { tipo: 'emitirLaudo', conclusao: CONCLUSAO_V2 });
+    await emitirLaudo(api, cookies.perito, vestigioId, LAUDO_PDF_V2);
 
     const resposta = await laudos(cookies.externo);
     assert.equal(resposta.status, 200);
-    assert.deepEqual(resposta.corpo.laudos.map((l) => [l.versao, l.conteudo, l.hashLaudo, l.vigente]), [
-      [1, CONCLUSAO, hashDoLaudo(CONCLUSAO), false],
-      [2, CONCLUSAO_V2, hashDoLaudo(CONCLUSAO_V2), true],
+    const arquivo = (pdf) => ({ nome: 'laudo.pdf', tamanho: pdf.length });
+    assert.deepEqual(resposta.corpo.laudos.map((l) => [l.versao, l.conteudo, l.hashLaudo, l.arquivo, l.vigente]), [
+      [1, null, SHA_DO_LAUDO, arquivo(LAUDO_PDF), false],
+      [2, null, SHA_DO_LAUDO_V2, arquivo(LAUDO_PDF_V2), true],
     ]);
     assert.ok(resposta.corpo.laudos.every((l) => /^\d{4}-\d{2}-\d{2}T.*Z$/.test(l.emitidoEm)));
 
     const vigente = (await ler(api, cookies.administrador, vestigioId)).laudoVigente;
-    assert.deepEqual([vigente.versao, vigente.hashLaudo], [2, hashDoLaudo(CONCLUSAO_V2)]);
+    assert.deepEqual([vigente.versao, vigente.hashLaudo], [2, SHA_DO_LAUDO_V2]);
+    assert.deepEqual(vigente.arquivo, { nome: 'laudo.pdf', tamanho: LAUDO_PDF_V2.length });
     assert.equal('conteudo' in vigente, false, 'o texto do laudo só sai em /laudos');
 
     assert.equal((await laudos(cookies.coletor)).status, 403);
@@ -213,7 +215,7 @@ test('R1: justificativa do rompimento (mín. 10) só no MySQL; reselagem exige P
     assert.ok(!ledgerNoTexto.includes(JUSTIFICATIVA_DA_PERICIA) && !ledgerNoTexto.includes(LACRE), 'RN15: nem a justificativa nem o lacre no ledger');
     const semLaudo = await enviar(api, cookies.perito, vestigioId, { tipo: 'resselar', novoLacre: LACRE_NOVO });
     assert.equal(semLaudo.status, 409, 'EmPericia: ainda sem laudo');
-    await executar(api, cookies.perito, vestigioId, { tipo: 'emitirLaudo', conclusao: CONCLUSAO });
+    await emitirLaudo(api, cookies.perito, vestigioId, LAUDO_PDF);
 
     const guardaBloqueada = await enviar(api, cookies.perito, vestigioId, { tipo: 'transferir', destinoId: id('central') });
     assert.deepEqual([guardaBloqueada.status, guardaBloqueada.corpo.codigo], [409, 'LACRE_ROMPIDO']);
@@ -402,7 +404,7 @@ test('permissões por perfil: cada tipo de evento só passa para os perfis da ma
     const corpos = {
       transferir: { tipo: 'transferir', destinoId: id('central') }, receber: { tipo: 'receber', lacreInformado: LACRE },
       recusar: { tipo: 'recusar', motivos: ['FAV_ILEGIVEL'], detalhamento: JUSTIFICATIVA }, iniciarPericia: { tipo: 'iniciarPericia', justificativa: JUSTIFICATIVA_DA_PERICIA },
-      emitirLaudo: { tipo: 'emitirLaudo', conclusao: CONCLUSAO }, resselar: { tipo: 'resselar', novoLacre: LACRE_NOVO }, armazenar: { tipo: 'armazenar' },
+      emitirLaudo: { tipo: 'emitirLaudo', laudo: descricaoDoLaudo(LAUDO_PDF) }, resselar: { tipo: 'resselar', novoLacre: LACRE_NOVO }, armazenar: { tipo: 'armazenar' },
     };
     const perfilDoBanco = { administrador: 'ADMIN', central: 'CUSTODIA', outraCentral: 'CUSTODIA', coletor: 'COLETOR', perito: 'PERITO', externo: 'EXTERNO' };
     for (const [tipo, acao] of Object.entries(acaoDoTipo)) {
@@ -425,14 +427,14 @@ test('RN08 e custódia: o coletor e a Central não emitem laudo; quem não tem a
     const vestigioId = await cadastrarColetado(api, cookies.coletor);
     await receberNaCentral({ api, elenco }, vestigioId);
     for (const papel of ['coletor', 'central', 'outraCentral', 'administrador', 'externo']) {
-      const resposta = await enviar(api, cookies[papel], vestigioId, { tipo: 'emitirLaudo', conclusao: CONCLUSAO });
+      const resposta = await enviar(api, cookies[papel], vestigioId, { tipo: 'emitirLaudo', laudo: descricaoDoLaudo(LAUDO_PDF) });
       assert.deepEqual([resposta.status, resposta.corpo.codigo], [403, 'ACESSO_NEGADO'], papel);
     }
     const arquivarOutra = await enviar(api, cookies.outraCentral, vestigioId, { tipo: 'armazenar' });
     assert.deepEqual([arquivarOutra.status, arquivarOutra.corpo.codigo], [403, 'NAO_E_CUSTODIANTE']);
     const periciaSemCustodia = await enviar(api, cookies.perito, vestigioId, { tipo: 'iniciarPericia' });
     assert.deepEqual([periciaSemCustodia.status, periciaSemCustodia.corpo.codigo], [403, 'NAO_E_CUSTODIANTE']);
-    const laudoCedo = await enviar(api, cookies.perito, vestigioId, { tipo: 'emitirLaudo', conclusao: CONCLUSAO });
+    const laudoCedo = await enviar(api, cookies.perito, vestigioId, { tipo: 'emitirLaudo', laudo: descricaoDoLaudo(LAUDO_PDF) });
     assert.equal(laudoCedo.status, 403);
   });
 });
@@ -485,19 +487,19 @@ test('RN05/RN13: o laudo é versionado, nunca sobrescreve, e o verificador repro
     await periciar({ api, elenco }, vestigioId);
     const assetRef = api.banco.vestigios.linhas[0].assetRef;
 
-    await executar(api, cookies.perito, vestigioId, { tipo: 'emitirLaudo', conclusao: CONCLUSAO_V2 });
+    await emitirLaudo(api, cookies.perito, vestigioId, LAUDO_PDF_V2);
     const [v1, v2] = api.banco.custodia.laudos;
-    assert.deepEqual([v1.versao, v1.conteudo, v1.laudoAnteriorId], [1, CONCLUSAO, null], 'a versão 1 permanece intacta');
-    assert.deepEqual([v2.versao, v2.conteudo, v2.laudoAnteriorId], [2, CONCLUSAO_V2, v1.id]);
+    assert.deepEqual([v1.versao, v1.conteudo, v1.hashLaudo, v1.laudoAnteriorId], [1, null, SHA_DO_LAUDO, null], 'a versão 1 permanece intacta');
+    assert.deepEqual([v2.versao, v2.conteudo, v2.hashLaudo, v2.laudoAnteriorId], [2, null, SHA_DO_LAUDO_V2, v1.id]);
     assert.equal(v2.hashVestigios, v1.hashVestigios, 'as duas versões estão amarradas ao mesmo vestígio (RN13)');
     const ledger = await ativoNoLedger(api, assetRef);
-    assert.deepEqual([ledger.estado, ledger.laudoVersao, ledger.hashLaudo], ['Periciado', 2, hashDoLaudo(CONCLUSAO_V2)]);
+    assert.deepEqual([ledger.estado, ledger.laudoVersao, ledger.hashLaudo], ['Periciado', 2, SHA_DO_LAUDO_V2]);
     assert.equal((await integridade(api, cookies.administrador, vestigioId)).integro, true);
 
-    // Adulterar o conteúdo do laudo vigente no MySQL é detectado pelo hash que o ledger guarda.
-    v2.conteudo = 'Laudo trocado diretamente no banco.';
+    // Adulterar o hash do laudo vigente no MySQL é detectado pelo hash que o ledger guarda.
+    v2.hashLaudo = 'f'.repeat(64);
     assert.deepEqual((await integridade(api, cookies.administrador, vestigioId)).divergencias, ['LAUDO_DIVERGENTE']);
-    v2.conteudo = CONCLUSAO_V2;
+    v2.hashLaudo = SHA_DO_LAUDO_V2;
     assert.equal((await integridade(api, cookies.administrador, vestigioId)).integro, true);
   });
 });
@@ -521,14 +523,14 @@ test('laudo recusado pelo ledger não confirma nada; a emissão seguinte usa ver
     await executar(api, cookies.perito, vestigioId, { tipo: 'iniciarPericia', justificativa: JUSTIFICATIVA_DA_PERICIA });
 
     recusarOperacoes = true;
-    const { operationId } = await executar(api, cookies.perito, vestigioId, { tipo: 'emitirLaudo', conclusao: CONCLUSAO });
+    const { operationId } = await emitirLaudo(api, cookies.perito, vestigioId, LAUDO_PDF);
     recusarOperacoes = false;
     assert.equal((await api.chamar('GET', `/api/operacoes/${operationId}`, { cookie: cookies.perito })).corpo.estado, 'FALHA');
     assert.equal((await ler(api, cookies.perito, vestigioId)).estado, 'EmPericia');
     assert.deepEqual(api.banco.custodia.laudos.map((l) => [l.versao, l.assinadoEm]), [[1, null]], 'o laudo recusado ficou sem confirmação');
     assert.equal(api.banco.vestigios.linhas[0].lacres[0].situacao, 'ROMPIDO', 'R1: iniciar a perícia rompe o lacre; o laudo recusado não muda isso');
 
-    await executar(api, cookies.perito, vestigioId, { tipo: 'emitirLaudo', conclusao: CONCLUSAO_V2 });
+    await emitirLaudo(api, cookies.perito, vestigioId, LAUDO_PDF_V2);
     assert.deepEqual(api.banco.custodia.laudos.map((l) => [l.versao, Boolean(l.assinadoEm)]), [[1, false], [2, true]]);
     const ledger = await ativoNoLedger(api, api.banco.vestigios.linhas[0].assetRef);
     assert.deepEqual([ledger.estado, ledger.laudoVersao], ['Periciado', 2]);

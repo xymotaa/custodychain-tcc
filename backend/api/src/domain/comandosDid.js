@@ -80,8 +80,11 @@ function montarComandoDeRevogacaoDeCredencial({ issuerDid, credentialId }, relog
   return { type: 'CustodyChainCredentialRevocation', version: 1, ...metadados(relogio), credentialId, issuerDid };
 }
 
-/** VC de permissão do perfil (sem escopo por vestígio: ele entra nas Fatias 3/4), ainda sem `proof`. */
-function montarCredencialDePermissao({ emissorDid, titularDid, perfilCodigo }, { agora = padrao.agora, gerarUuid = padrao.gerarUuid } = {}) {
+/**
+ * VC de permissão do perfil (sem escopo por vestígio: ele entra nas Fatias 3/4), ainda sem `proof`. O `cargo` (já validado por
+ * `cargoParaPerfil`) vai como claim de credentialSubject, assinada pelo admin: o chaincode o impõe e nega quando falta.
+ */
+function montarCredencialDePermissao({ emissorDid, titularDid, perfilCodigo, cargo = null }, { agora = padrao.agora, gerarUuid = padrao.gerarUuid } = {}) {
   const emitidaEm = agora();
   const id = `urn:uuid:${gerarUuid()}`;
   const validaAte = new Date(emitidaEm.getTime() + VALIDADE_VC_MS);
@@ -93,7 +96,7 @@ function montarCredencialDePermissao({ emissorDid, titularDid, perfilCodigo }, {
       issuer: emissorDid,
       issuanceDate: emitidaEm.toISOString(),
       expirationDate: validaAte.toISOString(),
-      credentialSubject: { id: titularDid, perfil: perfilCodigo },
+      credentialSubject: { id: titularDid, perfil: perfilCodigo, ...(cargo ? { cargo } : {}) },
       credentialStatus: { id: `${id}#status`, type: 'CustodyChainLedgerStatusV1' },
     },
     emitidaEm,

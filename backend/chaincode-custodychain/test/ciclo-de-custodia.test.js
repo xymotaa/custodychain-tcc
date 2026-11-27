@@ -249,22 +249,22 @@ test('RN19: a recusa volta ao estado anterior e devolve a custódia a quem remet
   assert.equal(ativo.hashLaudo, HASH_LAUDO, 'a recusa não altera o laudo');
 });
 
-test('RN21: lacre divergente leva a CustodiaComprometida, com o destino como custodiante; dali ainda segue (D2)', async () => {
+test('RN21: lacre divergente (depois da entrada inicial) leva a CustodiaComprometida, com o destino como custodiante; dali ainda segue (D2)', async () => {
   const c = await cenario();
-  const { coletor, central, perito } = c.pessoas;
-  await coletar(c);
-  const remessa = await remeter(c, coletor, central);
-  await receber(c, central, remessa, false);
+  const { central, perito } = c.pessoas;
+  await chegarARecebido(c);
+  await receber(c, perito, await remeter(c, central, perito), false);
   let ativo = await c.ativo();
   assert.equal(ativo.estado, 'CustodiaComprometida');
-  assert.equal(ativo.custodianDid, central.did);
+  assert.equal(ativo.custodianDid, perito.did);
   assert.ok(!('transferenciaPendente' in ativo));
   const historico = JSON.parse(await c.contrato.HistoricoDoAtivo(c.ctx, ASSET_REF));
   assert.equal(historico.at(-1).estadoApos, 'CustodiaComprometida', 'registrada, não revertida silenciosamente');
 
-  const adiante = await remeter(c, central, perito);
-  await recusar(c, perito, adiante);
+  const adiante = await remeter(c, perito, central);
+  await recusar(c, central, adiante);
   assert.equal((await c.ativo()).estado, 'CustodiaComprometida');
+  await receber(c, central, await remeter(c, perito, central));
   await c.enviar(central, 'GUARDA_REGISTRAR', {});
   ativo = await c.ativo();
   assert.equal(ativo.estado, 'Armazenado');
@@ -342,15 +342,15 @@ test('R1: GUARDA_REGISTRAR recusa com o lacre rompido (CC_LACRE_ROMPIDO), e o pe
 
 test('S1: a custódia comprometida não é lavada por uma remessa seguinte com lacre conferido', async () => {
   const c = await cenario();
-  const { coletor, central, perito } = c.pessoas;
-  await coletar(c);
-  await receber(c, central, await remeter(c, coletor, central), false);
+  const { central, perito } = c.pessoas;
+  await chegarARecebido(c);
+  await receber(c, perito, await remeter(c, central, perito), false);
   assert.equal((await c.ativo()).estado, 'CustodiaComprometida');
 
-  await receber(c, perito, await remeter(c, central, perito), true);
+  await receber(c, central, await remeter(c, perito, central), true);
   const ativo = await c.ativo();
   assert.equal(ativo.estado, 'CustodiaComprometida', 'lacre conferido não restaura a custódia');
-  assert.equal(ativo.custodianDid, perito.did);
+  assert.equal(ativo.custodianDid, central.did);
 });
 
 test('RN17: VC revogada ou expirada do signatário bloqueia a operação', async () => {
@@ -560,15 +560,11 @@ test('paridade: os perfis de cada operação são os da matriz de frontend/src/l
     PERICIA_INICIAR: 'iniciarPericia', LACRE_RESSELAR: 'resselar', LAUDO_EMITIR: 'emitirLaudo', GUARDA_REGISTRAR: 'armazenar',
     DESTINACAO_DETERMINAR: 'autorizarDestinacao', DESTINACAO_REVOGAR: 'autorizarDestinacao', DESTINACAO_EXECUTAR: 'executarDestinacao',
   };
-  // O fluxo antigo (solicitar, aprovar, recusar) segue no chaincode para ler o histórico, mas saiu da API, do mock e da matriz.
-  const operacoesDoFluxoAntigo = ['DESTINACAO_SOLICITAR', 'DESTINACAO_APROVAR', 'DESTINACAO_RECUSAR'];
-  assert.deepEqual([...Object.keys(acaoDaOperacao), ...operacoesDoFluxoAntigo].sort(), [...NOMES_DAS_OPERACOES].sort());
+  // O fluxo antigo (solicitar, aprovar, recusar) saiu do chaincode: as operações são CC_OPERACAO_DESCONHECIDA (destinacao.test.js).
+  assert.deepEqual(Object.keys(acaoDaOperacao).sort(), [...NOMES_DAS_OPERACOES].sort());
   for (const [operacao, acao] of Object.entries(acaoDaOperacao)) {
     assert.deepEqual([...OPERACOES[operacao].perfis].sort(), ACOES[acao].map((perfil) => perfilDoBanco[perfil]).sort(), operacao);
   }
-  assert.deepEqual([...OPERACOES.DESTINACAO_SOLICITAR.perfis], ['CUSTODIA']);
-  assert.deepEqual([...OPERACOES.DESTINACAO_APROVAR.perfis].sort(), ['COLETOR', 'EXTERNO']);
-  assert.deepEqual([...OPERACOES.DESTINACAO_RECUSAR.perfis].sort(), ['COLETOR', 'EXTERNO']);
 });
 
 test('o contrato das operações (backend/contracts/operacoes-assinadas.json) é a lista da política', () => {

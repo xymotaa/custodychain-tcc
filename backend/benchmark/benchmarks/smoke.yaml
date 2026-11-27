@@ -1,0 +1,27 @@
+# Autoria: Lucas Barros Mota (2026)
+# Verificação rápida de que a cadeia inteira funciona (5 escritas e 5 leituras, uma por vez). NÃO é medição.
+test:
+  name: smoke
+  description: Smoke do benchmark do CustodyChain (não é medição).
+  workers:
+    number: 1
+  rounds:
+    - label: smoke-escrita
+      txNumber: 5
+      rateControl:
+        type: fixed-load
+        opts:
+          transactionLoad: 1
+      workload:
+        module: workloads/registrar-coleta.js
+    - label: smoke-leitura
+      txNumber: 5
+      rateControl:
+        type: fixed-load
+        opts:
+          transactionLoad: 1
+      workload:
+        module: workloads/ler-ativo.js
+monitors:
+  transaction:
+    - module: ./observadores/gravar-transacoes.js

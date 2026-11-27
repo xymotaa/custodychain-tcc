@@ -20,9 +20,10 @@
   import { criarCarga } from '../lib/ui/carga.svelte.js';
   import { avisar } from '../lib/ui/toast.js';
   import { navegar } from '../lib/router.js';
-  import { relatorioDoProcesso, comprovanteDoVestigio } from '../lib/data/index.js';
+  import { relatorioDoProcesso, comprovanteDoVestigio, suportaDownloadDeLaudo } from '../lib/data/index.js';
+  import { baixarLaudo } from '../lib/ui/baixarLaudo.js';
   import { carregarVestigiosComContexto } from '../lib/data/consultas.js';
-  import { rotuloEvento, formatarUtc, linhasDoTransporte, RESULTADO_DA_VERIFICACAO } from '../lib/format.js';
+  import { rotuloEvento, formatarUtc, formatarTamanho, linhasDoTransporte, RESULTADO_DA_VERIFICACAO } from '../lib/format.js';
   import { sujeitoAVinculo, ROTULO_PROCEDIMENTO } from '../lib/policy.js';
   import { sessao } from '../lib/stores/session.js';
 
@@ -139,7 +140,11 @@
       <Card titulo="Laudo vigente">
         {#if laudoVigente}
           <p class="text-sm">Versão {laudoVigente.versao} · emitido em {formatarUtc(laudoVigente.emitidoEm)}</p>
+          {#if laudoVigente.arquivo}<p class="mt-1 break-all text-xs text-muted">{laudoVigente.arquivo.nome} · {formatarTamanho(laudoVigente.arquivo.tamanho)}</p>{/if}
           <div class="mt-1"><HashDisplay hash={laudoVigente.hashLaudo} completo /></div>
+          {#if laudoVigente.arquivo && suportaDownloadDeLaudo}
+            <div class="nao-imprimir mt-2"><Button icone="file" onclick={() => baixarLaudo(vestigio.id, laudoVigente.versao)}>Baixar laudo</Button></div>
+          {/if}
         {:else}
           <p class="text-sm text-muted">Nenhum laudo emitido.</p>
         {/if}

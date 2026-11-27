@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Autoria: Lucas Barros Mota (2026)
-# Orquestração local do CustodyChain: up | stop | status | seed | deploy-cc | fabric-up | fabric-reset |
+# Orquestração local do CustodyChain: up | stop | status | seed | deploy-cc | bench-preparar | fabric-up | fabric-reset |
 # simular-adulteracao | restaurar-adulteracao | verificar-trilha.
 #
 # Regras de segurança (não negociáveis):
@@ -379,13 +379,14 @@ classificar_consulta_commitada() {
 }
 
 # Implanta ou ATUALIZA o chaincode `custodychain` na rede JÁ EXISTENTE (lifecycle: package, install, approve,
-# commit nas duas orgs). Detecta a definição commitada em $CANAL:
+# commit nas duas orgs). Detecta a definição commitada em $canal (argumento 1; sem ele, $CANAL):
 #   - nenhuma            -> sequência 1;
 #   - mesma versão       -> nada a fazer (código idêntico ao implantado);
 #   - versão diferente   -> UPGRADE: sequência commitada + 1 e versão "<base>-<hash do código>".
 # Não derruba nem recria a rede e não usa filtros globais do Docker. As chaves do ledger (DIDs, VCs, ativos)
 # permanecem: o upgrade troca só o código.
 cmd_deploy_cc() {
+  local canal="${1:-$CANAL}" # o benchmark passa o próprio canal; sem argumento vale CHANNEL_NAME (padrão mychannel)
   local organizacoes="$FABRIC_NETWORK_DIR/organizations/peerOrganizations/org1.example.com"
   [[ -d "$organizacoes" ]] || {
     echo "Material criptográfico não encontrado em $FABRIC_NETWORK_DIR/organizations." >&2
@@ -402,11 +403,11 @@ cmd_deploy_cc() {
     # shellcheck disable=SC1091
     set +u # os scripts do Fabric usam variáveis não definidas
     source scripts/utils.sh && source scripts/envVar.sh && setGlobals 1 >/dev/null
-    peer lifecycle chaincode querycommitted -C "$CANAL" -n "$NOME_CHAINCODE" 2>&1
+    peer lifecycle chaincode querycommitted -C "$canal" -n "$NOME_CHAINCODE" 2>&1
   )" || codigo_da_consulta=$?
   case "$(classificar_consulta_commitada "$codigo_da_consulta" "$confirmado")" in
     erro)
-      echo "Não foi possível consultar a definição commitada de $NOME_CHAINCODE em $CANAL (peer fora do ar, TLS ou canal?)." >&2
+      echo "Não foi possível consultar a definição commitada de $NOME_CHAINCODE em $canal (peer fora do ar, TLS ou canal?)." >&2
       echo "Nada foi implantado. Resposta do peer (início):" >&2
       head -n 5 <<<"$confirmado" | sed 's/^/  /' >&2
       exit 1 ;;
@@ -421,17 +422,17 @@ cmd_deploy_cc() {
     alvo_sequencia=$((${sequencia_commitada:-0} + 1))
   fi
   if [[ "$versao_commitada" == "$alvo_versao" ]]; then
-    echo "O chaincode $NOME_CHAINCODE versão $alvo_versao já está commitado em $CANAL (sequência $sequencia_commitada); nada a fazer."
+    echo "O chaincode $NOME_CHAINCODE versão $alvo_versao já está commitado em $canal (sequência $sequencia_commitada); nada a fazer."
     return
   fi
   if [[ -n "$versao_commitada" ]]; then
-    echo "Atualizando $NOME_CHAINCODE em $CANAL: $versao_commitada (sequência $sequencia_commitada) -> $alvo_versao (sequência $alvo_sequencia)."
+    echo "Atualizando $NOME_CHAINCODE em $canal: $versao_commitada (sequência $sequencia_commitada) -> $alvo_versao (sequência $alvo_sequencia)."
   fi
 
-  ./network.sh deployCC -c "$CANAL" -ccn "$NOME_CHAINCODE" -ccp "$BACKEND/chaincode-custodychain" \
+  ./network.sh deployCC -c "$canal" -ccn "$NOME_CHAINCODE" -ccp "$BACKEND/chaincode-custodychain" \
     -ccl javascript -ccv "$alvo_versao" -ccs "$alvo_sequencia"
   rm -f "$FABRIC_NETWORK_DIR/$NOME_CHAINCODE.tar.gz"
-  echo "Chaincode $NOME_CHAINCODE implantado em $CANAL (versão $alvo_versao, sequência $alvo_sequencia)."
+  echo "Chaincode $NOME_CHAINCODE implantado em $canal (versão $alvo_versao, sequência $alvo_sequencia)."
   echo "Reinicie o gateway se ele estava aberto antes do upgrade: ./custody.sh stop && ./custody.sh up"
 }
 
@@ -664,9 +665,74 @@ exigir_rede_fabric_de_pe() {
   exit 1
 }
 
+# ----------------------------------------------------------------------------------- benchmark (Caliper)
+
+PADRAO_CANAL_BENCHMARK='^bench[a-z0-9-]*$'
+
+# O benchmark escreve SÓ em canal descartável: nome ^bench[a-z0-9-]*$ e nunca mychannel. BENCH_CANAL muda o padrão.
+canal_de_benchmark() {
+  local canal="${BENCH_CANAL:-benchchannel}"
+  if [[ ! "$canal" =~ $PADRAO_CANAL_BENCHMARK || "$canal" == "mychannel" ]]; then
+    echo "BENCH_CANAL inválido: '$canal'. Use um nome que case $PADRAO_CANAL_BENCHMARK (nunca mychannel)." >&2
+    exit 1
+  fi
+  echo "$canal"
+}
+
+# Roda `peer <args>` como Org1 (admin do peer0.org1) em subshell. Usado só para consultas (channel list, querycommitted).
+peer_como_org1() {
+  (
+    cd "$FABRIC_NETWORK_DIR"
+    export FABRIC_CFG_PATH="$FABRIC_NETWORK_DIR/../config"
+    export PATH="$FABRIC_NETWORK_DIR/../bin:$PATH"
+    set +u # os scripts do Fabric usam variáveis não definidas
+    # shellcheck disable=SC1091
+    source scripts/utils.sh && source scripts/envVar.sh && setGlobals 1 >/dev/null
+    peer "$@"
+  )
+}
+
+# Registra em backend/benchmark/gerado/implantacao.json o que está commitado no canal de benchmark (lido do peer).
+gravar_implantacao_do_benchmark() {
+  local canal="$1" saida versao="" sequencia="" pasta="$BACKEND/benchmark/gerado"
+  saida="$(peer_como_org1 lifecycle chaincode querycommitted -C "$canal" -n "$NOME_CHAINCODE" 2>&1)" \
+    || { echo "Não foi possível consultar $NOME_CHAINCODE em $canal depois do deploy." >&2; exit 1; }
+  read -r versao sequencia <<<"$(sed -n 's/^Version: \([^,]*\), Sequence: \([0-9][0-9]*\),.*/\1 \2/p' <<<"$saida")" || true
+  [[ -n "$versao" && -n "$sequencia" ]] || { echo "Resposta inesperada do peer ao ler a definição commitada de $NOME_CHAINCODE em $canal." >&2; exit 1; }
+  mkdir -p "$pasta"
+  printf '{\n  "canal": "%s",\n  "chaincode": "%s",\n  "versao": "%s",\n  "sequencia": %s,\n  "implantadoEm": "%s"\n}\n' \
+    "$canal" "$NOME_CHAINCODE" "$versao" "$sequencia" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$pasta/implantacao.json"
+  echo "Implantação registrada em backend/benchmark/gerado/implantacao.json ($NOME_CHAINCODE $versao, sequência $sequencia, canal $canal)."
+}
+
+# Prepara o canal DE BENCHMARK na rede já de pé: cria o canal se não existir (network.sh createChannel, que não derruba
+# nada), implanta o mesmo pacote do chaincode `custodychain` nele (cmd_deploy_cc com o canal por argumento, sem usar
+# CHANNEL_NAME) e grava gerado/implantacao.json. Não toca em mychannel nem em contêineres.
+cmd_bench_preparar() {
+  local canal canais
+  canal="$(canal_de_benchmark)"
+  if [[ -n "${CC_VERSION:-}" || -n "${CC_SEQUENCE:-}" ]]; then
+    echo "bench-preparar recusado: CC_VERSION/CC_SEQUENCE forçariam uma versão manual. Desfaça-as para o benchmark." >&2
+    exit 1
+  fi
+  exigir_docker
+  exigir_rede_fabric_de_pe
+  canais="$(peer_como_org1 channel list 2>&1)" \
+    || { echo "Não foi possível listar os canais do peer0.org1 (peer fora do ar ou TLS?)." >&2; exit 1; }
+  if grep -qx "$canal" <<<"$canais"; then
+    echo "O canal de benchmark $canal já existe; nada a criar."
+  else
+    echo "Criando o canal de benchmark $canal (o canal de produção e a rede não são alterados)."
+    (cd "$FABRIC_NETWORK_DIR" && ./network.sh createChannel -c "$canal")
+  fi
+  cmd_deploy_cc "$canal"
+  gravar_implantacao_do_benchmark "$canal"
+  echo "Próximo passo: cd backend/benchmark && npm install && npm run preparar"
+}
+
 nao_implementado() { echo "'$1' não implementado nesta fatia." >&2; exit 2; }
 
-uso() { echo "Uso: ./custody.sh {up|stop|status|seed|fabric-up|fabric-reset|deploy-cc|simular-adulteracao <RE>|restaurar-adulteracao <RE>|verificar-trilha|backup}" >&2; exit 1; }
+uso() { echo "Uso: ./custody.sh {up|stop|status|seed|fabric-up|fabric-reset|deploy-cc|bench-preparar|simular-adulteracao <RE>|restaurar-adulteracao <RE>|verificar-trilha|backup}" >&2; exit 1; }
 
 case "${1:-}" in
   up) cmd_up ;;
@@ -674,6 +740,7 @@ case "${1:-}" in
   status) cmd_status ;;
   seed) cmd_seed ;;
   deploy-cc) cmd_deploy_cc ;;
+  bench-preparar) cmd_bench_preparar ;;
   fabric-up) cmd_fabric_up ;;
   fabric-reset) cmd_fabric_reset ;;
   simular-adulteracao) cmd_simular_adulteracao "${2:-}" ;;

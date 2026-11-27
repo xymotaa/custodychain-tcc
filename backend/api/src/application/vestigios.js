@@ -9,7 +9,8 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const { requisicaoInvalida, conflito, ErroAplicacao } = require('../domain/erros');
+const { requisicaoInvalida, conflito, naoEncontrado, ErroAplicacao } = require('../domain/erros');
+const { sha256Hex } = require('../infra/armazemDeAnexos');
 const { exigirPermissao } = require('../domain/permissoes');
 const { perfilParaFrontend } = require('../domain/perfis');
 const { calcularHashDoVestigio } = require('../domain/hashVestigio');
@@ -28,6 +29,10 @@ const {
 } = require('./precondicoes');
 
 const LIMITE_DESCRICAO = 5000;
+const PADRAO_VERSAO_DO_LAUDO = /^[1-9][0-9]{0,3}$/;
+
+/** O cliente recebe só nome e tamanho do arquivo; o sha256 já sai como `hashLaudo`. */
+const arquivoParaApi = (arquivo) => (arquivo ? { nome: arquivo.nome, tamanho: arquivo.tamanho } : null);
 const LIMITE_LACRE = 40;
 const LIMITE_LOCAL_COLETA = 200;
 // Relógios de navegador e servidor não são idênticos: a coleta "agora" não pode virar "futura" por segundos de diferença.
@@ -150,7 +155,9 @@ function criarCasosDeUsoDeVestigios({
     const vigente = await unidade.custodia.buscarLaudoVigente(vestigio.id);
     return {
       ...paraVestigioDaApi(vestigio),
-      laudoVigente: vigente ? { versao: vigente.versao, hashLaudo: vigente.hashLaudo, emitidoEm: vigente.assinadoEm.toISOString() } : null,
+      laudoVigente: vigente
+        ? { versao: vigente.versao, hashLaudo: vigente.hashLaudo, emitidoEm: vigente.assinadoEm.toISOString(), arquivo: arquivoParaApi(vigente.arquivo) }
+        : null,
     };
   }
 
@@ -161,9 +168,37 @@ function criarCasosDeUsoDeVestigios({
     const vestigio = await exigirVestigioVisivel(unidade, ator, id, visibilidade(origem));
     const confirmados = await unidade.custodia.listarLaudosConfirmados(vestigio.id);
     return confirmados.map((laudo, indice) => ({
-      versao: laudo.versao, hashLaudo: laudo.hashLaudo, conteudo: laudo.conteudo,
+      versao: laudo.versao, hashLaudo: laudo.hashLaudo, conteudo: laudo.conteudo, arquivo: arquivoParaApi(laudo.arquivo),
       emitidoEm: laudo.assinadoEm.toISOString(), vigente: indice === confirmados.length - 1,
     }));
+  }
+
+  /**
+   * Download do PDF de uma versão confirmada. Mesma permissão e mesmo vínculo de `listarLaudos`; fora do vínculo é 404 e a
+   * tentativa fica na trilha (CONSULTA_EXTERNA_NEGADA). Todo download concedido, de qualquer perfil, grava LAUDO_BAIXADO (RN14).
+   * O arquivo só é servido se o SHA-256 recalculado agora ainda é o do laudo gravado e ancorado no ledger.
+   */
+  async function baixarArquivoDoLaudo({ ator, id, versao, origem = {} }) {
+    exigirPermissao(ator, 'verificar');
+    const vestigio = await exigirVestigioVisivel(unidade, ator, id, { ...visibilidade(origem), registrarPermitida: false });
+    const laudo = PADRAO_VERSAO_DO_LAUDO.test(String(versao))
+      ? (await unidade.custodia.listarLaudosConfirmados(vestigio.id)).find((candidato) => candidato.versao === Number(versao))
+      : null;
+    // Quem é sujeito a vínculo viu o vestígio: a tentativa que não vira download (404/409) também é uma leitura e fica na trilha.
+    const registrarLeituraSemDownload = () => registrarConsultaExterna(unidade, ator, { entidade: 'vestigio', registroId: id, permitida: true, origem });
+    if (!laudo?.arquivo) {
+      await registrarLeituraSemDownload();
+      throw naoEncontrado('ARQUIVO_DO_LAUDO_INEXISTENTE', 'Esta versão do laudo não tem arquivo para baixar.');
+    }
+    const conteudo = await armazem.ler(laudo.arquivo.sha256);
+    if (conteudo === null || sha256Hex(conteudo) !== laudo.arquivo.sha256) {
+      await registrarLeituraSemDownload();
+      throw conflito('ARQUIVO_DO_LAUDO_ALTERADO', 'O arquivo guardado deste laudo não confere com o hash registrado. Procure o administrador.');
+    }
+    await unidade.auditoria.registrar({
+      ...origem, intervenienteId: ator.id, acao: 'LAUDO_BAIXADO', entidade: 'laudo', registroId: laudo.id,
+    });
+    return { conteudo, nome: laudo.arquivo.nome };
   }
 
   /** Linha do tempo a partir do MySQL; cada item diz se o ledger já confirmou (RF15/RF53). */
@@ -274,7 +309,7 @@ function criarCasosDeUsoDeVestigios({
     return { operationId: envelope.operationId, vestigio: paraVestigioDaApi(vestigio) };
   }
 
-  return { listarProcessos, listarVestigios, obterVestigio, listarLaudos, linhaDoTempo, cadastrarVestigio };
+  return { listarProcessos, listarVestigios, obterVestigio, listarLaudos, baixarArquivoDoLaudo, linhaDoTempo, cadastrarVestigio };
 }
 
 module.exports = { criarCasosDeUsoDeVestigios };

@@ -1,0 +1,35 @@
+# Autoria: Lucas Barros Mota (2026)
+# Latência em laço fechado (1 worker, 1 transação em voo): o aquecimento (fixed-rate, 5 tps, 30 s) é descartado na análise.
+test:
+  name: latencia
+  description: Latência de escrita (COLETA_REGISTRAR) e de leitura (LerAtivo) do chaincode custodychain.
+  workers:
+    number: 1
+  rounds:
+    - label: aquecimento
+      txDuration: 30
+      rateControl:
+        type: fixed-rate
+        opts:
+          tps: 5
+      workload:
+        module: workloads/registrar-coleta.js
+    - label: latencia-escrita
+      txNumber: 300
+      rateControl:
+        type: fixed-load
+        opts:
+          transactionLoad: 1
+      workload:
+        module: workloads/registrar-coleta.js
+    - label: latencia-leitura
+      txNumber: 300
+      rateControl:
+        type: fixed-load
+        opts:
+          transactionLoad: 1
+      workload:
+        module: workloads/ler-ativo.js
+monitors:
+  transaction:
+    - module: ./observadores/gravar-transacoes.js

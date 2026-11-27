@@ -6,6 +6,7 @@
   import Button from '../lib/ui/Button.svelte';
   import Modal from '../lib/ui/Modal.svelte';
   import Textarea from '../lib/ui/Textarea.svelte';
+  import FileInput from '../lib/ui/FileInput.svelte';
   import Select from '../lib/ui/Select.svelte';
   import Input from '../lib/ui/Input.svelte';
   import Skeleton from '../lib/ui/Skeleton.svelte';
@@ -21,13 +22,16 @@
   import Icon from '../lib/ui/Icon.svelte';
   import { criarCarga } from '../lib/ui/carga.svelte.js';
   import { avisar } from '../lib/ui/toast.js';
-  import { obterVestigio, linhaDoTempo, listarLaudos, listarDestinatarios, registrarEvento } from '../lib/data/index.js';
+  import { obterVestigio, linhaDoTempo, listarLaudos, listarDestinatarios, registrarEvento, suportaDownloadDeLaudo } from '../lib/data/index.js';
+  import { sha256DeArquivo } from '../lib/crypto/hash.js';
+  import { baixarLaudo } from '../lib/ui/baixarLaudo.js';
   import { carregarVestigiosComContexto } from '../lib/data/consultas.js';
   import { acoesDaPericia, ESTADOS_DA_PERICIA, PERFIS } from '../lib/policy.js';
   import { sessao } from '../lib/stores/session.js';
-  import { formatarDataHora } from '../lib/format.js';
+  import { formatarDataHora, formatarTamanho } from '../lib/format.js';
 
   const JUSTIFICATIVA_MINIMA = 10;
+  const ASSINATURA_DO_PDF = '%PDF-';
 
   let { params = {} } = $props();
 
@@ -38,6 +42,13 @@
     { chave: 'processoId', rotulo: 'Processo' },
     { chave: 'estado', rotulo: 'Estado' },
     { chave: 'abrir', rotulo: 'Perícia', largura: LARGURA_ACAO },
+  ];
+  const colunasDosLaudos = [
+    { chave: 'versao', rotulo: 'Versão' },
+    { chave: 'emitidoEm', rotulo: 'Emitido em' },
+    { chave: 'arquivo', rotulo: 'Arquivo' },
+    { chave: 'hashLaudo', rotulo: 'SHA-256' },
+    { chave: 'acao', rotulo: 'Laudo', largura: LARGURA_ACAO },
   ];
   const meus = (vestigios) => vestigios.filter((v) => ESTADOS_DA_PERICIA.includes(v.estado) && v.responsavelId === $sessao.id);
 
@@ -95,10 +106,35 @@
   let destinatarios = $state([]);
   let erroForm = $state('');
   let executando = $state(false);
+  // Laudo: o PDF escolhido, a descrição ({ nome, tamanho, sha256 }) e o cálculo do hash em andamento.
+  let arquivoLaudo = $state(null);
+  let laudo = $state(null);
+  let calculando = $state(false);
+
+  /** Só PDF, conferido pelos primeiros bytes (a extensão e o tipo informado pelo navegador não valem). */
+  async function escolherLaudo(escolhido) {
+    arquivoLaudo = escolhido;
+    laudo = null;
+    erroForm = '';
+    if (!escolhido) return;
+    calculando = true;
+    try {
+      if (await escolhido.slice(0, ASSINATURA_DO_PDF.length).text() !== ASSINATURA_DO_PDF) {
+        erroForm = 'O arquivo escolhido não é um PDF.';
+        return;
+      }
+      laudo = { nome: escolhido.name, tamanho: escolhido.size, sha256: await sha256DeArquivo(escolhido) };
+    } catch {
+      erroForm = 'Não foi possível calcular o hash do arquivo.';
+    } finally {
+      calculando = false;
+    }
+  }
 
   async function abrir(acao) {
     acaoAberta = acao;
     texto = destinoId = erroForm = '';
+    arquivoLaudo = laudo = null;
     if (acao === 'devolver') {
       try {
         destinatarios = (await listarDestinatarios()).filter((u) => u.perfil === PERFIS.CENTRAL);
@@ -112,8 +148,9 @@
 
   function comandoDaAcao() {
     if (acaoAberta === 'emitirLaudo') {
-      if (!texto.trim()) return { erro: 'Escreva a conclusão do laudo.' };
-      return { tipo: 'emitirLaudo', conclusao: texto };
+      if (calculando) return { erro: 'Aguarde o cálculo do hash do arquivo.' };
+      if (!laudo) return { erro: 'Escolha o PDF do laudo.' };
+      return { tipo: 'emitirLaudo', laudo, arquivoLaudo };
     }
     if (acaoAberta === 'iniciarPericia') {
       if (texto.trim().length < JUSTIFICATIVA_MINIMA) return { erro: `Justifique o rompimento do lacre (mínimo ${JUSTIFICATIVA_MINIMA} caracteres).` };
@@ -231,27 +268,29 @@
       {/if}
     </Card>
 
-    <Card titulo="Laudos">
+    <Card titulo="Laudos" semPadding={laudos.laudos.length > 0}>
       {#if laudos.laudos.length === 0}
         <EmptyState icone="clipboard-check" titulo="Nenhum laudo emitido" descricao="O laudo aparece aqui depois que o ledger confirmar a emissão." />
       {:else}
-        <ul class="divide-y divide-border border border-border">
-          {#each [...laudos.laudos].reverse() as laudo (laudo.versao)}
-            <li class="p-2">
-              <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span class="text-sm font-semibold">Versão {laudo.versao}</span>
-                {#if laudo.vigente}<span class="text-xs font-semibold text-success">Vigente</span>{/if}
-                <time class="text-xs text-muted" datetime={laudo.emitidoEm}>{formatarDataHora(laudo.emitidoEm)}</time>
-                <button type="button" class="ml-auto text-xs" aria-expanded={laudoAberto === laudo.versao}
-                  onclick={() => (laudoAberto = laudoAberto === laudo.versao ? null : laudo.versao)}>
-                  {laudoAberto === laudo.versao ? 'Ocultar texto' : 'Ver texto'}
-                </button>
-              </div>
-              <div class="mt-1"><HashDisplay hash={laudo.hashLaudo} rotulo="SHA-256" /></div>
-              {#if laudoAberto === laudo.versao}<p class="mt-2 whitespace-pre-wrap break-words border-l-2 border-border pl-2 text-sm">{laudo.conteudo}</p>{/if}
-            </li>
-          {/each}
-        </ul>
+        <DataTable colunas={colunasDosLaudos} linhas={[...laudos.laudos].reverse()} chave="versao" rotuloTabela="Versões do laudo" moldura={false} porPagina={4} alturaDaJanela={false}>
+          {#snippet celula(l, coluna)}
+            {#if coluna.chave === 'versao'}Versão {l.versao}{#if l.vigente} <span class="text-xs font-semibold text-success">Vigente</span>{/if}
+            {:else if coluna.chave === 'emitidoEm'}<time datetime={l.emitidoEm}>{formatarDataHora(l.emitidoEm)}</time>
+            {:else if coluna.chave === 'arquivo'}{#if l.arquivo}{l.arquivo.nome} · {formatarTamanho(l.arquivo.tamanho)}{:else}<span class="text-muted">Texto (laudo antigo)</span>{/if}
+            {:else if coluna.chave === 'hashLaudo'}<HashDisplay hash={l.hashLaudo} />
+            {:else if l.arquivo}
+              {#if suportaDownloadDeLaudo}<Button icone="file" classe="w-full" onclick={() => baixarLaudo(params.id, l.versao)}>Baixar</Button>
+              {:else}<span class="text-xs text-muted">Arquivo não guardado no modo simulado</span>{/if}
+            {:else}
+              <Button variante="secundaria" classe="w-full" aria-expanded={laudoAberto === l.versao} onclick={() => (laudoAberto = laudoAberto === l.versao ? null : l.versao)}>
+                {laudoAberto === l.versao ? 'Ocultar texto' : 'Ver texto'}
+              </Button>
+            {/if}
+          {/snippet}
+        </DataTable>
+        {#each laudos.laudos.filter((l) => !l.arquivo && laudoAberto === l.versao) as antigo (antigo.versao)}
+          <p class="whitespace-pre-wrap break-words border-t border-border p-3 text-sm"><span class="mb-1 block text-xs font-medium text-muted">Texto da versão {antigo.versao}</span>{antigo.conteudo}</p>
+        {/each}
       {/if}
     </Card>
 
@@ -269,8 +308,14 @@
         <p class="text-sm text-muted">Registre o número do novo lacre aplicado depois da perícia. A Central conferirá este número ao receber o vestígio.</p>
         <Input rotulo="Número do novo lacre" maiusculas bind:value={texto} obrigatorio erro={erroForm} autocomplete="off" placeholder="Ex.: LAC-3001" />
       {:else if acaoAberta === 'emitirLaudo'}
-        <p class="text-sm text-muted">O laudo fica registrado com o seu hash. Uma nova versão não apaga a anterior.</p>
-        <Textarea rotulo="Conclusão do laudo" bind:value={texto} obrigatorio erro={erroForm} />
+        <p class="text-sm text-muted">O laudo fica registrado com o hash do PDF. Uma nova versão não apaga a anterior.</p>
+        <FileInput rotulo="Laudo (PDF)" accept="application/pdf" ajuda="O PDF fica no servidor; só o hash dele vai ao ledger." erro={erroForm} onselecionar={escolherLaudo} />
+        {#if calculando}<p class="text-xs text-muted">Calculando o hash…</p>
+        {:else if laudo}
+          <p class="break-all text-xs text-muted">{laudo.nome} ({formatarTamanho(laudo.tamanho)})</p>
+          <HashDisplay hash={laudo.sha256} rotulo="SHA-256" />
+          {#if !suportaDownloadDeLaudo}<p class="text-xs text-muted">Modo simulado: o arquivo não é guardado, só o hash fica registrado.</p>{/if}
+        {/if}
       {:else if acaoAberta === 'devolver'}
         <p class="text-sm text-muted">A Central precisa conferir o lacre para receber o vestígio de volta.</p>
         <Select rotulo="Central de destino" opcoes={destinatarios.map((u) => ({ valor: u.id, rotulo: u.nome }))} bind:value={destinoId} obrigatorio erro={erroForm} />

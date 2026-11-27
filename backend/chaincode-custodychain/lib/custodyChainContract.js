@@ -21,6 +21,9 @@ const { CODIGOS, erroCC } = require('./erros');
 const {
   ESTADOS_DO_VESTIGIO, OPERACOES, operacaoConhecida, validarPayload, aplicarOperacao, PADRAO_ASSET_REF,
 } = require('./politicaDeCustodia');
+const {
+  cargoDaCredencial, cargoBemFormado, validarCargoParaPerfil, exigirCargoDaOperacao, exigirDestinoDoCargo,
+} = require('./regrasDeCargo');
 
 const PREFIXO_DID = 'DID';
 const PREFIXO_CREDENCIAL = 'CRED';
@@ -55,7 +58,7 @@ const LIMITE_OPERACAO = 32768;
 const OPERACOES_PERMITIDAS_EM_VC = new Set([
   'PERICIA_INICIAR', 'PERICIA_RECEBER', 'LACRE_ROMPER', 'LACRE_RESSELAR', 'LAUDO_EMITIR', 'AMOSTRA_FRACIONAR', 'AMOSTRA_UNIFICAR',
   'AMOSTRA_CONSUMIR', 'AMOSTRA_EXAURIR', 'COLETA_REGISTRAR', 'REMESSA_CRIAR', 'REMESSA_RECEBER',
-  'REMESSA_RECUSAR', 'GUARDA_REGISTRAR', 'DESTINACAO_SOLICITAR', 'DESTINACAO_APROVAR', 'DESTINACAO_RECUSAR',
+  'REMESSA_RECUSAR', 'GUARDA_REGISTRAR',
   'DESTINACAO_DETERMINAR', 'DESTINACAO_EXECUTAR', 'DESTINACAO_REVOGAR',
 ]);
 
@@ -68,23 +71,23 @@ const ESCOPO_POR_PERFIL = Object.freeze({
       'AMOSTRA_FRACIONAR', 'AMOSTRA_UNIFICAR', 'AMOSTRA_CONSUMIR', 'AMOSTRA_EXAURIR',
     ],
   },
-  // O Delegado é COLETOR com cargo: o teto do perfil inclui responder à destinação; o cargo e o tipo do procedimento são regra da API.
+  // O Delegado é COLETOR com cargo: o teto do perfil inclui determinar e revogar destinação; o cargo da VC (regrasDeCargo.js) fecha a regra.
   COLETOR: {
     metodoDid: 'did:legal:delegate', exigeAtivo: false,
-    operacoes: ['COLETA_REGISTRAR', 'REMESSA_CRIAR', 'DESTINACAO_APROVAR', 'DESTINACAO_RECUSAR', 'DESTINACAO_DETERMINAR', 'DESTINACAO_REVOGAR'],
+    operacoes: ['COLETA_REGISTRAR', 'REMESSA_CRIAR', 'DESTINACAO_DETERMINAR', 'DESTINACAO_REVOGAR'],
   },
   CUSTODIA: {
     metodoDid: 'did:legal:custodian', exigeAtivo: true,
-    operacoes: ['REMESSA_CRIAR', 'REMESSA_RECEBER', 'REMESSA_RECUSAR', 'GUARDA_REGISTRAR', 'DESTINACAO_SOLICITAR', 'DESTINACAO_EXECUTAR'],
+    operacoes: ['REMESSA_CRIAR', 'REMESSA_RECEBER', 'REMESSA_RECUSAR', 'GUARDA_REGISTRAR', 'DESTINACAO_EXECUTAR'],
   },
   // RN20: "credencial de magistrado" = VC de permissão cujo titular tem o método did:legal do perfil que a matriz
-  // autoriza a aprovar a destinação: o EXTERNO (did:legal:judge) e o COLETOR (did:legal:delegate, o Delegado). O ADMIN não aprova destinação.
+  // autoriza a determinar a destinação: o EXTERNO (did:legal:judge) e o COLETOR (did:legal:delegate, o Delegado). O ADMIN não a determina.
   ADMIN: { metodoDid: 'did:legal:admin', exigeAtivo: false, operacoes: [] }, // o administrador só gere perfis e audita: não pratica atos de custódia
-  // O EXTERNO também registra a coleta e encaminha o vestígio (Ministério Público, cargo conferido pela API): sem REMESSA_CRIAR o ativo
-  // ficaria preso com o custodiante inicial.
+  // O EXTERNO também registra a coleta e encaminha o vestígio (só o cargo Ministério Público, conferido pela VC): sem REMESSA_CRIAR
+  // o ativo ficaria preso com o custodiante inicial.
   EXTERNO: {
     metodoDid: 'did:legal:judge', exigeAtivo: false,
-    operacoes: ['COLETA_REGISTRAR', 'REMESSA_CRIAR', 'DESTINACAO_APROVAR', 'DESTINACAO_RECUSAR', 'DESTINACAO_DETERMINAR', 'DESTINACAO_REVOGAR'],
+    operacoes: ['COLETA_REGISTRAR', 'REMESSA_CRIAR', 'DESTINACAO_DETERMINAR', 'DESTINACAO_REVOGAR'],
   },
 });
 
@@ -493,6 +496,7 @@ class CustodyChainContract extends Contract {
       throw erroCC(CODIGOS.ESTADO_INVALIDO, 'DID titular não está ativo para receber VC de permissão.');
     }
     this._validarEscopoCredencial(credencial.credentialSubject, titular);
+    validarCargoParaPerfil(credencial.credentialSubject.perfil, credencial.credentialSubject.cargo);
 
     const subject = credencial.credentialSubject;
     await this._gravar(ctx, chave, {
@@ -502,6 +506,7 @@ class CustodyChainContract extends Contract {
       did: subject.id,
       didEmissor: credencial.issuer,
       perfil: subject.perfil,
+      ...(subject.cargo === undefined ? {} : { cargo: subject.cargo }),
       processoId: subject.authorization?.processoId || null,
       assetId: subject.authorization?.assetId || null,
       operacoes: subject.authorization?.operations || [],
@@ -654,13 +659,13 @@ class CustodyChainContract extends Contract {
   async _prepararEfeito(ctx, operacao, signatario, txId) {
     const nome = operacao.operation;
     const payload = validarPayload(nome, operacao.payload);
-    await this._exigirPermissaoDaOperacao(ctx, operacao, signatario);
+    const { cargo } = await this._exigirPermissaoDaOperacao(ctx, operacao, signatario);
     if (nome === 'COLETA_REGISTRAR') return this._prepararColeta(ctx, operacao, payload, txId);
     const ativo = await this._obterAtivo(ctx, payload.assetRef);
     const proximo = aplicarOperacao({
-      nomeDaOperacao: nome, payload, ativo, signerDid: operacao.signerDid, operationId: operacao.operationId,
+      nomeDaOperacao: nome, payload, ativo, signerDid: operacao.signerDid, operationId: operacao.operationId, signerCargo: cargo,
     });
-    if (nome === 'REMESSA_CRIAR') await this._exigirDestinoApto(ctx, payload);
+    if (nome === 'REMESSA_CRIAR') await this._exigirDestinoApto(ctx, payload, cargo);
     return proximo;
   }
 
@@ -702,7 +707,10 @@ class CustodyChainContract extends Contract {
     });
   }
 
-  /** RN17: a VC do signatário existe, é dele, tem perfil permitido para a operação e método de DID coerente. */
+  /**
+   * RN17: a VC do signatário existe, é dele, tem perfil permitido para a operação e método de DID coerente. O cargo da VC
+   * (fail-closed: ausente nega o que depende de cargo) é conferido aqui; devolve `{ perfil, cargo }` (o efeito usa o cargo).
+   */
   async _exigirPermissaoDaOperacao(ctx, operacao, signatario) {
     const credencial = await this._lerEstado(ctx, ctx.stub.createCompositeKey(PREFIXO_CREDENCIAL, [operacao.payload.credencialId]));
     const regra = credencial ? ESCOPO_POR_PERFIL[credencial.perfil] : undefined;
@@ -712,6 +720,9 @@ class CustodyChainContract extends Contract {
       throw erroCC(CODIGOS.NAO_AUTORIZADO, `O signatário não possui permissão vigente para ${operacao.operation}.`);
     }
     this._exigirCredencialVigente(ctx, credencial);
+    const cargo = cargoDaCredencial(credencial);
+    exigirCargoDaOperacao(operacao.operation, credencial.perfil, cargo);
+    return { perfil: credencial.perfil, cargo };
   }
 
   _exigirCredencialVigente(ctx, credencial, codigo = CODIGOS.CREDENCIAL_INVALIDA) {
@@ -721,8 +732,11 @@ class CustodyChainContract extends Contract {
     }
   }
 
-  /** O destinatário precisa ser um DID ativo com VC vigente de perfil que recebe (RN17 também vale para quem recebe). */
-  async _exigirDestinoApto(ctx, payload) {
+  /**
+   * O destinatário precisa ser um DID ativo com VC vigente de perfil que recebe (RN17 também vale para quem recebe). Delegado e MP só
+   * enviam a perfil CUSTODIA; o perfil do destino sai da VC dele, já conferida como do DID informado e com método de DID coerente.
+   */
+  async _exigirDestinoApto(ctx, payload, cargoDoRemetente) {
     const credencial = await this._lerEstado(ctx, ctx.stub.createCompositeKey(PREFIXO_CREDENCIAL, [payload.destinoCredencialId]));
     const regra = credencial ? ESCOPO_POR_PERFIL[credencial.perfil] : undefined;
     const destino = await this._lerEstado(ctx, ctx.stub.createCompositeKey(PREFIXO_DID, [payload.destinoDid]));
@@ -732,6 +746,7 @@ class CustodyChainContract extends Contract {
       && !(credencial.operacoes?.length > 0 && !credencial.operacoes.includes('REMESSA_RECEBER'));
     if (!apto) throw erroCC(CODIGOS.DESTINO_INVALIDO, 'O destinatário não possui permissão para receber remessas.');
     this._exigirCredencialVigente(ctx, credencial, CODIGOS.DESTINO_INVALIDO);
+    exigirDestinoDoCargo(cargoDoRemetente, credencial.perfil);
   }
 
   async _obterAtivo(ctx, assetRef) {
@@ -1080,6 +1095,7 @@ class CustodyChainContract extends Contract {
       && ehObjetoSimples(subject)
       && typeof subject.id === 'string' && PADRAO_DID.test(subject.id)
       && typeof subject.perfil === 'string' && /^[A-Z_]{3,20}$/.test(subject.perfil)
+      && cargoBemFormado(subject.cargo)
       && this._escopoBemFormado(subject.authorization)
       && ehObjetoSimples(status)
       && status.id === `${credencial.id}#status` && status.type === 'CustodyChainLedgerStatusV1'

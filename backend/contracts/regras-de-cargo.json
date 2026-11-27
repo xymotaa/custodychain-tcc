@@ -1,0 +1,19 @@
+{
+  "descricao": "Regras de cargo que o chaincode custodychain impoe (o cargo e a claim `cargo` da VC de permissao, assinada pelo admin). Fonte unica: o chaincode (lib/regrasDeCargo.js) e a API (domain/cargos.js, domain/destinacao.js) mantem copias e os testes as comparam com este arquivo.",
+  "cargosPorPerfil": {
+    "EXTERNO": { "obrigatorio": true, "validos": ["JUIZ", "MINISTERIO_PUBLICO", "ADVOGADO"] },
+    "COLETOR": { "obrigatorio": false, "validos": ["DELEGADO"] }
+  },
+  "cargosPorOperacao": {
+    "COLETA_REGISTRAR": { "EXTERNO": ["MINISTERIO_PUBLICO"] },
+    "REMESSA_CRIAR": { "EXTERNO": ["MINISTERIO_PUBLICO"] },
+    "DESTINACAO_DETERMINAR": { "EXTERNO": ["JUIZ"], "COLETOR": ["DELEGADO"] },
+    "DESTINACAO_REVOGAR": { "EXTERNO": ["JUIZ"], "COLETOR": ["DELEGADO"] }
+  },
+  "tiposQueODelegadoDetermina": ["DEVOLUCAO_INTERESSADO"],
+  "tiposDeGuarda": ["DEPOSITO", "GUARDA_CONTRAPROVA"],
+  "perfisDeDestinoPorCargoRemetente": {
+    "DELEGADO": ["CUSTODIA"],
+    "MINISTERIO_PUBLICO": ["CUSTODIA"]
+  }
+}

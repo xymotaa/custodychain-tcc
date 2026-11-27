@@ -47,17 +47,19 @@ async function chamar(metodo, caminho, corpo, { binario = false } = {}) {
   } catch {
     // Corpo não-JSON (ex.: página de erro do proxy): trata como resposta sem detalhes.
   }
-  if (!resposta.ok) {
-    const erro = new Error(resposta.status === 401 && json?.codigo === 'CREDENCIAIS_INVALIDAS'
-      ? MENSAGEM_CREDENCIAIS
-      : json?.mensagem ?? 'Falha ao processar a solicitação.');
-    erro.status = resposta.status;
-    erro.codigo = json?.codigo;
-    // Sessão perdida no servidor (reinício da API, expiração, handle da wallet): volta ao login.
-    if (resposta.status === 401 && json?.codigo === 'SESSAO_INVALIDA') limparSessao();
-    throw erro;
-  }
+  if (!resposta.ok) throw erroDaResposta(resposta, json);
   return json;
+}
+
+function erroDaResposta(resposta, json) {
+  const erro = new Error(resposta.status === 401 && json?.codigo === 'CREDENCIAIS_INVALIDAS'
+    ? MENSAGEM_CREDENCIAIS
+    : json?.mensagem ?? 'Falha ao processar a solicitação.');
+  erro.status = resposta.status;
+  erro.codigo = json?.codigo;
+  // Sessão perdida no servidor (reinício da API, expiração, handle da wallet): volta ao login.
+  if (resposta.status === 401 && json?.codigo === 'SESSAO_INVALIDA') limparSessao();
+  return erro;
 }
 
 export async function login({ login: nomeLogin, senha }) {
@@ -190,10 +192,36 @@ export async function linhaDoTempo(vestigioId) {
   return (await chamar('GET', `${doVestigio(vestigioId)}/linha-do-tempo`)).eventos;
 }
 
-/** C4: versões do laudo (texto e hash), da mais antiga à mais nova; a vigente vem marcada. */
+/** C4: versões do laudo (arquivo e hash; texto só nos laudos antigos), da mais antiga à mais nova; a vigente vem marcada. */
 export async function listarLaudos(vestigioId) {
   const { laudos } = await chamar('GET', `${doVestigio(vestigioId)}/laudos`);
   return { laudos, geradoEm: new Date().toISOString(), simulado: false };
+}
+
+/**
+ * Download do PDF de uma versão do laudo. O servidor recalcula o hash antes de servir (409 se o arquivo guardado foi alterado) e
+ * registra o download na trilha. Devolve o Blob e o nome sugerido para salvar.
+ */
+export async function baixarArquivoDoLaudo(vestigioId, versao) {
+  let resposta;
+  try {
+    resposta = await chamarFetch(`${BASE_API}${doVestigio(vestigioId)}/laudos/${encodeURIComponent(versao)}/arquivo`, {
+      method: 'GET', credentials: 'same-origin',
+    });
+  } catch {
+    throw new Error('Não foi possível falar com o servidor. Tente novamente.');
+  }
+  if (!resposta.ok) {
+    let json = null;
+    try {
+      json = JSON.parse(await resposta.text());
+    } catch {
+      // Corpo não-JSON: erro sem detalhes.
+    }
+    throw erroDaResposta(resposta, json);
+  }
+  const nome = /filename="([^"]+)"/.exec(resposta.headers?.get('content-disposition') ?? '')?.[1] ?? `laudo-v${versao}.pdf`;
+  return { blob: await resposta.blob(), nome };
 }
 
 /** As partes de um comprovante, lidas da API (a composição é de relatorios.js, igual à do mock). */
@@ -253,10 +281,11 @@ export async function listarDestinatarios() {
  * Transferir, receber, recusar, iniciar perícia, emitir laudo, armazenar e a destinação final (em três atos: determinar,
  * executar, revogar). A API responde 202 e o servidor publica no ledger; aqui esperamos a confirmação (o 202 não aparece para as
  * telas) e devolvemos o estado novo em `para`, como o mock. Envia só o que a tela informou: o servidor recusa parâmetros que não
- * conhece. Ao determinar, `arquivoAnexo` (a decisão) é enviado antes; ao executar, `arquivoRecibo` (opcional), se houver recibo.
+ * conhece. Ao determinar, `arquivoAnexo` (a decisão) é enviado antes; ao executar, `arquivoRecibo` (opcional), se houver recibo; ao emitir o
+ * laudo, `arquivoLaudo` (o PDF).
  * O servidor recalcula o SHA-256 de cada arquivo.
  */
-export async function registrarEvento({ vestigioId, tipo, arquivoAnexo, arquivoRecibo, ...parametros }) {
+export async function registrarEvento({ vestigioId, tipo, arquivoAnexo, arquivoRecibo, arquivoLaudo, ...parametros }) {
   if (tipo === 'determinarDestinacao') {
     if (!arquivoAnexo || !parametros.anexo) throw new Error('A decisão não está disponível para envio. Selecione-a novamente.');
     await enviarAnexo(parametros.anexo.sha256, arquivoAnexo);
@@ -264,6 +293,10 @@ export async function registrarEvento({ vestigioId, tipo, arquivoAnexo, arquivoR
   if (tipo === 'executarDestinacao' && parametros.recibo) {
     if (!arquivoRecibo) throw new Error('O recibo não está disponível para envio. Selecione-o novamente.');
     await enviarAnexo(parametros.recibo.sha256, arquivoRecibo);
+  }
+  if (tipo === 'emitirLaudo') {
+    if (!arquivoLaudo || !parametros.laudo) throw new Error('O PDF do laudo não está disponível para envio. Selecione-o novamente.');
+    await enviarAnexo(parametros.laudo.sha256, arquivoLaudo);
   }
   const { operationId } = await chamar('POST', `${doVestigio(vestigioId)}/eventos`, { tipo, ...parametros });
   await aguardarOperacao(operationId);

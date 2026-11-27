@@ -17,7 +17,6 @@
     ['justificativa', 'Justificativa'],
     ['lacreEsperado', 'Lacre registrado'],
     ['lacreInformado', 'Lacre conferido'],
-    ['conclusao', 'Conclusão'],
     ['autorizacao', 'Autorização'],
   ];
 

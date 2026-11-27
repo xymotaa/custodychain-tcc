@@ -13,3 +13,7 @@ backend/**/storage/
 *.dump
 backups/
 node_modules/
+# Benchmark (Caliper): identidades sintéticas, config gerada, resultados brutos e logs (docs/medicoes/ é versionado).
+backend/benchmark/gerado/
+backend/benchmark/resultados/
+backend/benchmark/log/

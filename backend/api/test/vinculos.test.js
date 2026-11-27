@@ -132,7 +132,9 @@ test('permissão: só o ADMIN gere vínculos (403 ACESSO_NEGADO) e quem não ent
     assert.equal((await listar(api, undefined, elenco.id('juiz'))).status, 401);
     for (const papel of ['perito', 'mp', 'defesa']) {
       const status = (await enviarDocumento(api, elenco.cookies[papel])).status;
-      assert.equal(status, papel === 'mp' ? 201 : 403, `${papel}: só quem cadastra, executa, determina ou gere vínculos envia arquivos`);
+      // 201 no primeiro envio e 200 quando o arquivo (mesmo conteúdo) já existe.
+      assert.equal([200, 201].includes(status), papel !== 'defesa', `${papel} (${status}): só quem cadastra, executa, determina, emite laudo ou gere vínculos envia arquivos`);
+      if (papel === 'defesa') assert.equal(status, 403);
     }
   });
 });

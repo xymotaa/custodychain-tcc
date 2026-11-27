@@ -4,9 +4,18 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const { comPilha, usuarioPronto, entradaDe, cadastrar, LACRE } = require('./cenarioDeVestigios');
 
-const CONCLUSAO = 'Sem indícios de adulteração do material examinado.';
+/** PDF mínimo: o armazém só confere os magic bytes `%PDF-`. */
+const pdfDeTeste = (rotulo) => Buffer.from(`%PDF-1.4\n% ${rotulo}\n%%EOF\n`, 'latin1');
+const LAUDO_PDF = pdfDeTeste('laudo sintetico v1');
+const LAUDO_PDF_V2 = pdfDeTeste('laudo sintetico v2, retificado');
+const sha256DoPdf = (conteudo) => crypto.createHash('sha256').update(conteudo).digest('hex');
+const descricaoDoLaudo = (conteudo, nome = 'laudo.pdf') => ({ nome, tamanho: conteudo.length, sha256: sha256DoPdf(conteudo) });
+const enviarArquivoDoLaudo = (api, cookie, conteudo) => api.chamar('PUT', `/api/anexos/${sha256DoPdf(conteudo)}`, {
+  bruto: conteudo, tipo: 'application/octet-stream', cookie,
+});
 const JUSTIFICATIVA_DA_PERICIA = 'Rompimento necessário para o exame do material.';
 const LACRE_NOVO = 'LAC-NOVO-88';
 
@@ -53,14 +62,21 @@ async function receberNaCentral({ api, elenco }, vestigioId, lacre = LACRE) {
   await executar(api, cookies.central, vestigioId, { tipo: 'receber', lacreInformado: lacre });
 }
 
+/** Envia o PDF ao armazém e emite o laudo; devolve o corpo do 202 (a outbox já publicou). */
+async function emitirLaudo(api, cookie, vestigioId, conteudo = LAUDO_PDF) {
+  const envio = await enviarArquivoDoLaudo(api, cookie, conteudo);
+  assert.ok(envio.status === 200 || envio.status === 201, `envio do laudo: ${envio.texto}`);
+  return executar(api, cookie, vestigioId, { tipo: 'emitirLaudo', laudo: descricaoDoLaudo(conteudo) });
+}
+
 /** ... -> Recebido (Perito) -> EmPericia -> Periciado. */
-async function periciar({ api, elenco }, vestigioId, conclusao = CONCLUSAO) {
+async function periciar({ api, elenco }, vestigioId, laudo = LAUDO_PDF) {
   const { cookies, id } = elenco;
   await receberNaCentral({ api, elenco }, vestigioId);
   await executar(api, cookies.central, vestigioId, { tipo: 'transferir', destinoId: id('perito') });
   await executar(api, cookies.perito, vestigioId, { tipo: 'receber', lacreInformado: LACRE });
   await executar(api, cookies.perito, vestigioId, { tipo: 'iniciarPericia', justificativa: JUSTIFICATIVA_DA_PERICIA });
-  await executar(api, cookies.perito, vestigioId, { tipo: 'emitirLaudo', conclusao });
+  await emitirLaudo(api, cookies.perito, vestigioId, laudo);
 }
 
 /** R1: depois do laudo o lacre está rompido; o Perito reseala antes de devolver o vestígio à Central. */
@@ -70,5 +86,5 @@ const resselar = ({ api, elenco }, vestigioId, novoLacre = LACRE_NOVO) =>
 const comElenco = (opcoes, corpo) => comPilha(opcoes, async (api) => corpo({ api, elenco: await montarElenco(api) }));
 
 module.exports = {
-  CONCLUSAO, JUSTIFICATIVA_DA_PERICIA, LACRE_NOVO, resselar, PESSOAS, montarElenco, enviar, ler, integridade, linhaDoTempo, executar, cadastrarColetado, receberNaCentral, periciar, comElenco,
+  LAUDO_PDF, LAUDO_PDF_V2, pdfDeTeste, sha256DoPdf, descricaoDoLaudo, enviarArquivoDoLaudo, emitirLaudo, JUSTIFICATIVA_DA_PERICIA, LACRE_NOVO, resselar, PESSOAS, montarElenco, enviar, ler, integridade, linhaDoTempo, executar, cadastrarColetado, receberNaCentral, periciar, comElenco,
 };

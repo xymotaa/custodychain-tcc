@@ -32,7 +32,7 @@ test('comprovante: hash, carimbo, txId e bloco por evento, resultado do verifica
 
 test('comprovante: do laudo só a versão vigente, o hash e o instante; nunca o texto', () => {
   const { laudoVigente } = montarComprovante(PARTES);
-  assert.deepEqual(laudoVigente, { versao: 2, hashLaudo: 'd'.repeat(64), emitidoEm: '2026-10-03T10:00:00.000Z' });
+  assert.deepEqual(laudoVigente, { versao: 2, hashLaudo: 'd'.repeat(64), emitidoEm: '2026-10-03T10:00:00.000Z', arquivo: null });
   assert.ok(!JSON.stringify(montarComprovante(PARTES)).includes('sigiloso'));
   assert.equal(montarComprovante({ ...PARTES, laudos: [] }).laudoVigente, null);
 });

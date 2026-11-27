@@ -160,6 +160,25 @@ function definirContratoDeCustodia({ test, criarAmbiente }) {
     assert.equal(await unidade.custodia.buscarUltimaPericia(b.id), null);
   }));
 
+  test('laudo em PDF: o anexo LAUDO liga o arquivo ao laudo (conteúdo nulo) e nunca vira o anexo do cadastro do vestígio', () => comAmbiente(async (unidade) => {
+    const c = await cenario(unidade);
+    assert.equal((await unidade.vestigios.buscarPorId(c.id)).anexo, null);
+    const periciaId = await unidade.custodia.inserirPericiaEmExecucao({ vestigioId: c.id, processoId: c.processoId, peritoId: c.perito, em: AGORA });
+    const sha256 = crypto.randomBytes(32).toString('hex');
+    const anexoPdfId = await unidade.vestigios.inserirAnexo({
+      vestigioId: c.id, tipo: 'LAUDO', nomeArquivo: 'laudo.pdf', caminhoRelativo: sha256, hashSha256: sha256, tamanhoBytes: 2048, enviadoPorId: c.perito,
+    });
+    const laudoId = await unidade.custodia.inserirLaudo({
+      periciaId, numero: `LD-${unico()}`.slice(0, 40), versao: 1, laudoAnteriorId: null, anexoPdfId, hashLaudo: sha256, hashVestigios: 'c'.repeat(64),
+    });
+    await unidade.custodia.confirmarLaudo({ id: laudoId, assinadoPorId: c.perito, em: DEPOIS });
+
+    const vigente = await unidade.custodia.buscarLaudoVigente(c.id);
+    assert.deepEqual([vigente.conteudo, vigente.arquivo], [null, { id: anexoPdfId, nome: 'laudo.pdf', tamanho: 2048, sha256 }]);
+    assert.deepEqual((await unidade.custodia.listarLaudosConfirmados(c.id)).map((l) => l.arquivo?.sha256), [sha256]);
+    assert.equal((await unidade.vestigios.buscarPorId(c.id)).anexo, null, 'o PDF do laudo não é o anexo do cadastro (senão o hashVestigio mudaria)');
+  }));
+
   test('armazenamento e rompimento do lacre: gravados na TX2; só o lacre intacto é rompido, uma vez', () => comAmbiente(async (unidade) => {
     const c = await cenario(unidade);
     assert.equal(await unidade.custodia.buscarArmazenamentoAtual(c.id), null);

@@ -11,7 +11,7 @@ const {
 } = require('../suporte-teste/elencoDeAcesso');
 const { entradaDe, cadastrar } = require('../suporte-teste/cenarioDeVestigios');
 
-const ROTAS_DO_VESTIGIO = ['', '/laudos', '/linha-do-tempo', '/integridade', '/pacote-verificacao'];
+const ROTAS_DO_VESTIGIO = ['', '/laudos', '/laudos/1/arquivo', '/linha-do-tempo', '/integridade', '/pacote-verificacao'];
 const SUJEITOS = ['juiz', 'mp', 'defesa', 'delegado'];
 const SEM_VINCULO_ALGUM = ['agente', 'central', 'perito', 'administrador'];
 

@@ -363,7 +363,7 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
   function paraVestigio(v) {
     if (!v) return null;
     const responsavel = usuarios.get(v.custodianteId ?? v.criadorId);
-    const anexo = v.anexos.find((a) => !['AUTORIZACAO', 'RECIBO'].includes(a.tipo));
+    const anexo = v.anexos.find((a) => !['AUTORIZACAO', 'RECIBO', 'LAUDO'].includes(a.tipo));
     const decisao = descartes.filter((d) => d.vestigioId === v.id && ['SOLICITADA', 'APROVADA', 'DETERMINADA', 'EXECUTADA'].includes(d.situacao)).at(-1);
     const anexoDaDecisao = decisao && v.anexos.find((a) => a.id === decisao.autorizacaoAnexoId);
     const anexoDoRecibo = decisao?.reciboAnexoId ? v.anexos.find((a) => a.id === decisao.reciboAnexoId) : null;
@@ -400,6 +400,12 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
     };
   }
 
+
+  /** Mesma junção do SQL (LEFT JOIN anexo ON anexo.id = laudo.anexo_pdf_id). */
+  const arquivoDoLaudo = (laudo) => {
+    const anexo = laudo.anexoPdfId ? linhasDeVestigio.flatMap((v) => v.anexos).find((a) => a.id === laudo.anexoPdfId) : null;
+    return anexo ? { id: anexo.id, nome: anexo.nomeArquivo, tamanho: anexo.tamanhoBytes, sha256: anexo.hashSha256 } : null;
+  };
 
   const custodia = {
     movimentacoes, pericias, laudos, armazenamentos, descartes,
@@ -545,12 +551,15 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
       return laudos
         .filter((l) => l.assinadoEm && pericias.find((p) => p.id === l.periciaId).vestigioId === String(vestigioId))
         .sort((a, b) => a.versao - b.versao)
-        .map((l) => ({ id: l.id, numero: l.numero, versao: l.versao, conteudo: l.conteudo, hashLaudo: l.hashLaudo, hashVestigios: l.hashVestigios, assinadoEm: l.assinadoEm }));
+        .map((l) => ({
+          id: l.id, numero: l.numero, versao: l.versao, conteudo: l.conteudo, hashLaudo: l.hashLaudo, hashVestigios: l.hashVestigios,
+          assinadoEm: l.assinadoEm, arquivo: arquivoDoLaudo(l),
+        }));
     },
-    async inserirLaudo({ periciaId, numero, versao, laudoAnteriorId, conteudo, hashLaudo, hashVestigios }) {
+    async inserirLaudo({ periciaId, numero, versao, laudoAnteriorId, conteudo = null, anexoPdfId = null, hashLaudo, hashVestigios }) {
       if (laudos.some((l) => l.numero === numero && l.versao === versao)) throw duplicado("Duplicate entry for key 'laudo.uq_laudo_numero_versao'");
       const id = String(proximo.laudo++);
-      laudos.push({ id, periciaId: String(periciaId), numero, versao, laudoAnteriorId, conteudo, hashLaudo, hashVestigios, assinadoPorId: null, assinadoEm: null });
+      laudos.push({ id, periciaId: String(periciaId), numero, versao, laudoAnteriorId, conteudo, anexoPdfId: anexoPdfId === null ? null : String(anexoPdfId), hashLaudo, hashVestigios, assinadoPorId: null, assinadoEm: null });
       return id;
     },
     async confirmarLaudo({ id, assinadoPorId, em }) {

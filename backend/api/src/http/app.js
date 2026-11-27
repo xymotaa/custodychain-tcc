@@ -7,6 +7,7 @@
 const express = require('express');
 const { ErroAplicacao, trocaDeSenhaObrigatoria, servicoIndisponivel } = require('../domain/erros');
 const { ErroDeServico } = require('../infra/clienteDeServico');
+const { nomeSeguroDeArquivo } = require('../domain/nomeDeArquivo');
 
 const NOME_COOKIE = 'cc_sessao';
 const CAMINHO_COOKIE = '/api';
@@ -193,6 +194,19 @@ function criarApp({
     // DP-7: o texto do laudo só sai para os perfis de verificar (o Coletor não lê).
     app.get('/api/vestigios/:id/laudos', autenticada(), rota(async (req, res) => {
       res.json({ laudos: await casosDeUsoDeVestigios.listarLaudos({ ator: req.contexto.ator, id: req.params.id, origem: req.contexto.origem }) });
+    }));
+
+    // Download do PDF do laudo: attachment com CSP sandbox, para o navegador nunca renderizar o arquivo na origem da API.
+    app.get('/api/vestigios/:id/laudos/:versao/arquivo', autenticada(), rota(async (req, res) => {
+      const { conteudo, nome } = await casosDeUsoDeVestigios.baixarArquivoDoLaudo({
+        ator: req.contexto.ator, id: req.params.id, versao: req.params.versao, origem: req.contexto.origem,
+      });
+      const nomeSeguro = nomeSeguroDeArquivo(nome);
+      res.set({
+        'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${/\.pdf$/i.test(nomeSeguro) ? nomeSeguro : `${nomeSeguro}.pdf`}"`,
+        'Content-Length': String(conteudo.length), 'Content-Security-Policy': 'sandbox',
+      });
+      res.send(conteudo);
     }));
 
     app.get('/api/vestigios/:id/linha-do-tempo', autenticada(), rota(async (req, res) => {

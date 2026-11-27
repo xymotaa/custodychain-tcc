@@ -95,6 +95,12 @@ function exigirCargoQueDetermina(base, vestigio, ator, tipoDestinacao) {
   exigir(decisao.permitido, decisao.mensagem);
 }
 
+const PADRAO_SHA256 = /^[0-9a-f]{64}$/;
+
+/** `{ nome, tamanho, sha256 }` bem formado (mesma conferência do servidor para um anexo). */
+const descricaoDeArquivoValida = (arquivo) => Boolean(arquivo) && PADRAO_SHA256.test(arquivo.sha256 ?? '')
+  && Number.isSafeInteger(arquivo.tamanho) && arquivo.tamanho > 0 && typeof arquivo.nome === 'string' && arquivo.nome.trim().length > 0;
+
 function exigirTexto(valor, campo) {
   exigir(typeof valor === 'string' && valor.trim().length > 0, `Informe ${campo}.`);
 }
@@ -228,15 +234,19 @@ const comandos = {
 
   // RN05: a primeira emissão leva EmPericia a Periciado; uma nova versão (vestígio já Periciado) acrescenta outra versão
   // sem mudar o estado e sem sobrescrever a anterior (mesma regra do chaincode e da API).
-  async [TIPOS_EVENTO.EMITIR_LAUDO](base, vestigio, ator, { conclusao }, em) {
+  // O laudo é um PDF: `laudo` traz só os metadados ({ nome, tamanho, sha256 }); o arquivo não é guardado no modo simulado.
+  async [TIPOS_EVENTO.EMITIR_LAUDO](base, vestigio, ator, { laudo: arquivo }, em) {
     exigirAcao(ator, 'emitirLaudo');
     exigirResponsavel(vestigio, ator);
-    exigirTexto(conclusao, 'a conclusão do laudo');
+    exigir(descricaoDeArquivoValida(arquivo), 'Escolha o arquivo PDF do laudo.');
     const novoEstado = vestigio.estado === ESTADOS.PERICIADO ? ESTADOS.PERICIADO : transitar(vestigio.estado, ESTADOS.PERICIADO);
     const anteriores = base.db.laudos?.[vestigio.id] ?? [];
-    const conteudo = conclusao.trim();
-    const laudo = { versao: anteriores.length + 1, hashLaudo: await sha256Hex(conteudo), conteudo, emitidoEm: em };
-    return { novoEstado, laudo, detalhes: { laudoVersao: laudo.versao, conclusao: conteudo } };
+    exigir(anteriores.at(-1)?.hashLaudo !== arquivo.sha256, 'Este arquivo já é o laudo vigente. Envie o PDF corrigido para emitir uma nova versão.');
+    const laudo = {
+      versao: anteriores.length + 1, hashLaudo: arquivo.sha256, conteudo: null,
+      arquivo: { nome: arquivo.nome, tamanho: arquivo.tamanho }, emitidoEm: em,
+    };
+    return { novoEstado, laudo, detalhes: { laudoVersao: laudo.versao } };
   },
 
   async [TIPOS_EVENTO.ARMAZENAR](base, vestigio, ator) {
@@ -349,7 +359,9 @@ export async function aplicarEvento(base, { vestigioId, tipo, ...parametros }, a
   if (resultado.laudo) {
     const laudos = (base.db.laudos ??= {});
     laudos[vestigio.id] = [...(laudos[vestigio.id] ?? []), resultado.laudo];
-    vestigio.laudoVigente = { versao: resultado.laudo.versao, hashLaudo: resultado.laudo.hashLaudo, emitidoEm: resultado.laudo.emitidoEm };
+    vestigio.laudoVigente = {
+      versao: resultado.laudo.versao, hashLaudo: resultado.laudo.hashLaudo, emitidoEm: resultado.laudo.emitidoEm, arquivo: resultado.laudo.arquivo,
+    };
   }
   return anexarEvento(base, vestigio, { tipo, de, para: resultado.novoEstado, ator, detalhes: resultado.detalhes, em });
 }
@@ -409,7 +421,7 @@ export async function consultarArquivo(base, filtros, ator) {
   return { itens: itens.slice((pagina - 1) * limite, pagina * limite), total: itens.length, pagina, limite, categorias };
 }
 
-/** DP-7: versões do laudo (a mais nova é a vigente). O mock guarda o texto como a API (só quem verifica o lê). */
+/** DP-7: versões do laudo (a mais nova é a vigente). Só quem verifica lê; o mock guarda só os metadados do PDF (`arquivo`), como a API. */
 export function listarLaudosDoVestigio(base, vestigioId, ator) {
   exigirAcao(ator, 'verificar');
   obterVisivel(base, vestigioId, ator, new Date().toISOString());

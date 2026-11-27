@@ -40,7 +40,7 @@ const COLUNAS_DO_VESTIGIO = `
          ar.nome_arquivo AS destinacaoReciboNome, ar.tamanho_bytes AS destinacaoReciboTamanho, ar.hash_sha256 AS destinacaoReciboSha256`;
 
 // FROM comum à listagem e à busca do arquivo (mesmas junções, para a contagem e a página não divergirem).
-// O anexo do CADASTRO ignora os de AUTORIZACAO (decisão da destinação) e os de RECIBO (encerramento), que entram em `destinacao`.
+// O anexo do CADASTRO ignora os de AUTORIZACAO (decisão da destinação) e os de RECIBO (encerramento), que entram em `destinacao`, e os de LAUDO (PDF do laudo).
 const JUNCOES_DO_VESTIGIO = `
     FROM vestigio v
     JOIN tipo_vestigio t ON t.id = v.tipo_vestigio_id
@@ -48,7 +48,7 @@ const JUNCOES_DO_VESTIGIO = `
     JOIN lacre l ON l.id = (SELECT MIN(id) FROM lacre WHERE vestigio_id = v.id)
     JOIN lacre lv ON lv.id = (SELECT MAX(id) FROM lacre WHERE vestigio_id = v.id AND situacao <> 'SUBSTITUIDO')
     LEFT JOIN lacre la ON la.id = lv.lacre_anterior_id
-    LEFT JOIN anexo a ON a.id = (SELECT MIN(id) FROM anexo WHERE vestigio_id = v.id AND tipo NOT IN ('AUTORIZACAO', 'RECIBO'))
+    LEFT JOIN anexo a ON a.id = (SELECT MIN(id) FROM anexo WHERE vestigio_id = v.id AND tipo NOT IN ('AUTORIZACAO', 'RECIBO', 'LAUDO'))
     LEFT JOIN interveniente resp ON resp.id = COALESCE(v.custodiante_atual_id, v.criador_id)
     LEFT JOIN movimentacao m ON m.id = (SELECT MAX(id) FROM movimentacao WHERE vestigio_id = v.id AND situacao = 'PENDENTE')
     LEFT JOIN interveniente destino ON destino.id = m.destino_id

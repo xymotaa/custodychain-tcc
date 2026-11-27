@@ -88,6 +88,33 @@ function criarArmazemDeAnexos({ diretorio }) {
       }
     },
 
+    /** Os primeiros `quantidade` bytes (ou menos, se o arquivo for menor), ou null se o arquivo não existe. */
+    async lerInicio(sha256, quantidade) {
+      let arquivo;
+      try {
+        arquivo = await fs.open(caminhoDe(sha256), 'r');
+      } catch (erro) {
+        if (erro.code === 'ENOENT') return null;
+        throw erro;
+      }
+      try {
+        const { bytesRead, buffer } = await arquivo.read(Buffer.alloc(quantidade), 0, quantidade, 0);
+        return buffer.subarray(0, bytesRead);
+      } finally {
+        await arquivo.close();
+      }
+    },
+
+    /** O arquivo inteiro, ou null se não existe. O chamador confere o SHA-256 antes de servi-lo. */
+    async ler(sha256) {
+      try {
+        return await fs.readFile(caminhoDe(sha256));
+      } catch (erro) {
+        if (erro.code === 'ENOENT') return null;
+        throw erro;
+      }
+    },
+
     async tamanho(sha256) {
       try {
         return (await fs.stat(caminhoDe(sha256))).size;

@@ -20,6 +20,8 @@ beforeEach(async () => {
 
 const COLETA = { localColeta: 'Sala 3', dataHoraColeta: '2026-10-01T10:00:00.000Z' };
 const entrar = (login) => api.login({ login, senha: SENHA_DEMO });
+/** Metadados de um PDF de laudo (o mock não guarda o arquivo; o hash é o que importa). */
+const laudoPdf = (letra, nome = 'laudo.pdf') => ({ nome, tamanho: 1024, sha256: letra.repeat(64) });
 
 async function cadastrarComoColetor(lacre = 'LAC-9001') {
   await entrar('coletor');
@@ -174,7 +176,7 @@ test('D2: a Central transfere o vestígio já Recebido ao Perito e a recusa devo
 test('D2: o Perito devolve o vestígio Periciado à Central, que o armazena', async () => {
   await entrar('perito');
   const emPericia = (await api.listarVestigios()).find((v) => v.estado === E.EM_PERICIA);
-  await api.registrarEvento({ vestigioId: emPericia.id, tipo: 'emitirLaudo', conclusao: 'Sem indícios de violação.' });
+  await api.registrarEvento({ vestigioId: emPericia.id, tipo: 'emitirLaudo', laudo: laudoPdf('a') });
   await api.registrarEvento({ vestigioId: emPericia.id, tipo: 'resselar', novoLacre: 'LAC-1004-R' }); // R1: o laudo não reseala
   await api.registrarEvento({ vestigioId: emPericia.id, tipo: 'transferir', destinoId: 'u-central' });
   await entrar('central');
@@ -202,7 +204,7 @@ test('transição inválida é rejeitada e não altera o estado', async () => {
 test('só o perito emite laudo', async () => {
   await entrar('perito');
   const emPericia = (await api.listarVestigios()).find((v) => v.estado === E.EM_PERICIA);
-  await api.registrarEvento({ vestigioId: emPericia.id, tipo: 'emitirLaudo', conclusao: 'Sem indícios de violação.' });
+  await api.registrarEvento({ vestigioId: emPericia.id, tipo: 'emitirLaudo', laudo: laudoPdf('a') });
   assert.equal((await api.obterVestigio(emPericia.id)).estado, E.PERICIADO);
 });
 
@@ -381,19 +383,36 @@ test('RN05/DP-7: o laudo é versionado sem sobrescrever; nova versão com o vest
   await api.registrarEvento({ vestigioId: v.id, tipo: 'receber', lacreInformado: 'LAC-9001' });
   await api.registrarEvento({ vestigioId: v.id, tipo: 'iniciarPericia', justificativa: 'Exame do aparelho recebido.' });
   assert.deepEqual((await api.listarLaudos(v.id)).laudos, []);
-  await api.registrarEvento({ vestigioId: v.id, tipo: 'emitirLaudo', conclusao: 'Primeira conclusão.' });
-  await api.registrarEvento({ vestigioId: v.id, tipo: 'emitirLaudo', conclusao: 'Conclusão retificada.' });
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'emitirLaudo', laudo: laudoPdf('b') });
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'emitirLaudo', laudo: laudoPdf('c', 'laudo-v2.pdf') });
 
   const { laudos, simulado } = await api.listarLaudos(v.id);
   assert.equal(simulado, true);
-  assert.deepEqual(laudos.map((l) => [l.versao, l.conteudo, l.vigente]), [[1, 'Primeira conclusão.', false], [2, 'Conclusão retificada.', true]]);
-  assert.match(laudos[0].hashLaudo, /^[0-9a-f]{64}$/);
+  assert.deepEqual(laudos.map((l) => [l.versao, l.conteudo, l.hashLaudo, l.arquivo, l.vigente]), [
+    [1, null, 'b'.repeat(64), { nome: 'laudo.pdf', tamanho: 1024 }, false],
+    [2, null, 'c'.repeat(64), { nome: 'laudo-v2.pdf', tamanho: 1024 }, true],
+  ]);
   const vigente = (await api.obterVestigio(v.id)).laudoVigente;
-  assert.deepEqual([vigente.versao, vigente.hashLaudo], [2, laudos[1].hashLaudo]);
+  assert.deepEqual([vigente.versao, vigente.hashLaudo, vigente.arquivo], [2, laudos[1].hashLaudo, { nome: 'laudo-v2.pdf', tamanho: 1024 }]);
   assert.equal((await api.obterVestigio(v.id)).estado, E.PERICIADO);
 
   await entrar('coletor');
   await assert.rejects(api.listarLaudos(v.id), /permissão/);
+});
+
+test('laudo em PDF: o mesmo arquivo do laudo vigente é recusado, o arquivo é obrigatório e a linha do tempo não traz conclusão', async () => {
+  const v = await cadastrarComoColetor('LAC-9002');
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'transferir', destinoId: 'u-perito' });
+  await entrar('perito');
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'receber', lacreInformado: 'LAC-9002' });
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'iniciarPericia', justificativa: 'Exame do aparelho recebido.' });
+  await assert.rejects(api.registrarEvento({ vestigioId: v.id, tipo: 'emitirLaudo' }), /PDF do laudo/);
+  await assert.rejects(api.registrarEvento({ vestigioId: v.id, tipo: 'emitirLaudo', laudo: { nome: 'x.pdf', tamanho: 0, sha256: 'z' } }), /PDF do laudo/);
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'emitirLaudo', laudo: laudoPdf('e') });
+  await assert.rejects(api.registrarEvento({ vestigioId: v.id, tipo: 'emitirLaudo', laudo: laudoPdf('e', 'outro.pdf') }), /já é o laudo vigente/);
+  assert.equal((await api.listarLaudos(v.id)).laudos.length, 1, 'a recusa não grava versão');
+  const evento = (await api.linhaDoTempo(v.id)).find((e) => e.tipo === 'emitirLaudo');
+  assert.deepEqual(evento.detalhes, { laudoVersao: 1 });
 });
 
 test('R1: iniciar a perícia rompe o lacre (justificativa obrigatória); só resselado o vestígio segue; a Central confere o lacre vigente', async () => {
@@ -405,7 +424,7 @@ test('R1: iniciar a perícia rompe o lacre (justificativa obrigatória); só res
   await api.registrarEvento({ vestigioId: v.id, tipo: 'iniciarPericia', justificativa: 'Exame do conteúdo do aparelho.' });
   assert.equal((await api.obterVestigio(v.id)).lacreRompido, true);
   await assert.rejects(api.registrarEvento({ vestigioId: v.id, tipo: 'resselar', novoLacre: 'LAC-9500' }), /Periciado/);
-  await api.registrarEvento({ vestigioId: v.id, tipo: 'emitirLaudo', conclusao: 'Conclusão.' });
+  await api.registrarEvento({ vestigioId: v.id, tipo: 'emitirLaudo', laudo: laudoPdf('d') });
 
   await assert.rejects(api.registrarEvento({ vestigioId: v.id, tipo: 'transferir', destinoId: 'u-central' }), /lacre está rompido/);
   await assert.rejects(api.registrarEvento({ vestigioId: v.id, tipo: 'resselar', novoLacre: ' lac-9001 ' }), /número de lacre/);

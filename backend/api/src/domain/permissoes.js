@@ -2,7 +2,8 @@
 // Matriz de permissões da API (Quadro 10). É a AUTORIDADE: o frontend só a espelha para esconder botões
 // (frontend/src/lib/policy.js). Um teste compara as duas, ação por ação, para elas não divergirem.
 // As chaves são os códigos de perfil do banco (tabela perfil). `ACOES_POR_PERFIL` é o TETO do perfil; o cargo
-// acrescenta ações (ACOES_POR_CARGO) e é a trava final de quem decide a destinação (exigirCargoQueAutoriza).
+// acrescenta ações (ACOES_POR_CARGO) e é a trava final de quem decide a destinação (exigirCargoQueAutoriza). O cargo das ações de custódia
+// e de destinação é imposto também pelo chaincode (claim `cargo` da VC; backend/contracts/regras-de-cargo.json).
 'use strict';
 
 const { acessoNegado, ErroAplicacao } = require('./erros');
@@ -54,7 +55,8 @@ const podeComCargo = (ator, acao) => pode(ator, acao) && cargoLiberaAcao(ator, a
 /**
  * Destino das remessas (regra do coorientador, 27/11/2026: Delegado > Transporte > Custódia). O Delegado e o Ministério Público
  * só enviam à Central de Custódia, nunca ao Perito; os demais que movimentam (Agente coletor, Central, Perito) mantêm o conjunto
- * de quem recebe. Regra só da API (o chaincode ainda aceita qualquer destino que receba).
+ * de quem recebe. O chaincode a impõe também (CC_CARGO_SEM_PERMISSAO, pelo perfil da VC do destinatário); aqui ela devolve o 422
+ * antes de gastar uma transação e filtra os destinos da tela.
  */
 const PERFIS_QUE_RECEBEM = Object.freeze(['CUSTODIA', 'PERITO']);
 const ehDelegadoOuMinisterioPublico = (ator) => (ator?.perfilCodigo === 'COLETOR' && ator.cargo === CARGOS.DELEGADO)

@@ -9,6 +9,9 @@
 
 const { hashCanonico } = require('./compartilhado/c14n.cjs');
 const { CODIGOS, erroCC } = require('./erros');
+const {
+  TIPOS_DE_GUARDA, exigirTipoDeDestinacaoDoCargo, exigirRevogacaoDoCargo,
+} = require('./regrasDeCargo');
 
 const ESTADOS_DO_VESTIGIO = Object.freeze({
   RECONHECIDO: 'Reconhecido',
@@ -47,14 +50,17 @@ const PADRAO_HASH_SHA256 = /^[0-9a-f]{64}$/;
 const PADRAO_IDENTIFICADOR = /^urn:uuid:[0-9a-fA-F-]{36}$/;
 const PADRAO_DID = /^did:legal:(admin|custodian|delegate|expert|judge|prosecutor|lawyer):[a-zA-Z0-9._-]{3,128}$/;
 const VERSAO_MAXIMA_DO_LAUDO = 9999;
-// Tipos da Res. 478 do CNJ (todos levam o vestígio físico a Descartado). RESTITUICAO é o tipo ANTERIOR: continua válido
-// para o ledger ler ativos já destinados e para o histórico, mas a API só aceita os códigos novos em solicitações novas.
+// Tipos da Res. 478 do CNJ que levam o vestígio físico a Descartado. RESTITUICAO é o tipo ANTERIOR: continua válido
+// para o ledger ler ativos já destinados e para o histórico, mas a API só aceita os códigos novos em determinações novas.
 const TIPOS_DE_DESTINACAO = Object.freeze([
   'DESCARTE', 'RESTITUICAO', 'TRANSFERENCIA_DEFINITIVA', 'ANALISE_DESTRUTIVA', 'DEVOLUCAO_INTERESSADO', 'OUTROS',
 ]);
 
-// Tipos que uma DETERMINAÇÃO nova aceita: RESTITUICAO é só do fluxo antigo (leitura e histórico).
-const TIPOS_DE_DESTINACAO_DETERMINAVEIS = Object.freeze(TIPOS_DE_DESTINACAO.filter((tipo) => tipo !== 'RESTITUICAO'));
+// Tipos que uma DETERMINAÇÃO nova aceita: os finais (sem RESTITUICAO) e os de guarda (DEPOSITO e GUARDA_CONTRAPROVA), que a
+// execução trata à parte (o vestígio continua Armazenado). A API ainda recusa os de guarda nesta fase.
+const TIPOS_DE_DESTINACAO_DETERMINAVEIS = Object.freeze([
+  ...TIPOS_DE_DESTINACAO.filter((tipo) => tipo !== 'RESTITUICAO'), ...TIPOS_DE_GUARDA,
+]);
 
 const campo = Object.freeze({
   assetRef: (v) => typeof v === 'string' && PADRAO_ASSET_REF.test(v),
@@ -63,20 +69,20 @@ const campo = Object.freeze({
   did: (v) => typeof v === 'string' && PADRAO_DID.test(v),
   booleano: (v) => typeof v === 'boolean',
   versao: (v) => Number.isInteger(v) && v >= 1 && v <= VERSAO_MAXIMA_DO_LAUDO,
-  tipoDeDestinacao: (v) => TIPOS_DE_DESTINACAO.includes(v),
   tipoDeDestinacaoDeterminavel: (v) => TIPOS_DE_DESTINACAO_DETERMINAVEIS.includes(v),
 });
 
 // Perfis da VC com a permissão `autorizar destinação` (espelhada em policy.js e permissoes.js). É o TETO do perfil: o
-// COLETOR entra porque o Delegado é COLETOR com cargo; quem de fato decide (juiz, ou delegado em inquérito e só em
-// certos tipos) é regra de aplicação, aplicada pela API com o cargo e o tipo do procedimento. O ledger não conhece cargo.
+// COLETOR entra porque o Delegado é COLETOR com cargo. O cargo da VC (regrasDeCargo.js) fecha a regra no ledger: o Juiz
+// (EXTERNO) determina qualquer tipo, o Delegado só os tipos de TIPOS_QUE_O_DELEGADO_DETERMINA; o tipo do procedimento
+// (inquérito x PIC) continua sendo regra só da API.
 const PERFIS_QUE_AUTORIZAM_DESTINACAO = Object.freeze(['EXTERNO', 'COLETOR']);
 
 // Esquema FECHADO por operação: campo fora da lista, ausente ou de formato errado é CC_PAYLOAD_INVALIDO.
 // `perfis` são os perfis da VC de permissão (a mesma matriz de frontend/src/lib/policy.js, por perfil do banco).
 const OPERACOES = Object.freeze({
   COLETA_REGISTRAR: {
-    // O EXTERNO entra no teto do perfil por causa do Ministério Público (cadastra a FAV); quem de fato pode é regra da API (cargo).
+    // O EXTERNO entra no teto do perfil por causa do Ministério Público (cadastra a FAV); quem de fato pode é o cargo da VC (só o Ministério Público; regrasDeCargo.js).
     perfis: ['COLETOR', 'CUSTODIA', 'EXTERNO'],
     obrigatorios: { assetRef: campo.assetRef, hashVestigio: campo.hash, credencialId: campo.identificador },
     // Atributos do tipo (série, IMEI, placa...): só o hash do JSON canônico vai ao ledger (RN15).
@@ -127,15 +133,8 @@ const OPERACOES = Object.freeze({
     perfis: ['CUSTODIA'],
     obrigatorios: { assetRef: campo.assetRef, credencialId: campo.identificador },
   },
-  // D3 (duas etapas): a Central SOLICITA anexando a decisão judicial (só o hash dela vai ao ledger) e um ator
-  // DISTINTO, com a permissão `autorizar destinação` (EXTERNO ou COLETOR, como em frontend/src/lib/policy.js), APROVA.
-  DESTINACAO_SOLICITAR: {
-    perfis: ['CUSTODIA'],
-    obrigatorios: {
-      assetRef: campo.assetRef, tipo: campo.tipoDeDestinacao, autorizacaoAnexoSha256: campo.hash, credencialId: campo.identificador,
-    },
-  },
-  // Fluxo ATUAL (etapa 2), em três atos: a autoridade DETERMINA anexando a decisão (só o hash vai ao ledger), a Central
+  // Destinação em três atos (as operações DESTINACAO_SOLICITAR/APROVAR/RECUSAR do fluxo antigo saíram: viram CC_OPERACAO_DESCONHECIDA,
+  // e os registros gravados por elas continuam legíveis): a autoridade DETERMINA anexando a decisão (só o hash vai ao ledger), a Central
   // custodiante EXECUTA (encerramentoHash amarra documento, local, data e hora, matrícula e recibo, textos só no MySQL)
   // e a autoridade pode REVOGAR a determinação enquanto não executada. Quem determina não precisa ser o custodiante.
   DESTINACAO_DETERMINAR: {
@@ -154,16 +153,6 @@ const OPERACOES = Object.freeze({
     perfis: PERFIS_QUE_AUTORIZAM_DESTINACAO,
     obrigatorios: {
       assetRef: campo.assetRef, determinacaoOperationId: campo.identificador, justificativaHash: campo.hash, credencialId: campo.identificador,
-    },
-  },
-  DESTINACAO_APROVAR: {
-    perfis: PERFIS_QUE_AUTORIZAM_DESTINACAO,
-    obrigatorios: { assetRef: campo.assetRef, solicitacaoOperationId: campo.identificador, credencialId: campo.identificador },
-  },
-  DESTINACAO_RECUSAR: {
-    perfis: PERFIS_QUE_AUTORIZAM_DESTINACAO,
-    obrigatorios: {
-      assetRef: campo.assetRef, solicitacaoOperationId: campo.identificador, justificativaHash: campo.hash, credencialId: campo.identificador,
     },
   },
 });
@@ -250,7 +239,11 @@ function receberRemessa(ativo, payload, signerDid) {
   if (pendente.criadaPor === signerDid) {
     throw erroCC(CODIGOS.RN16_MESMO_ATOR, 'RN16: quem criou a remessa não pode recebê-la.');
   }
-  // RN21: divergência de lacre não é revertida em silêncio; a custódia é comprometida e fica registrada.
+  // Entrada inicial na Central (a remessa saiu de Coletado): lacre divergente só permite RECUSAR (D-39). Depois dela a
+  // divergência não bloqueia: RN21 compromete a custódia, que fica registrada.
+  if (pendente.estadoAnterior === E.COLETADO && !payload.lacreConfere) {
+    throw erroCC(CODIGOS.LACRE_DIVERGENTE_NA_ENTRADA, 'O lacre não confere na entrada inicial: a remessa só pode ser recusada.');
+  }
   const estado = estadoAposRecebimento(pendente.estadoAnterior, payload.lacreConfere);
   exigirTransicao(ativo.estado, estado);
   return { ...semRemessaPendente(ativo), estado, custodianDid: signerDid };
@@ -318,63 +311,6 @@ function registrarGuarda(ativo, _payload, signerDid) {
   return { ...ativo, estado: E.ARMAZENADO };
 }
 
-/** A solicitação pendente do ativo, conferida com o operationId informado. */
-function exigirDestinacaoPendente(ativo, solicitacaoOperationId) {
-  const pendente = ativo.destinacaoPendente;
-  if (!pendente || pendente.operationId !== solicitacaoOperationId) {
-    throw erroCC(CODIGOS.DESTINACAO_INEXISTENTE, 'Solicitação de destinação inexistente ou já respondida para este ativo.');
-  }
-  return pendente;
-}
-
-const semDestinacaoPendente = ({ destinacaoPendente, ...restante }) => restante;
-
-function solicitarDestinacao(ativo, payload, signerDid, operationId) {
-  exigirCustodiante(ativo, signerDid);
-  exigirTransicao(ativo.estado, E.DESCARTADO);
-  if (ativo.destinacaoPendente || ativo.destinacaoDeterminada) {
-    throw erroCC(CODIGOS.DESTINACAO_PENDENTE, 'Já existe uma destinação solicitada ou determinada para este ativo.');
-  }
-  return {
-    ...ativo,
-    destinacaoPendente: {
-      solicitanteDid: signerDid, operationId, tipo: payload.tipo, anexoSha256: payload.autorizacaoAnexoSha256,
-    },
-  };
-}
-
-/** RN16: quem solicitou não responde à própria solicitação. */
-function exigirRespondenteDistinto(pendente, signerDid) {
-  if (pendente.solicitanteDid === signerDid) {
-    throw erroCC(CODIGOS.RN16_MESMO_ATOR, 'RN16: quem solicitou a destinação não pode aprová-la nem recusá-la.');
-  }
-}
-
-/**
- * RN11: o registro digital é perpétuo; `Descartado` descreve o vestígio FÍSICO (descarte ou restituição). O ativo
- * continua no ledger com a decisão registrada e o custodiante que o guardava.
- */
-function aprovarDestinacao(ativo, payload, signerDid) {
-  const pendente = exigirDestinacaoPendente(ativo, payload.solicitacaoOperationId);
-  exigirRespondenteDistinto(pendente, signerDid);
-  exigirTransicao(ativo.estado, E.DESCARTADO);
-  return {
-    ...semDestinacaoPendente(ativo),
-    estado: E.DESCARTADO,
-    destinacao: {
-      tipo: pendente.tipo, anexoSha256: pendente.anexoSha256, solicitanteDid: pendente.solicitanteDid,
-      aprovadorDid: signerDid, solicitacaoOperationId: pendente.operationId,
-    },
-  };
-}
-
-/** A recusa só limpa a pendência: o estado não muda e a Central pode solicitar de novo. */
-function recusarDestinacao(ativo, payload, signerDid) {
-  const pendente = exigirDestinacaoPendente(ativo, payload.solicitacaoOperationId);
-  exigirRespondenteDistinto(pendente, signerDid);
-  return semDestinacaoPendente(ativo);
-}
-
 /** A determinação pendente do ativo, conferida com o operationId informado. */
 function exigirDeterminacaoPendente(ativo, determinacaoOperationId) {
   const determinada = ativo.destinacaoDeterminada;
@@ -386,11 +322,15 @@ function exigirDeterminacaoPendente(ativo, determinacaoOperationId) {
 
 const semDestinacaoDeterminada = ({ destinacaoDeterminada, ...restante }) => restante;
 
-/** A autoridade determina; o estado e o custodiante não mudam. Só um destino por vez (determinação ou solicitação antiga). */
-function determinarDestinacao(ativo, payload, signerDid, operationId) {
+/**
+ * A autoridade determina; o estado e o custodiante não mudam. Só um destino por vez (determinação ou solicitação antiga).
+ * O Delegado só determina os tipos de TIPOS_QUE_O_DELEGADO_DETERMINA; os de guarda só o Juiz (o Delegado não os tem na lista).
+ */
+function determinarDestinacao(ativo, payload, signerDid, operationId, signerCargo) {
   if (ativo.estado === E.DESCARTADO) {
     throw erroCC(CODIGOS.TRANSICAO_INVALIDA, 'O vestígio já foi destinado (Descartado).');
   }
+  exigirTipoDeDestinacaoDoCargo(signerCargo, payload.tipo);
   if (ativo.destinacaoPendente || ativo.destinacaoDeterminada) {
     throw erroCC(CODIGOS.DESTINACAO_PENDENTE, 'Já existe uma destinação solicitada ou determinada para este ativo.');
   }
@@ -405,6 +345,8 @@ function determinarDestinacao(ativo, payload, signerDid, operationId) {
 /**
  * RN11: o registro digital é perpétuo; `Descartado` descreve o vestígio FÍSICO. Só o custodiante (a Central) executa,
  * com o vestígio Armazenado, e RN16: quem executa não é quem determinou.
+ * Tipo de guarda (depósito, contraprova): o vestígio MANTÉM o estado Armazenado e a execução grava `guardaVigente`, campo
+ * separado para `destinacao` não mudar de sentido; uma determinação final depois leva a Descartado como sempre.
  */
 function executarDestinacao(ativo, payload, signerDid) {
   exigirCustodiante(ativo, signerDid);
@@ -412,20 +354,27 @@ function executarDestinacao(ativo, payload, signerDid) {
   if (determinada.determinanteDid === signerDid) {
     throw erroCC(CODIGOS.RN16_MESMO_ATOR, 'RN16: quem determinou a destinação não pode executá-la.');
   }
-  exigirTransicao(ativo.estado, E.DESCARTADO);
-  return {
-    ...semDestinacaoDeterminada(ativo),
-    estado: E.DESCARTADO,
-    destinacao: {
-      tipo: determinada.tipo, anexoSha256: determinada.anexoSha256, determinanteDid: determinada.determinanteDid, executorDid: signerDid,
-      determinacaoOperationId: determinada.operationId, encerramentoHash: payload.encerramentoHash,
-    },
+  const encerramento = {
+    tipo: determinada.tipo, anexoSha256: determinada.anexoSha256, determinanteDid: determinada.determinanteDid, executorDid: signerDid,
+    determinacaoOperationId: determinada.operationId, encerramentoHash: payload.encerramentoHash,
   };
+  if (TIPOS_DE_GUARDA.includes(determinada.tipo)) {
+    if (ativo.estado !== E.ARMAZENADO) {
+      throw erroCC(CODIGOS.TRANSICAO_INVALIDA, `A guarda exige o vestígio Armazenado: o ativo está em ${ativo.estado}.`);
+    }
+    return { ...semDestinacaoDeterminada(ativo), guardaVigente: encerramento };
+  }
+  exigirTransicao(ativo.estado, E.DESCARTADO);
+  return { ...semDestinacaoDeterminada(ativo), estado: E.DESCARTADO, destinacao: encerramento };
 }
 
-/** A revogação só limpa a determinação pendente: o estado não muda e a autoridade pode determinar de novo. */
-function revogarDeterminacao(ativo, payload) {
-  exigirDeterminacaoPendente(ativo, payload.determinacaoOperationId);
+/**
+ * A revogação só limpa a determinação pendente: o estado não muda e a autoridade pode determinar de novo. O Delegado só
+ * revoga a que ele mesmo fez; o Juiz revoga qualquer uma.
+ */
+function revogarDeterminacao(ativo, payload, signerDid, _operationId, signerCargo) {
+  const determinada = exigirDeterminacaoPendente(ativo, payload.determinacaoOperationId);
+  exigirRevogacaoDoCargo(signerCargo, determinada.determinanteDid, signerDid);
   return semDestinacaoDeterminada(ativo);
 }
 
@@ -433,9 +382,6 @@ const EFEITOS = Object.freeze({
   DESTINACAO_DETERMINAR: determinarDestinacao,
   DESTINACAO_EXECUTAR: executarDestinacao,
   DESTINACAO_REVOGAR: revogarDeterminacao,
-  DESTINACAO_SOLICITAR: solicitarDestinacao,
-  DESTINACAO_APROVAR: aprovarDestinacao,
-  DESTINACAO_RECUSAR: recusarDestinacao,
   REMESSA_CRIAR: criarRemessa,
   REMESSA_RECEBER: receberRemessa,
   REMESSA_RECUSAR: recusarRemessa,
@@ -446,8 +392,8 @@ const EFEITOS = Object.freeze({
 });
 
 /** Próximo conteúdo do ASSET (sem seq e ultimoOperationHash, que o contrato acrescenta). Lança CC_* se a regra falha. */
-function aplicarOperacao({ nomeDaOperacao, payload, ativo, signerDid, operationId }) {
-  return EFEITOS[nomeDaOperacao](ativo, payload, signerDid, operationId);
+function aplicarOperacao({ nomeDaOperacao, payload, ativo, signerDid, operationId, signerCargo = null }) {
+  return EFEITOS[nomeDaOperacao](ativo, payload, signerDid, operationId, signerCargo);
 }
 
 module.exports = {

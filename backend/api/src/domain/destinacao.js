@@ -1,6 +1,7 @@
 // Autoria: Lucas Barros Mota (2026)
-// Destinação final (Res. 478 do CNJ): tipos aceitos e quem pode determinar cada um. A decisão por CARGO e por TIPO DO
-// PROCEDIMENTO é regra de aplicação (o chaincode só confere o perfil da VC): o juiz determina em qualquer procedimento
+// Destinação final (Res. 478 do CNJ): tipos aceitos e quem pode determinar cada um. O CARGO também é imposto pelo chaincode
+// (claim `cargo` da VC, backend/contracts/regras-de-cargo.json: Juiz qualquer tipo, Delegado só TIPOS_QUE_O_DELEGADO_DETERMINA,
+// Delegado só revoga a própria); o TIPO DO PROCEDIMENTO continua só aqui (o ledger não tem o procedimento): o juiz determina em qualquer procedimento
 // vinculado; o delegado só em INQUÉRITO POLICIAL e só nos tipos que determina (confirmado em 25/11 por Rodrigo). PIC e
 // notícia de fato são procedimentos do Ministério Público: NÃO contam como "inquérito" para o delegado, e o MP, a defesa
 // e o agente coletor nunca determinam. Em três atos (fluxo atual): determinar, executar (Central) e revogar.

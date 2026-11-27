@@ -84,9 +84,9 @@ test('permissões: só Central, Coletor e Ministério Público cadastram; os dem
       const resposta = await cadastrar(api, cookies[perfil]);
       assert.equal(resposta.status, 403, perfil);
       assert.equal(resposta.corpo.codigo, recusa[perfil], perfil);
-      // O administrador envia documentos de vínculo e o juiz envia a decisão da destinação ao mesmo armazém; o perito não envia anexos.
+      // O administrador envia documentos de vínculo, o juiz a decisão da destinação e o perito o PDF do laudo ao mesmo armazém.
       const envio = await enviarAnexo(api, cookies[perfil], Buffer.from('x'));
-      assert.ok(perfil === 'perito' ? envio.status === 403 : [200, 201].includes(envio.status), `${perfil}: ${envio.status}`); // 200 = o arquivo já existia
+      assert.ok([200, 201].includes(envio.status), `${perfil}: ${envio.status}`); // 200 = o arquivo já existia
     }
     assert.equal((await cadastrar(api, undefined)).status, 401);
     assert.equal((await cadastrar(api, cookies.coletor)).status, 202);

@@ -1,5 +1,6 @@
 // Autoria: Lucas Barros Mota (2026)
-// Cargo do usuário, regra da camada de aplicação (o chaincode só conhece o perfil da VC):
+// Cargo do usuário. A API o valida e o grava; o admin o assina na claim `cargo` da VC de permissão (comandosDid.js) e o chaincode
+// o impõe nas operações que dependem dele (backend/contracts/regras-de-cargo.json). A instituição da defesa e o vínculo ficam só na API:
 //   EXTERNO (cargo obrigatório): JUIZ (magistrado), MINISTERIO_PUBLICO ou ADVOGADO (defesa; `instituicao` OAB ou DPE opcional);
 //   COLETOR (cargo opcional): DELEGADO. O COLETOR sem cargo é o Agente coletor.
 // Os demais perfis não têm cargo.

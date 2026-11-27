@@ -9,20 +9,22 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { TRANSICOES, ESTADOS_DO_VESTIGIO, ETAPA_E_FASE_POR_ESTADO, estadoAposRecebimento } = require('../src/domain/estadosDoVestigio');
-const { ACOES_POR_PERFIL, ACOES_POR_CARGO, CARGOS_DO_EXTERNO_POR_ACAO } = require('../src/domain/permissoes');
+const { ACOES_POR_PERFIL, ACOES_POR_CARGO, CARGOS_DO_EXTERNO_POR_ACAO, perfisDeDestinoDe } = require('../src/domain/permissoes');
 const { TIPOS_DE_DESTINACAO, TIPO_DE_DESTINACAO_ANTERIOR, TIPOS_QUE_O_DELEGADO_DETERMINA, TIPOS_DE_PROCEDIMENTO, podeDecidirDestinacao } = require('../src/domain/destinacao');
 const { MOTIVOS_DE_RECUSA, ROTULO_DO_MOTIVO_DE_RECUSA } = require('../src/domain/recusa');
-const { CARGOS, ROTULO_DO_CARGO, INSTITUICOES } = require('../src/domain/cargos');
+const { CARGOS, ROTULO_DO_CARGO, INSTITUICOES, cargoParaPerfil } = require('../src/domain/cargos');
 const { hashDosVestigios, hashDoLaudo, lacresConferem } = require('../src/domain/laudo');
 const politica = require('../../chaincode-custodychain/lib/politicaDeCustodia');
 const { EVENTOS } = require('../src/domain/tiposDeOperacao');
+const { classificarFalhaDePublicacao, DEFINITIVA } = require('../src/domain/classificarFalha');
 
 const ACAO_DA_OPERACAO = {
   COLETA_REGISTRAR: 'cadastrar', REMESSA_CRIAR: 'movimentar', REMESSA_RECEBER: 'receber', REMESSA_RECUSAR: 'receber',
   PERICIA_INICIAR: 'iniciarPericia', LACRE_RESSELAR: 'resselar', LAUDO_EMITIR: 'emitirLaudo', GUARDA_REGISTRAR: 'armazenar',
   DESTINACAO_DETERMINAR: 'autorizarDestinacao', DESTINACAO_REVOGAR: 'autorizarDestinacao', DESTINACAO_EXECUTAR: 'executarDestinacao',
 };
-// O fluxo anterior (solicitar, aprovar, recusar) segue no chaincode para ler o histórico, mas saiu da API, do mock e da matriz de ações.
+// O fluxo anterior (solicitar, aprovar, recusar) saiu do chaincode (CC_OPERACAO_DESCONHECIDA), da API, do mock e da matriz de ações.
+// Os EVENTOS da outbox dele ficam só para projetar e mostrar na linha do tempo registros já gravados no ledger antigo.
 const OPERACOES_DO_FLUXO_ANTIGO = ['DESTINACAO_SOLICITAR', 'DESTINACAO_APROVAR', 'DESTINACAO_RECUSAR'];
 
 test('a tabela de transições da API é a do frontend (estados.js) e a do chaincode (D2)', async () => {
@@ -49,7 +51,7 @@ test('S1: o estado após o recebimento é o mesmo no frontend, na API e no chain
 test('os perfis de cada operação do chaincode são os das ações da API, que são os de frontend/src/lib/policy.js', async () => {
   const { ACOES, PERFIS } = await import('../../../frontend/src/lib/policy.js');
   const perfilDoBanco = { [PERFIS.ADMINISTRADOR]: 'ADMIN', [PERFIS.CENTRAL]: 'CUSTODIA', [PERFIS.COLETOR]: 'COLETOR', [PERFIS.PERITO]: 'PERITO', [PERFIS.EXTERNO]: 'EXTERNO' };
-  assert.deepEqual([...Object.keys(ACAO_DA_OPERACAO), ...OPERACOES_DO_FLUXO_ANTIGO].sort(), [...politica.NOMES_DAS_OPERACOES].sort());
+  assert.deepEqual(Object.keys(ACAO_DA_OPERACAO).sort(), [...politica.NOMES_DAS_OPERACOES].sort());
   for (const [operacao, acao] of Object.entries(ACAO_DA_OPERACAO)) {
     const doFrontend = ACOES[acao].map((perfil) => perfilDoBanco[perfil]).sort();
     assert.deepEqual([...ACOES_POR_PERFIL[acao]].sort(), doFrontend, `API: ${acao}`);
@@ -59,7 +61,9 @@ test('os perfis de cada operação do chaincode são os das ações da API, que 
 
 test('cada operação do chaincode tem um evento da outbox, e vice-versa', () => {
   const eventos = Object.values(EVENTOS).filter((nome) => nome.startsWith('VESTIGIO_')).map((nome) => nome.replace('VESTIGIO_', ''));
-  assert.deepEqual(eventos.sort(), [...politica.NOMES_DAS_OPERACOES].sort());
+  const eventosDoFluxoAntigo = eventos.filter((nome) => OPERACOES_DO_FLUXO_ANTIGO.includes(nome));
+  assert.deepEqual(eventosDoFluxoAntigo.sort(), [...OPERACOES_DO_FLUXO_ANTIGO].sort(), 'o evento do fluxo antigo segue para ler registros já gravados');
+  assert.deepEqual(eventos.filter((nome) => !OPERACOES_DO_FLUXO_ANTIGO.includes(nome)).sort(), [...politica.NOMES_DAS_OPERACOES].sort());
 });
 
 test('hashDosVestigios (RN13) da API é o mesmo que o chaincode recalcula', () => {
@@ -94,7 +98,7 @@ test('destinação em três atos: o teto de quem determina e revoga é EXTERNO e
   assert.deepEqual([...ACOES_POR_PERFIL.autorizarDestinacao].sort(), ['COLETOR', 'EXTERNO']);
   assert.deepEqual(ACOES_POR_PERFIL.executarDestinacao, ['CUSTODIA']);
   assert.ok(!('solicitarDestinacao' in ACOES_POR_PERFIL), 'o fluxo anterior saiu da matriz');
-  for (const operacao of ['DESTINACAO_DETERMINAR', 'DESTINACAO_REVOGAR', 'DESTINACAO_APROVAR', 'DESTINACAO_RECUSAR']) {
+  for (const operacao of ['DESTINACAO_DETERMINAR', 'DESTINACAO_REVOGAR']) {
     assert.deepEqual([...politica.OPERACOES[operacao].perfis].sort(), ['COLETOR', 'EXTERNO'], operacao);
   }
   assert.deepEqual(politica.OPERACOES.DESTINACAO_EXECUTAR.perfis, ['CUSTODIA']);
@@ -102,7 +106,7 @@ test('destinação em três atos: o teto de quem determina e revoga é EXTERNO e
   assert.ok(!ACOES_POR_PERFIL.autorizarDestinacao.includes('ADMIN'));
 });
 
-test('MP cadastra e encaminha: o EXTERNO está no teto de cadastrar e movimentar em todas as pontas (o cargo é regra da API e do frontend)', async () => {
+test('MP cadastra e encaminha: o EXTERNO está no teto de cadastrar e movimentar em todas as pontas (o cargo é regra da API, do frontend e, pela claim da VC, do chaincode)', async () => {
   const front = await import('../../../frontend/src/lib/policy.js');
   for (const acao of ['cadastrar', 'movimentar']) {
     assert.ok(ACOES_POR_PERFIL[acao].includes('EXTERNO'), `API ${acao}`);
@@ -159,4 +163,40 @@ test('os códigos CC_* novos do chaincode estão no contrato de erros que o gate
   const { codigos } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'contracts', 'chaincode-error-codes.json'), 'utf8'));
   assert.equal(codigos.CC_DESTINACAO_INEXISTENTE, 404);
   assert.equal(codigos.CC_DESTINACAO_PENDENTE, 409);
+  assert.equal(codigos.CC_CARGO_SEM_PERMISSAO, 403);
+  assert.equal(codigos.CC_LACRE_DIVERGENTE_NA_ENTRADA, 409);
+  for (const codigo of ['CC_CARGO_SEM_PERMISSAO', 'CC_LACRE_DIVERGENTE_NA_ENTRADA']) {
+    const falha = classificarFalhaDePublicacao(Object.assign(new Error(codigo), { status: codigos[codigo], codigo }));
+    assert.equal(falha.natureza, DEFINITIVA, `${codigo}: repetir não adianta`);
+  }
+});
+
+const REGRAS_DE_CARGO = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'contracts', 'regras-de-cargo.json'), 'utf8'));
+
+test('espelho: o cargo da API (cargos.js, destinacao.js, permissoes.js) é o de backend/contracts/regras-de-cargo.json, o mesmo que o chaincode impõe', () => {
+  for (const [perfil, { obrigatorio, validos }] of Object.entries(REGRAS_DE_CARGO.cargosPorPerfil)) {
+    for (const cargo of validos) assert.equal(cargoParaPerfil(perfil, cargo).erro, undefined, `${perfil}/${cargo}`);
+    assert.equal(cargoParaPerfil(perfil, undefined).erro !== undefined, obrigatorio, `${perfil} sem cargo`);
+    const invalido = Object.values(CARGOS).find((cargo) => !validos.includes(cargo));
+    assert.notEqual(cargoParaPerfil(perfil, invalido).erro, undefined, `${perfil}/${invalido}`);
+  }
+  for (const perfil of ['ADMIN', 'CUSTODIA', 'PERITO']) {
+    assert.ok(!(perfil in REGRAS_DE_CARGO.cargosPorPerfil));
+    assert.notEqual(cargoParaPerfil(perfil, CARGOS.JUIZ).erro, undefined, `${perfil} não tem cargo`);
+  }
+  assert.deepEqual(Object.values(CARGOS).sort(), [...new Set(Object.values(REGRAS_DE_CARGO.cargosPorPerfil).flatMap(({ validos }) => validos))].sort());
+  assert.deepEqual([...TIPOS_QUE_O_DELEGADO_DETERMINA], REGRAS_DE_CARGO.tiposQueODelegadoDetermina);
+  // Cadastrar e movimentar: só o MP entre os externos (COLETA_REGISTRAR e REMESSA_CRIAR no chaincode).
+  assert.deepEqual([...CARGOS_DO_EXTERNO_POR_ACAO.cadastrar], REGRAS_DE_CARGO.cargosPorOperacao.COLETA_REGISTRAR.EXTERNO);
+  assert.deepEqual([...CARGOS_DO_EXTERNO_POR_ACAO.movimentar], REGRAS_DE_CARGO.cargosPorOperacao.REMESSA_CRIAR.EXTERNO);
+  // Determinar e revogar: Juiz (EXTERNO) e Delegado (COLETOR); a API decide pelo mesmo cargo.
+  for (const operacao of ['DESTINACAO_DETERMINAR', 'DESTINACAO_REVOGAR']) {
+    assert.deepEqual(REGRAS_DE_CARGO.cargosPorOperacao[operacao], { EXTERNO: [CARGOS.JUIZ], COLETOR: [CARGOS.DELEGADO] }, operacao);
+  }
+  // Destino único: perfisDeDestinoDe (API) e perfisDeDestinoPorCargoRemetente (chaincode) dizem o mesmo.
+  for (const [cargo, perfisDeDestino] of Object.entries(REGRAS_DE_CARGO.perfisDeDestinoPorCargoRemetente)) {
+    const perfilDoRemetente = Object.entries(REGRAS_DE_CARGO.cargosPorPerfil).find(([, { validos }]) => validos.includes(cargo))[0];
+    assert.deepEqual([...perfisDeDestinoDe({ perfilCodigo: perfilDoRemetente, cargo })], perfisDeDestino, cargo);
+  }
+  for (const tipo of REGRAS_DE_CARGO.tiposDeGuarda) assert.ok(!TIPOS_DE_DESTINACAO.includes(tipo), `${tipo}: a API ainda recusa (400)`);
 });

@@ -12,8 +12,9 @@ const { sha256Hex, PADRAO_SHA256 } = require('../infra/armazemDeAnexos');
 function criarCasosDeUsoDeAnexos({ armazem }) {
   async function guardarAnexo({ ator, sha256Informado, conteudo }) {
     // Usam o mesmo armazém por sha256: o anexo do cadastro (quem cadastra), a decisão da destinação (juiz ou delegado), o recibo do
-    // encerramento (a Central) e o documento de vínculo (administrador).
+    // encerramento (a Central), o PDF do laudo (o perito) e o documento de vínculo (administrador).
     const podeEnviar = podeComCargo(ator, 'cadastrar') || podeComCargo(ator, 'executarDestinacao') || pode(ator, 'gerirVinculos')
+      || pode(ator, 'emitirLaudo')
       || (pode(ator, 'autorizarDestinacao') && ehAutoridadeDeDestinacao(ator));
     if (!podeEnviar) throw acessoNegado();
     if (!PADRAO_SHA256.test(sha256Informado ?? '')) throw requisicaoInvalida('O sha256 deve ter 64 caracteres hexadecimais minúsculos.');

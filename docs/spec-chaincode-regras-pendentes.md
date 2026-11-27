@@ -2,7 +2,33 @@
 
 Documento vivo. **Regra:** toda regra de negócio nova que for implementada só na API, no frontend ou no mock, e que o chaincode não imponha, **entra aqui no mesmo dia**. Esta lista é a entrada do próximo `deploy-cc`.
 
-Atualizado em 27/11/2026. Fonte do desenho: SPEC do `architecture` de 27/11/2026 (cargo como claim `cargo` na credencial de permissão).
+Atualizado em 27/11/2026 (código implementado no mesmo dia, ver "Estado da implementação"). Fonte do desenho: SPEC do `architecture` de 27/11/2026 (cargo como claim `cargo` na credencial de permissão).
+
+## Estado da implementação (27/11/2026): CÓDIGO PRONTO, DEPLOY NÃO FEITO
+Implementado em `backend/chaincode-custodychain` e `backend/contracts` e coberto por testes em processo (harness, sem Fabric). **Nada foi implantado nem validado ao vivo**; ver "Restrições do deploy" e a seção G.
+
+| # | Regra | Onde ficou no código |
+|---|---|---|
+| 1 | Lacre divergente na entrada inicial só permite recusar | `receberRemessa` em `politicaDeCustodia.js`: `estadoAnterior === Coletado` e `!lacreConfere` lança `CC_LACRE_DIVERGENTE_NA_ENTRADA` (409); vindo de outro estado vai a `CustodiaComprometida` como antes |
+| 2 | Cargo na credencial | claim `cargo` em `credentialSubject`, assinada pelo admin; `EmitirCredencialPermissaoV2` valida o formato (`^[A-Z_]{3,30}$`) e a coerência com o perfil (`CC_ESCOPO_INVALIDO`) e grava `cargo` no registro CRED; leitura em `cargoDaCredencial` (`lib/regrasDeCargo.js`): campo do registro, senão a claim da VC, `null` se incoerente com o perfil |
+| 3 | Determinar: Juiz qualquer tipo; Delegado só `DEVOLUCAO_INTERESSADO`; Agente, MP e Defesa nunca | `exigirCargoDaOperacao` (cargo ausente nega) e `exigirTipoDeDestinacaoDoCargo`; `CC_CARGO_SEM_PERMISSAO` (403) |
+| 4 | Revogar: Juiz qualquer; Delegado só a própria | `exigirRevogacaoDoCargo` (`determinanteDid === signerDid`) |
+| 5 | Só o MP, entre os Externos, cadastra e encaminha | tabela `cargosPorOperacao` de `COLETA_REGISTRAR` e `REMESSA_CRIAR` |
+| 6 | Delegado e MP só enviam à Central | `exigirDestinoDoCargo` em `_exigirDestinoApto`: o perfil do destino sai da **VC do destinatário** (já conferida como do DID informado, vigente e com método de DID coerente), exigindo `CUSTODIA`; `CC_CARGO_SEM_PERMISSAO`. O Agente coletor (COLETOR sem cargo) mantém o comportamento |
+| 7 | Operações antigas fechadas | `DESTINACAO_SOLICITAR/APROVAR/RECUSAR` saíram de `OPERACOES` e `EFEITOS` (`CC_OPERACAO_DESCONHECIDA`); `operacoes-assinadas.json` passou de 14 para 11; `destinacaoPendente` e `destinacao.aprovadorDid` antigos continuam legíveis e a pendência antiga ainda bloqueia `DESTINACAO_DETERMINAR` |
+| 8 | Guarda no chaincode | tipos `DEPOSITO` e `GUARDA_CONTRAPROVA` determináveis só pelo Juiz; `executarDestinacao` com tipo de guarda exige Armazenado, **mantém o estado**, grava `guardaVigente { tipo, anexoSha256, determinanteDid, executorDid, determinacaoOperationId, encerramentoHash }` e limpa a determinação; uma determinação final depois leva a Descartado como antes. A API continua recusando os dois tipos (400); sem migration nem T-07 |
+
+Contrato único: `backend/contracts/regras-de-cargo.json` (`cargosPorPerfil`, `cargosPorOperacao`, `tiposQueODelegadoDetermina`, `tiposDeGuarda`, `perfisDeDestinoPorCargoRemetente`). O chaincode (`lib/regrasDeCargo.js`) e a API (`cargos.js`, `destinacao.js`, `permissoes.js`) mantêm cópias e os testes as comparam com o arquivo. A API só passou a **emitir** o cargo na VC (`montarCredencialDePermissao`, repassado por `usuarios.assinarEtapas`); suas regras não mudaram.
+
+**Decisão pendente registrada (item 8):** o código segue a recomendação: a contraprova **não** sai de Armazenado para nova perícia nem transporte (`Armazenado → EmTransporte` continua fechado). Se o coorientador decidir que sai, é mudança de `TRANSICOES` no chaincode, na API e no frontend, e ainda **cabe no mesmo deploy** se decidida antes dele; depois do deploy vira novo `deploy-cc`.
+
+**Limites e riscos conhecidos do que foi implementado**
+- **VC antiga de Delegado** (sem a claim) é indistinguível da do Agente coletor: perde só a restrição de destino (pode enviar ao Perito) e nega determinar e revogar. Em ambiente novo não existe VC antiga; na rede da demonstração seria preciso reemitir as VCs com cargo.
+- **VC antiga de Externo** (sem cargo) nega tudo que depende de cargo (fail-closed): cadastrar, encaminhar, determinar e revogar.
+- **Reenvio de operação antiga:** repetir uma operação `DESTINACAO_SOLICITAR/APROVAR/RECUSAR` já gravada agora devolve `CC_OPERACAO_DESCONHECIDA` (o nome é conferido antes do replay). Só afetaria uma retentativa da outbox de registro antigo.
+- **Instituição da defesa (OAB ou DPE), tipo do procedimento e vínculo** continuam só na API/MySQL (seção B).
+- **Gateway:** lê os códigos novos e a lista de operações dos JSONs; a lista `OPERACOES_EM_VC` própria dele (pré-filtro de escopo da VC) ainda cita as três operações antigas e é só permissiva.
+- Testes em processo: chaincode 121, gateway 28, API sem o banco real. **Não** rodados: `CCTCC_TEST_DB=1`, `e2e:*`, Fabric.
 
 ## Restrições do deploy
 - **Um único deploy** com tudo o que está abaixo (R-19: o chaincode não tem *rollback*).
@@ -56,12 +82,12 @@ Atualizado em 27/11/2026. Fonte do desenho: SPEC do `architecture` de 27/11/2026
 - Decisões novas a registrar: cargo na credencial, fechamento do fluxo antigo, guarda no ledger, regra do destino único (item 6).
 - Quadro de operações: de 14 para 11.
 
-## F. Decisões ainda abertas
-1. Aprovar o cargo como claim na credencial (negando quando ausente).
-2. Aprovar o ambiente novo (VPS) em vez de atualizar a rede da demonstração.
-3. Aprovar o fechamento das 3 operações antigas.
-4. **Para o Rodrigo ou o orientador:** a contraprova precisa sair de Armazenado para uma nova perícia?
-5. **Para o Rodrigo:** o Agente coletor também só envia à Central?
+## F. Decisões
+Aprovadas pelo usuário em 27/11/2026: (1) cargo como claim na credencial, negando quando ausente; (2) ambiente novo (sequência 1), com o código compatível com o ledger da sequência 3; (3) fechamento das 3 operações antigas; (4) guarda no chaincode neste deploy, sem saída de Armazenado para nova perícia.
+
+Ainda abertas:
+1. **Para o Rodrigo ou o orientador:** a contraprova precisa sair de Armazenado para uma nova perícia?
+2. **Para o Rodrigo:** o Agente coletor também só envia à Central?
 
 ## G. Validação ao vivo (feita pelo usuário, depois do deploy)
-Criar Juiz, MP, Defesa (DPE), Delegado, Agente, Central e Perito na T-10; conferir a claim `cargo`; rodar um e2e novo que assina e envia **direto ao gateway**, sem passar pelas regras da API, esperando `CC_CARGO_SEM_PERMISSAO`, `CC_LACRE_DIVERGENTE_NA_ENTRADA` e `CC_OPERACAO_DESCONHECIDA`; percorrer as telas; `verificar-trilha`; verificador externo; `medir:latencia`.
+Criar Juiz, MP, Defesa (DPE), Delegado, Agente, Central e Perito na T-10 (a VC sai com a claim `cargo`; a API não emite VC de EXTERNO sem cargo); conferir a claim `cargo`; rodar um e2e novo que assina e envia **direto ao gateway**, sem passar pelas regras da API, esperando `CC_CARGO_SEM_PERMISSAO`, `CC_LACRE_DIVERGENTE_NA_ENTRADA` e `CC_OPERACAO_DESCONHECIDA`; percorrer as telas; `verificar-trilha`; verificador externo; `medir:latencia`.

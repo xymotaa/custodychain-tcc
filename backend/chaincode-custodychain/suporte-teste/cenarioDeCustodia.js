@@ -17,13 +17,20 @@ const rejeitaCom = (promessa, codigo) => assert.rejects(promessa, (erro) => {
   return true;
 });
 
-/** Pessoas do cenário: DID, perfil da VC e número usado nos ids (VC e comandos). */
+/**
+ * Pessoas do cenário: DID, perfil da VC e cargo da VC (claim assinada pelo admin). O `coletor` é o Agente coletor (sem cargo) e o
+ * `externo` é o Juiz; todo EXTERNO usa o método de DID did:legal:judge (um método por perfil, não por cargo).
+ */
 const PESSOAS = [
   { nome: 'coletor', metodoDid: 'did:legal:delegate', perfil: 'COLETOR' },
   { nome: 'central', metodoDid: 'did:legal:custodian', perfil: 'CUSTODIA' },
   { nome: 'outraCentral', metodoDid: 'did:legal:custodian', perfil: 'CUSTODIA' },
   { nome: 'perito', metodoDid: 'did:legal:expert', perfil: 'PERITO' },
-  { nome: 'externo', metodoDid: 'did:legal:judge', perfil: 'EXTERNO' },
+  { nome: 'externo', metodoDid: 'did:legal:judge', perfil: 'EXTERNO', cargo: 'JUIZ' },
+  { nome: 'delegado', metodoDid: 'did:legal:delegate', perfil: 'COLETOR', cargo: 'DELEGADO' },
+  { nome: 'outroDelegado', metodoDid: 'did:legal:delegate', perfil: 'COLETOR', cargo: 'DELEGADO' },
+  { nome: 'mp', metodoDid: 'did:legal:judge', perfil: 'EXTERNO', cargo: 'MINISTERIO_PUBLICO' },
+  { nome: 'defesa', metodoDid: 'did:legal:judge', perfil: 'EXTERNO', cargo: 'ADVOGADO' },
 ];
 
 async function cenario() {
@@ -31,13 +38,13 @@ async function cenario() {
   const ctx = contexto();
   const admin = await iniciarComAdmin(contrato, ctx);
   const pessoas = {};
-  for (const [indice, { nome, metodoDid, perfil }] of PESSOAS.entries()) {
+  for (const [indice, { nome, metodoDid, perfil, cargo }] of PESSOAS.entries()) {
     const metodo = metodoDid.split(':')[2];
     const identidade = gerarIdentidade(`${metodoDid}:${nome.toLowerCase()}-0001`, `${metodoDid}:${nome.toLowerCase()}-0001#key-1`);
     await registrarEAtivar(contrato, ctx, admin, identidade, metodoDid, indice + 1);
-    const credencialId = `urn:uuid:aaaaaaaa-0000-4000-8000-00000000000${indice + 1}`;
-    await contrato.EmitirCredencialPermissaoV2(ctx, JSON.stringify(criarVcPermissao(admin, { subjectDid: identidade.did, perfil, credentialId: credencialId })));
-    pessoas[nome] = { ...identidade, credencialId, perfil, metodo };
+    const credencialId = `urn:uuid:aaaaaaaa-0000-4000-8000-${String(indice + 1).padStart(12, '0')}`;
+    await contrato.EmitirCredencialPermissaoV2(ctx, JSON.stringify(criarVcPermissao(admin, { subjectDid: identidade.did, perfil, cargo, credentialId: credencialId })));
+    pessoas[nome] = { ...identidade, credencialId, perfil, cargo: cargo ?? null, metodo };
   }
   let contador = 0;
   const novoId = () => `urn:uuid:bbbbbbbb-0000-4000-8000-${String(contador += 1).padStart(12, '0')}`;
