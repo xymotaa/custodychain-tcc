@@ -91,3 +91,6 @@ Ainda abertas:
 
 ## G. Validação ao vivo (feita pelo usuário, depois do deploy)
 Criar Juiz, MP, Defesa (DPE), Delegado, Agente, Central e Perito na T-10 (a VC sai com a claim `cargo`; a API não emite VC de EXTERNO sem cargo); conferir a claim `cargo`; rodar um e2e novo que assina e envia **direto ao gateway**, sem passar pelas regras da API, esperando `CC_CARGO_SEM_PERMISSAO`, `CC_LACRE_DIVERGENTE_NA_ENTRADA` e `CC_OPERACAO_DESCONHECIDA`; percorrer as telas; `verificar-trilha`; verificador externo; `medir:latencia`.
+
+## H. Candidato novo (09/12/2026, revisão do Rodrigo): perícia em item com lacre divergente
+Item R-06 de `docs/revisao-rodrigo-09-12-2026.md`. Hoje o chaincode só permite `Recebido → EmPericia`; `CustodiaComprometida` só vai a `Armazenado` ou `EmTransporte`. Se o Rodrigo confirmar que a perícia deve ser possível nesse estado (e, talvez, em nova perícia após `Periciado`), a **tabela de transições do chaincode muda** e exige novo deploy. Ainda **não decidido**; depende da resposta dele e se liga à pergunta P-08 (contraprova).
