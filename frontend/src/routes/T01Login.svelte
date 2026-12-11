@@ -40,11 +40,10 @@
 <div class="flex min-h-screen flex-col bg-bg">
   {#if ehSimulado}<SimulatedBanner />{/if}
 
-  <div class="flex justify-end px-3 py-1"><ThemeToggle /></div>
-
   <main class="flex flex-1 items-center justify-center px-5 pb-10">
     <div class="flex w-full max-w-md flex-col gap-5">
-      <section class="rounded-[16px] border border-border bg-surface px-8 py-10 shadow-[0_12px_40px_-12px_rgb(var(--text)/0.18)]">
+      <section class="relative rounded-[16px] border border-border bg-surface px-8 py-10 shadow-[0_12px_40px_-12px_rgb(var(--text)/0.18)]">
+        <div class="absolute right-3 top-3"><ThemeToggle /></div>
         <header class="mb-8 text-center">
           <h2 class="text-2xl font-semibold text-text">Entrar</h2>
           <p class="mt-2 text-sm text-muted">Informe seu usuário e senha para acessar o sistema.</p>
