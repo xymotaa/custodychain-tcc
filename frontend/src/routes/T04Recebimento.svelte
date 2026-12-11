@@ -15,23 +15,23 @@
   import SimuladoBadge from '../lib/ui/SimuladoBadge.svelte';
   import AtributosDoVestigio from '../lib/ui/AtributosDoVestigio.svelte';
   import Icon from '../lib/ui/Icon.svelte';
-  import { criarCarga } from '../lib/ui/carga.svelte.js';
+  import RotuloDoVestigio from '../lib/ui/RotuloDoVestigio.svelte';
+  import { criarConsultaPaginada } from '../lib/ui/consultaPaginada.svelte.js';
   import { avisar } from '../lib/ui/toast.js';
   import Select from '../lib/ui/Select.svelte';
-  import { registrarEvento, conferirLacre } from '../lib/data/index.js';
-  import { carregarVestigiosComContexto } from '../lib/data/consultas.js';
+  import { registrarEvento, conferirLacre, pesquisarVestigios } from '../lib/data/index.js';
   import { ESTADOS } from '../lib/domain/estados.js';
-  import { emTransitoPara } from '../lib/policy.js';
   import { formatarDataHora, instanteLocalAgora, paraIsoUtc } from '../lib/format.js';
   import { chegadaNormalizada, errosDaChegada, LIMITE_INTERCORRENCIA } from '../lib/domain/transporte.js';
   import { MOTIVOS_DE_RECUSA, ROTULO_DO_MOTIVO_DE_RECUSA, LIMITE_DO_DETALHAMENTO_DA_RECUSA } from '../lib/domain/vestigio.js';
   import { sessao } from '../lib/stores/session.js';
 
-  const carga = criarCarga(carregarVestigiosComContexto);
+  // O servidor devolve só o que está em trânsito para o usuário da sessão ("eu"), uma página por vez.
+  const consulta = criarConsultaPaginada({ buscar: pesquisarVestigios, chave: 'vestigios', filtros: { transitoPara: 'eu', estado: ESTADOS.EM_TRANSPORTE } });
 
   const colunas = [
-    { chave: 'rotuloRE', rotulo: 'Rótulo (RE)' },
-    { chave: 'tipo', rotulo: 'Tipo' },
+    { chave: 'rotuloRE', rotulo: 'Rótulo (RE)', ordenavel: true, ordenarPor: 'rotulo' },
+    { chave: 'tipo', rotulo: 'Tipo', ordenavel: true },
     { chave: 'origem', rotulo: 'Origem' },
     { chave: 'enviadoEm', rotulo: 'Enviado em' },
     { chave: 'estado', rotulo: 'Estado' },
@@ -56,8 +56,6 @@
   let erro = $state('');
   let enviando = $state(false);
   let resultado = $state(null); // último desfecho, mantido visível após a ação
-
-  const itens = $derived(carga.dados ? emTransitoPara(carga.dados.vestigios, $sessao.id) : []);
 
   function abrir(modo, vestigio) {
     dialogo = { modo, vestigio };
@@ -85,7 +83,7 @@
     const registro = await registrarEvento(comando);
     resultado = { modo, vestigio, estado: registro.para };
     aberto = false;
-    await carga.recarregar();
+    await consulta.recarregar();
   }
 
   /** O lacre é conferido ANTES de registrar (consulta sem efeito): se não bater, pede confirmação explícita. */
@@ -176,22 +174,25 @@
   {/if}
 
   <Card titulo="Itens em trânsito para você" semPadding>
-    {#if carga.status === 'carregando'}
+    {#if consulta.status === 'erro'}
+      <div class="p-3"><ErrorState mensagem={consulta.erro} ontentar={consulta.recarregar} /></div>
+    {:else if consulta.resposta === null}
       <div class="p-3"><Skeleton linhas={4} /></div>
-    {:else if carga.status === 'erro'}
-      <div class="p-3"><ErrorState mensagem={carga.erro} ontentar={carga.recarregar} /></div>
-    {:else if itens.length === 0}
+    {:else if consulta.total === 0}
       <div class="p-3"><EmptyState icone="inbox" titulo="Nenhum item em trânsito para você" descricao="Quando alguém transferir um vestígio a você, ele aparecerá aqui." /></div>
     {:else}
-      {@const { nomeDe } = carga.dados}
-      <DataTable {colunas} linhas={itens} rotuloTabela="Itens em trânsito" moldura={false}>
+      <DataTable
+        {colunas} linhas={consulta.itens} rotuloTabela="Itens em trânsito" moldura={false}
+        total={consulta.total} pagina={consulta.pagina} porPagina={consulta.limite} aoMudarPagina={consulta.irParaPagina}
+        ordenacao={consulta.ordenacao} aoOrdenar={consulta.ordenar}
+      >
         {#snippet celula(v, coluna)}
-          {#if coluna.chave === 'origem'}{nomeDe(v.transferencia.origemId)}
+          {#if coluna.chave === 'origem'}{v.transferencia.origemNome}
           {:else if coluna.chave === 'enviadoEm'}{formatarDataHora(v.transferencia.em)}
           {:else if coluna.chave === 'estado'}<StatusBadge estado={v.estado} />{#if v.simulado}<span class="ml-2"><SimuladoBadge /></span>{/if}
           {:else if coluna.chave === 'aceitar'}<Button tamanho="sm" icone="check" classe="w-full whitespace-nowrap" onclick={() => abrir('aceitar', v)}>Conferir e aceitar</Button>
           {:else if coluna.chave === 'recusar'}<Button tamanho="sm" variante="perigo" classe="w-full" onclick={() => abrir('recusar', v)}>Recusar</Button>
-          {:else if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span>
+          {:else if coluna.chave === 'rotuloRE'}<RotuloDoVestigio id={v.id} rotulo={v.rotuloRE} />
           {:else}{v[coluna.chave]}{/if}
         {/snippet}
       </DataTable>

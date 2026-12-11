@@ -21,6 +21,7 @@ const CODIGO_SESSAO_INVALIDA = 'SESSAO_INVALIDA';
 const LOCAL_DA_DESTINACAO = 'Central de Custódia de Demonstração, Belém';
 const ANO_DO_DOCUMENTO = 2026;
 const ESPERAS_PELA_LINHA_DO_TEMPO = 240;
+const ITENS_POR_PAGINA = 100; // as listas da API são paginadas (máximo de 100 por página)
 
 /** Falha do roteiro que o operador precisa ler (a mensagem nunca contém senha). */
 class ErroDeSemeadura extends Error {
@@ -43,6 +44,19 @@ function criarContadores() {
   return {
     usuarios: grupo(), contasReais: grupo(), procedimentos: grupo(), vinculos: grupo(), vestigios: grupo(), operacoes: { confirmadas: 0 }, falhas: [],
   };
+}
+
+/**
+ * Junta as páginas de uma lista paginada: `buscarPagina(n)` devolve `{ corpo }` com `corpo[chave]` (os itens) e `corpo.total`; para quando já
+ * juntou o total ou quando uma página vem vazia.
+ */
+async function coletarPaginas(buscarPagina, chave) {
+  const itens = [];
+  for (let pagina = 1; ; pagina += 1) {
+    const { corpo } = await buscarPagina(pagina);
+    itens.push(...corpo[chave]);
+    if (corpo[chave].length === 0 || itens.length >= corpo.total) return itens;
+  }
 }
 
 /**
@@ -91,6 +105,11 @@ function criarSemeador({
       }
     }
   }
+
+  /** Todas as páginas de uma lista paginada da API, como `login`. */
+  const listarTodas = (login, caminho, chave) => coletarPaginas(
+    (pagina) => como(login, 'GET', `${caminho}?limite=${ITENS_POR_PAGINA}&pagina=${pagina}`), chave,
+  );
 
   async function confirmar(login, operationId) {
     await cliente.aguardarOperacao(await sessaoDe(login), operationId);
@@ -178,7 +197,8 @@ function criarSemeador({
       registrar(`usuário ${login} (${definicao.papel}): ${retomada ? 'ativação retomada' : 'criado'}`);
     }
     await concluirPrimeiroAcesso(definicao);
-    return (await como(LOGIN_DO_ADMIN, 'GET', '/api/usuarios')).corpo.usuarios.find((usuario) => usuario.login === login).id;
+    const { corpo } = await como(LOGIN_DO_ADMIN, 'GET', `/api/usuarios?limite=${ITENS_POR_PAGINA}&texto=${encodeURIComponent(login)}`);
+    return corpo.usuarios.find((usuario) => usuario.login === login).id;
   }
 
   // ------------------------------------------------------------------------------------------------------ contas reais
@@ -389,7 +409,7 @@ function criarSemeador({
     const [definicaoDoAdmin, ...demais] = plano.usuarios;
     await garantirAdministrador(definicaoDoAdmin);
 
-    const listados = (await como(LOGIN_DO_ADMIN, 'GET', '/api/usuarios')).corpo.usuarios;
+    const listados = await listarTodas(LOGIN_DO_ADMIN, '/api/usuarios', 'usuarios');
     const idsDeUsuario = new Map([[LOGIN_DO_ADMIN, listados.find((u) => u.login === LOGIN_DO_ADMIN)?.id]]);
     for (const definicao of demais) {
       const id = await tentar(`usuário ${definicao.login}`, () => garantirUsuario(definicao, listados));
@@ -412,7 +432,7 @@ function criarSemeador({
 
     await tentar('vínculos', () => garantirVinculos(plano, idsDeUsuario, idsDeProcedimento));
 
-    const existentes = (await como(LOGIN_DO_ADMIN, 'GET', '/api/vestigios')).corpo.vestigios;
+    const existentes = await listarTodas(LOGIN_DO_ADMIN, '/api/vestigios', 'vestigios');
     for (const vestigio of plano.vestigios) {
       await tentar(`vestígio ${vestigio.chave}`, () => executarRoteiro(vestigio, idsDeUsuario, idsDeProcedimento, existentes));
     }
@@ -421,10 +441,10 @@ function criarSemeador({
 
   /** Contagens do que está no sistema agora (lido da API, não do que esta execução fez). Sem senhas. */
   async function relatorio(plano, contasReais, situacaoDasContasReais) {
-    const lidos = (await como(LOGIN_DO_ADMIN, 'GET', '/api/vestigios')).corpo.vestigios
+    const lidos = (await listarTodas(LOGIN_DO_ADMIN, '/api/vestigios', 'vestigios'))
       .filter((vestigio) => plano.vestigios.some((p) => p.lacre === vestigio.lacre || p.lacreNovo === vestigio.lacre));
     const contar = (chave) => lidos.reduce((total, vestigio) => ({ ...total, [vestigio[chave]]: (total[vestigio[chave]] ?? 0) + 1 }), {});
-    const usuarios = (await como(LOGIN_DO_ADMIN, 'GET', '/api/usuarios')).corpo.usuarios.filter((u) => u.login.startsWith('demo.'));
+    const usuarios = (await listarTodas(LOGIN_DO_ADMIN, '/api/usuarios', 'usuarios')).filter((u) => u.login.startsWith('demo.'));
     return {
       planejado: { usuarios: plano.usuarios.length, contasReais: contasReais.length, procedimentos: plano.procedimentos.length, vinculos: plano.vinculos.length, vestigios: plano.vestigios.length },
       usuariosAtivos: usuarios.filter((u) => u.situacao === 'ATIVO').length,
@@ -442,4 +462,4 @@ function criarSemeador({
   return { semear };
 }
 
-module.exports = { criarSemeador, ErroDeSemeadura, arquivoSintetico };
+module.exports = { criarSemeador, ErroDeSemeadura, arquivoSintetico, coletarPaginas };

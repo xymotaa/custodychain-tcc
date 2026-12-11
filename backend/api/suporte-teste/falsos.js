@@ -17,6 +17,10 @@ const { criarCasosDeUsoDeAnexos } = require('../src/application/anexos');
 const { criarCasosDeUsoDoArquivo } = require('../src/application/arquivo');
 const { criarCasosDoVerificador } = require('../src/application/verificador');
 const { criarCasosDeVinculos } = require('../src/application/vinculos');
+const { criarCasosDeProcessos } = require('../src/application/processos');
+const { criarCasosDoPainel } = require('../src/application/painel');
+const { criarCasosDeMovimentacoes } = require('../src/application/movimentacoes');
+const { criarCasosDeMeusVinculos } = require('../src/application/meusVinculos');
 const { criarArmazemDeAnexos } = require('../src/infra/armazemDeAnexos');
 const { criarProjetores, criarProjetoresDeFalha } = require('../src/application/projetores');
 const { criarProcessadorDaOutbox, criarWorkerDaOutbox } = require('../src/application/outbox');
@@ -239,6 +243,10 @@ async function iniciarApi(opcoes = {}) {
     casosDeUsoDeAnexos: criarCasosDeUsoDeAnexos({ armazem }),
     casosDoVerificador: criarCasosDoVerificador({ unidade: banco.unidade, gateway, armazem, agora }),
     casosDeUsoDeVinculos: criarCasosDeVinculos({ unidade: banco.unidade, armazem, agora }),
+    casosDeProcessos: criarCasosDeProcessos({ unidade: banco.unidade, agora }),
+    casosDoPainel: criarCasosDoPainel({ unidade: banco.unidade, agora }),
+    casosDeMovimentacoes: criarCasosDeMovimentacoes({ unidade: banco.unidade, agora }),
+    casosDeMeusVinculos: criarCasosDeMeusVinculos({ unidade: banco.unidade, agora }),
     limiteDeAnexoBytes: opcoes.limiteDeAnexoBytes,
     registrarErro: (linha) => logsDeErro.push(linha),
   });

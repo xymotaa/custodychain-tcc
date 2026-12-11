@@ -1,14 +1,17 @@
 <!-- Autoria: Lucas Barros Mota (2026) -->
 <!-- T-08 Relatórios: relatório por processo e comprovante por vestígio. O PDF é a impressão do navegador (folha de estilo
-     de impressão em app.css); não há dependência nova. O número real do processo nunca é exibido e do laudo só saem a
-     versão e o hash. -->
+     de impressão em app.css); não há dependência nova. O procedimento se identifica por "número · tipo", com o nome da operação em
+     texto secundário (R-02); do laudo só saem a versão e o hash. A lista de comprovantes é paginada no servidor. -->
 <script>
+  import { untrack } from 'svelte';
   import PageHeader from '../lib/ui/PageHeader.svelte';
   import Card from '../lib/ui/Card.svelte';
   import Button from '../lib/ui/Button.svelte';
-  import Select from '../lib/ui/Select.svelte';
+  import SeletorDeProcedimento from '../lib/ui/SeletorDeProcedimento.svelte';
+  import ProcedimentoNaCelula from '../lib/ui/ProcedimentoNaCelula.svelte';
+  import RotuloDoVestigio from '../lib/ui/RotuloDoVestigio.svelte';
+  import ListaVaziaComVinculo from '../lib/ui/ListaVaziaComVinculo.svelte';
   import DataTable from '../lib/ui/DataTable.svelte';
-  import { LARGURA_ACAO } from '../lib/ui/tabela.js';
   import Skeleton from '../lib/ui/Skeleton.svelte';
   import ErrorState from '../lib/ui/ErrorState.svelte';
   import EmptyState from '../lib/ui/EmptyState.svelte';
@@ -17,24 +20,24 @@
   import AtributosDoVestigio from '../lib/ui/AtributosDoVestigio.svelte';
   import HashDisplay from '../lib/ui/HashDisplay.svelte';
   import Icon from '../lib/ui/Icon.svelte';
-  import { criarCarga } from '../lib/ui/carga.svelte.js';
+  import { criarConsultaPaginada } from '../lib/ui/consultaPaginada.svelte.js';
   import { avisar } from '../lib/ui/toast.js';
   import { navegar } from '../lib/router.js';
-  import { relatorioDoProcesso, comprovanteDoVestigio, suportaDownloadDeLaudo } from '../lib/data/index.js';
+  import { relatorioDoProcesso, comprovanteDoVestigio, pesquisarVestigios, suportaDownloadDeLaudo } from '../lib/data/index.js';
   import { baixarLaudo } from '../lib/ui/baixarLaudo.js';
-  import { carregarVestigiosComContexto } from '../lib/data/consultas.js';
-  import { rotuloEvento, formatarUtc, formatarTamanho, linhasDoTransporte, RESULTADO_DA_VERIFICACAO } from '../lib/format.js';
-  import { sujeitoAVinculo, ROTULO_PROCEDIMENTO } from '../lib/policy.js';
-  import { sessao } from '../lib/stores/session.js';
+  import { rotuloEvento, formatarUtc, formatarTamanho, linhasDoTransporte, RESULTADO_DA_VERIFICACAO, procedimentoDoVestigio } from '../lib/format.js';
 
   let { params = {} } = $props();
 
-  const contexto = criarCarga(carregarVestigiosComContexto);
+  // Comprovantes: página do servidor, filtrada pelo procedimento escolhido (se houver).
+  // A rota é recriada a cada caminho: no comprovante a lista não existe (nem consulta o servidor à toa).
+  const comprovantes = untrack(() => params.id) ? null : criarConsultaPaginada({ buscar: pesquisarVestigios, chave: 'vestigios' });
+  const primeiraCarga = $derived(comprovantes?.status === 'carregando' && comprovantes.resposta === null);
 
   const colunasComprovantes = [
-    { chave: 'rotuloRE', rotulo: 'Rótulo (RE)' },
-    { chave: 'tipo', rotulo: 'Tipo' },
-    { chave: 'processo', rotulo: 'Procedimento' },
+    { chave: 'rotuloRE', rotulo: 'Rótulo (RE)', ordenavel: true, ordenarPor: 'rotulo' },
+    { chave: 'tipo', rotulo: 'Tipo', ordenavel: true },
+    { chave: 'procedimento', rotulo: 'Processo/Procedimento', ordenavel: true },
     { chave: 'estado', rotulo: 'Estado' },
     { chave: 'comprovante', rotulo: 'Comprovante', largura: '14rem' },
   ];
@@ -54,13 +57,16 @@
   async function gerarRelatorio(evento) {
     evento.preventDefault();
     if (!processoId) {
-      erroProcesso = 'Selecione o processo.';
+      erroProcesso = 'Selecione o processo/procedimento.';
       return;
     }
     erroProcesso = '';
     gerando = true;
+    const escolhido = processoId;
     try {
-      relatorio = await relatorioDoProcesso(processoId);
+      const gerado = await relatorioDoProcesso(escolhido);
+      // Se o procedimento mudou durante a geração, o relatório pronto já não é o escolhido.
+      if (escolhido === processoId) relatorio = gerado;
     } catch (e) {
       avisar('erro', e.message);
     } finally {
@@ -87,6 +93,8 @@
   });
 
   const imprimir = () => globalThis.print();
+
+  const filtrarComprovantes = (escolhido) => comprovantes.aplicarFiltros(escolhido ? { processoId: escolhido } : {});
 </script>
 
 {#snippet resultado(codigo)}
@@ -118,7 +126,7 @@
         <dl class="grid gap-3 text-sm sm:grid-cols-3">
           <div><dt class="text-xs text-muted">Rótulo de evidência (RE)</dt><dd class="font-mono">{vestigio.rotuloRE}</dd></div>
           <div><dt class="text-xs text-muted">Rótulo de conjunto (RC)</dt><dd class="font-mono">{vestigio.rotuloRC}</dd></div>
-          <div><dt class="text-xs text-muted">Processo (pseudônimo)</dt><dd>{vestigio.processo}{#if vestigio.procedimentoTipo} <span class="text-muted">({ROTULO_PROCEDIMENTO[vestigio.procedimentoTipo]})</span>{/if}</dd></div>
+          <div><dt class="text-xs text-muted">Processo/Procedimento</dt><dd>{vestigio.processo}{#if vestigio.procedimentoNome}<span class="block text-xs text-muted">{vestigio.procedimentoNome}</span>{/if}</dd></div>
           <div><dt class="text-xs text-muted">Tipo</dt><dd>{vestigio.tipo}</dd></div>
           <div><dt class="text-xs text-muted">Estado atual</dt><dd><StatusBadge estado={vestigio.estado} /></dd></div>
           {#if vestigio.dataHoraColeta}<div><dt class="text-xs text-muted">Coleta</dt><dd>{formatarUtc(vestigio.dataHoraColeta)}</dd></div>{/if}
@@ -192,95 +200,99 @@
 {:else}
   <div class="nao-imprimir"><PageHeader titulo="Relatórios" /></div>
 
-  {#if contexto.status === 'carregando'}
-    <Card><Skeleton linhas={4} /></Card>
-  {:else if contexto.status === 'erro'}
-    <Card><ErrorState mensagem={contexto.erro} ontentar={contexto.recarregar} /></Card>
-  {:else if sujeitoAVinculo($sessao) && contexto.dados.processos.length === 0}
-    <Card><EmptyState icone="lock" titulo="Nenhum procedimento vinculado" descricao="Solicite o vínculo ao administrador para gerar relatórios." /></Card>
-  {:else}
-    {@const { vestigios, processos, pseudonimoDe } = contexto.dados}
-    {@const visiveis = processoId ? vestigios.filter((v) => v.processoId === processoId) : vestigios}
-    <div class="space-y-4">
-      <Card titulo="Relatório por processo" classe="nao-imprimir">
-        <form onsubmit={gerarRelatorio} class="flex flex-wrap items-start gap-3" novalidate>
-          <div class="min-w-64 flex-1">
-            <Select rotulo="Processo" opcoes={processos.map((p) => ({ valor: p.id, rotulo: p.tipo ? `${p.pseudonimo} (${ROTULO_PROCEDIMENTO[p.tipo]})` : p.pseudonimo }))} bind:value={processoId} erro={erroProcesso} obrigatorio />
+  <div class="space-y-4">
+    <Card titulo="Relatório por processo/procedimento" classe="nao-imprimir">
+      <form onsubmit={gerarRelatorio} class="flex flex-wrap items-start gap-3" novalidate>
+        <div class="min-w-64 flex-1">
+          <SeletorDeProcedimento bind:value={processoId} erro={erroProcesso} obrigatorio onchange={(evento) => filtrarComprovantes(evento.currentTarget.value)} />
+        </div>
+        <div class="mt-6"><Button tipo="submit" carregando={gerando} icone="clipboard-check">Gerar relatório</Button></div>
+      </form>
+    </Card>
+
+    {#if relatorio}
+      {@const { processo, itens, resumo } = relatorio}
+      <article class="documento space-y-4" aria-label={`Relatório do processo/procedimento ${processo.rotulo}`}>
+        <header class="flex flex-wrap items-start justify-between gap-2 border-b border-border pb-2">
+          <div>
+            <h2 class="text-base">Relatório de custódia · {processo.rotulo}</h2>
+            {#if processo.nomeOperacao}<p class="text-sm text-muted">{processo.nomeOperacao}</p>{/if}
+            <p class="text-xs text-muted">Gerado em {formatarUtc(relatorio.geradoEm)} {#if relatorio.simulado}<SimuladoBadge />{/if}</p>
           </div>
-          <div class="mt-6"><Button tipo="submit" carregando={gerando} icone="clipboard-check">Gerar relatório</Button></div>
-        </form>
-      </Card>
+          <Button variante="secundaria" icone="file" onclick={imprimir} classe="nao-imprimir">Imprimir ou salvar em PDF</Button>
+        </header>
 
-      {#if relatorio}
-        {@const { processo, itens, resumo } = relatorio}
-        <article class="documento space-y-4" aria-label={`Relatório do processo ${processo.pseudonimo}`}>
-          <header class="flex flex-wrap items-start justify-between gap-2 border-b border-border pb-2">
-            <div>
-              <h2 class="text-base">Relatório de custódia · {processo.pseudonimo}</h2>
-              <p class="text-xs text-muted">Gerado em {formatarUtc(relatorio.geradoEm)} {#if relatorio.simulado}<SimuladoBadge />{/if}</p>
+        <Card titulo="Resumo">
+          <dl class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+            <div><dt class="text-xs text-muted">Vestígios</dt><dd class="text-lg font-semibold tabular-nums">{resumo.total}</dd></div>
+            <div><dt class="text-xs text-muted">Íntegros</dt><dd class="text-lg font-semibold tabular-nums text-success">{resumo.integros}</dd></div>
+            <div><dt class="text-xs text-muted">Divergentes</dt><dd class={['text-lg font-semibold tabular-nums', resumo.divergentes > 0 && 'text-danger']}>{resumo.divergentes}</dd></div>
+            <div><dt class="text-xs text-muted">Pendentes ou com falha</dt><dd class="text-lg font-semibold tabular-nums">{resumo.pendentes}</dd></div>
+          </dl>
+          <ul class="mt-3 flex flex-wrap gap-2" aria-label="Vestígios por estado">
+            {#each Object.entries(resumo.porEstado) as [estado, quantidade] (estado)}
+              <li class="inline-flex items-center gap-1.5"><StatusBadge {estado} /><span class="text-sm font-semibold tabular-nums">{quantidade}</span></li>
+            {/each}
+          </ul>
+        </Card>
+
+        <Card titulo="Vestígios do processo/procedimento" semPadding>
+          {#if itens.length === 0}
+            <div class="p-3"><EmptyState icone="package" titulo="Nenhum vestígio neste processo/procedimento" descricao="Cadastre um vestígio para que ele conste do relatório." /></div>
+          {:else}
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <caption class="sr-only">Vestígios do processo/procedimento com estado, verificação e laudo vigente</caption>
+                <thead class="border-b border-border text-muted">
+                  <tr>{#each ['RE', 'Tipo', 'Estado', 'Verificação', 'Eventos', 'Laudo vigente', 'Hash do vestígio'] as titulo (titulo)}<th scope="col" class="px-2 py-1.5 font-semibold">{titulo}</th>{/each}</tr>
+                </thead>
+                <tbody class="divide-y divide-border align-top">
+                  {#each itens as item (item.id)}
+                    <tr>
+                      <td class="px-2 py-1.5"><RotuloDoVestigio id={item.id} rotulo={item.rotuloRE} /></td>
+                      <td class="px-2 py-1.5">{item.tipo}</td>
+                      <td class="px-2 py-1.5"><StatusBadge estado={item.estado} /></td>
+                      <td class="px-2 py-1.5">{@render resultado(item.resultado)}</td>
+                      <td class="px-2 py-1.5 tabular-nums">{item.totalDeEventos}</td>
+                      <td class="px-2 py-1.5">{#if item.laudoVigente}v{item.laudoVigente.versao} <span class="block break-all font-mono">{item.laudoVigente.hashLaudo}</span>{:else}—{/if}</td>
+                      <td class="break-all px-2 py-1.5 font-mono">{item.hashVestigio}</td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
             </div>
-            <Button variante="secundaria" icone="file" onclick={imprimir} classe="nao-imprimir">Imprimir ou salvar em PDF</Button>
-          </header>
+          {/if}
+        </Card>
+      </article>
+    {/if}
 
-          <Card titulo="Resumo">
-            <dl class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-              <div><dt class="text-xs text-muted">Vestígios</dt><dd class="text-lg font-semibold tabular-nums">{resumo.total}</dd></div>
-              <div><dt class="text-xs text-muted">Íntegros</dt><dd class="text-lg font-semibold tabular-nums text-success">{resumo.integros}</dd></div>
-              <div><dt class="text-xs text-muted">Divergentes</dt><dd class={['text-lg font-semibold tabular-nums', resumo.divergentes > 0 && 'text-danger']}>{resumo.divergentes}</dd></div>
-              <div><dt class="text-xs text-muted">Pendentes ou com falha</dt><dd class="text-lg font-semibold tabular-nums">{resumo.pendentes}</dd></div>
-            </dl>
-            <ul class="mt-3 flex flex-wrap gap-2" aria-label="Vestígios por estado">
-              {#each Object.entries(resumo.porEstado) as [estado, quantidade] (estado)}
-                <li class="inline-flex items-center gap-1.5"><StatusBadge {estado} /><span class="text-sm font-semibold tabular-nums">{quantidade}</span></li>
-              {/each}
-            </ul>
-          </Card>
-
-          <Card titulo="Vestígios do processo" semPadding>
-            {#if itens.length === 0}
-              <div class="p-3"><EmptyState icone="package" titulo="Nenhum vestígio neste processo" descricao="Cadastre um vestígio para que ele conste do relatório." /></div>
-            {:else}
-              <div class="overflow-x-auto">
-                <table class="w-full text-left text-xs">
-                  <caption class="sr-only">Vestígios do processo com estado, verificação e laudo vigente</caption>
-                  <thead class="border-b border-border text-muted">
-                    <tr>{#each ['RE', 'Tipo', 'Estado', 'Verificação', 'Eventos', 'Laudo vigente', 'Hash do vestígio'] as titulo (titulo)}<th scope="col" class="px-2 py-1.5 font-semibold">{titulo}</th>{/each}</tr>
-                  </thead>
-                  <tbody class="divide-y divide-border align-top">
-                    {#each itens as item (item.id)}
-                      <tr>
-                        <td class="px-2 py-1.5 font-mono"><a href={`#/relatorios/vestigio/${item.id}`}>{item.rotuloRE}</a></td>
-                        <td class="px-2 py-1.5">{item.tipo}</td>
-                        <td class="px-2 py-1.5"><StatusBadge estado={item.estado} /></td>
-                        <td class="px-2 py-1.5">{@render resultado(item.resultado)}</td>
-                        <td class="px-2 py-1.5 tabular-nums">{item.totalDeEventos}</td>
-                        <td class="px-2 py-1.5">{#if item.laudoVigente}v{item.laudoVigente.versao} <span class="block break-all font-mono">{item.laudoVigente.hashLaudo}</span>{:else}—{/if}</td>
-                        <td class="break-all px-2 py-1.5 font-mono">{item.hashVestigio}</td>
-                      </tr>
-                    {/each}
-                  </tbody>
-                </table>
-              </div>
-            {/if}
-          </Card>
-        </article>
+    <Card titulo="Comprovante por vestígio" semPadding classe="nao-imprimir">
+      {#if primeiraCarga}
+        <div class="p-3"><Skeleton linhas={4} /></div>
+      {:else if comprovantes.status === 'erro'}
+        <div class="p-3"><ErrorState mensagem={comprovantes.erro} ontentar={comprovantes.recarregar} /></div>
+      {:else if comprovantes.itens.length === 0}
+        <div class="p-3">
+          <ListaVaziaComVinculo
+            icone="package" titulo={processoId ? 'Nenhum vestígio neste processo/procedimento' : 'Nenhum vestígio registrado'}
+            descricao="Os comprovantes aparecem depois do cadastro de um vestígio." filtrado={Boolean(processoId)}
+          />
+        </div>
+      {:else}
+        <DataTable
+          colunas={colunasComprovantes} linhas={comprovantes.itens} total={comprovantes.total} pagina={comprovantes.pagina} porPagina={comprovantes.limite}
+          aoMudarPagina={comprovantes.irParaPagina} ordenacao={comprovantes.ordenacao} aoOrdenar={comprovantes.ordenar}
+          rotuloTabela="Comprovante por vestígio" moldura={false}
+        >
+          {#snippet celula(v, coluna)}
+            {#if coluna.chave === 'rotuloRE'}<RotuloDoVestigio id={v.id} rotulo={v.rotuloRE} simulado={v.simulado} />
+            {:else if coluna.chave === 'procedimento'}<ProcedimentoNaCelula procedimento={procedimentoDoVestigio(v)} />
+            {:else if coluna.chave === 'estado'}<StatusBadge estado={v.estado} />
+            {:else if coluna.chave === 'comprovante'}<Button tamanho="sm" icone="file" classe="w-full whitespace-nowrap" onclick={() => navegar(`/relatorios/vestigio/${v.id}`)}>Ver comprovante</Button>
+            {:else}{v[coluna.chave]}{/if}
+          {/snippet}
+        </DataTable>
       {/if}
-
-      <Card titulo="Comprovante por vestígio" semPadding classe="nao-imprimir">
-        {#if visiveis.length === 0}
-          <div class="p-3"><EmptyState icone="package" titulo={processoId ? 'Nenhum vestígio neste processo' : 'Nenhum vestígio registrado'} descricao="Os comprovantes aparecem depois do cadastro de um vestígio." /></div>
-        {:else}
-          <DataTable colunas={colunasComprovantes} linhas={visiveis} rotuloTabela="Comprovante por vestígio" moldura={false}>
-            {#snippet celula(v, coluna)}
-              {#if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span>
-              {:else if coluna.chave === 'processo'}{pseudonimoDe(v.processoId)}
-              {:else if coluna.chave === 'estado'}<StatusBadge estado={v.estado} />
-              {:else if coluna.chave === 'comprovante'}<Button tamanho="sm" icone="file" classe="w-full whitespace-nowrap" onclick={() => navegar(`/relatorios/vestigio/${v.id}`)}>Ver comprovante</Button>
-              {:else}{v[coluna.chave]}{/if}
-            {/snippet}
-          </DataTable>
-        {/if}
-      </Card>
-    </div>
-  {/if}
+    </Card>
+  </div>
 {/if}

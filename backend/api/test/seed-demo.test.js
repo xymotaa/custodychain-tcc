@@ -16,7 +16,7 @@ const { montarPlano, numeroCnjDoTjpa, imeiSintetico, LOGIN_DO_ADMIN } = require(
 const { descreverPlano, descreverContasReais, descreverRelatorio } = require('../src/demo/descricaoDoPlano');
 const { criarClienteHttp, exigirCanalSeguro } = require('../src/demo/clienteHttp');
 const { criarArquivoDeCredenciais, gerarSenhaAleatoria } = require('../src/demo/credenciais');
-const { criarSemeador } = require('../src/demo/semeador');
+const { criarSemeador, coletarPaginas } = require('../src/demo/semeador');
 const { validarContasReais, lerContasReais, ErroNoArquivoDeContasReais } = require('../src/demo/contasReais');
 const { gerarPdfMinimo } = require('../src/demo/pdfMinimo');
 const { catalogo } = require('../src/domain/atributos');
@@ -40,7 +40,7 @@ const procedimentosEmMemoria = (api) => ({
     const existente = lista.find((p) => p.numero === numero);
     if (existente) return { id: existente.id, criado: false };
     const id = String(lista.length + 1);
-    lista.push({ id, pseudonimo: nomeOperacao, numero, tipo });
+    lista.push({ id, nomeOperacao, numero, tipo });
     return { id, criado: true };
   },
 });
@@ -308,7 +308,7 @@ test('escopo por vínculo: o usuário sem vínculo de propósito (demo.defesa-dp
     assert.equal((await api.chamar('GET', `/api/vestigios/${lista[0].id}`, { cookie: dpe.cookie })).status, 404);
 
     const oab = await comoUsuario(api, credenciais, 'demo.defesa-oab');
-    const nomes = (await api.chamar('GET', '/api/processos', { cookie: oab.cookie })).corpo.processos.map((p) => p.pseudonimo).sort();
+    const nomes = (await api.chamar('GET', '/api/processos', { cookie: oab.cookie })).corpo.processos.map((p) => p.nomeOperacao).sort();
     assert.deepEqual(nomes, ['Operação Cofre Aberto (demonstração)', 'Operação Maré Alta (demonstração)']);
   });
 });
@@ -657,4 +657,14 @@ test('contas reais, credenciais: a seção rotulada sobrevive a releitura e a re
   } finally {
     fs.rmSync(pasta, { recursive: true, force: true });
   }
+});
+
+test('as listas paginadas da API são lidas por inteiro, página a página, até o total (e param numa página vazia)', async () => {
+  const todos = Array.from({ length: 250 }, (_, i) => ({ id: String(i + 1) }));
+  const paginasPedidas = [];
+  const pagina = async (n) => { paginasPedidas.push(n); return { corpo: { vestigios: todos.slice((n - 1) * 100, n * 100), total: todos.length } }; };
+  assert.deepEqual((await coletarPaginas(pagina, 'vestigios')).map((v) => v.id), todos.map((v) => v.id));
+  assert.deepEqual(paginasPedidas, [1, 2, 3]);
+  const vazia = async () => ({ corpo: { usuarios: [], total: 5 } });
+  assert.deepEqual(await coletarPaginas(vazia, 'usuarios'), [], 'uma página vazia encerra a leitura mesmo que o total prometa mais');
 });

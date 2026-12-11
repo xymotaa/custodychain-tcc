@@ -173,48 +173,39 @@ export function menuDoPerfil(usuario) {
 }
 
 /**
- * Pendências exibidas no painel. Cada item aponta para a tela onde se resolve.
- * @returns {{ rotulo: string, vestigios: object[], caminho: string }[]}
+ * Pendências do Painel, declarativas: cada uma é um conjunto de filtros de GET /api/vestigios (contrato em
+ * backend/contracts/consultas.json; teste de paridade com o arquivo e com `pendencias.js` da API). O perfil usa os códigos do
+ * contrato (CUSTODIA = Central, ADMIN = administrador); EXTERNO_MP vale só para o externo com cargo de Ministério Público.
  */
-export function pendenciasDoUsuario(usuario, vestigios) {
-  const { perfil, id: usuarioId } = usuario;
-  const minhasCustodias = (estado) =>
-    vestigios.filter((v) => v.estado === estado && v.responsavelId === usuarioId);
-  const todosEm = (estado) => vestigios.filter((v) => v.estado === estado);
+export const PENDENCIAS_DO_PAINEL = Object.freeze([
+  { perfil: 'COLETOR', codigo: 'COLETADOS_PARA_TRANSFERIR', rotulo: 'Coletados para transferir', caminho: '/movimentacoes', filtros: { custodiante: 'eu', estado: 'Coletado' } },
+  { perfil: 'CUSTODIA', codigo: 'EM_TRANSITO_PARA_MIM', rotulo: 'Em trânsito para você', caminho: '/recebimento', filtros: { transitoPara: 'eu', estado: 'EmTransporte' } },
+  { perfil: 'CUSTODIA', codigo: 'PRONTOS_PARA_ARMAZENAR', rotulo: 'Prontos para armazenar', caminho: '/verificador', filtros: { custodiante: 'eu', estado: 'Recebido,Periciado' } },
+  { perfil: 'CUSTODIA', codigo: 'DESTINACOES_PARA_EXECUTAR', rotulo: 'Destinações autorizadas para executar', caminho: '/destinacao', filtros: { custodiante: 'eu', estado: 'Armazenado', destinacao: 'DETERMINADA' } },
+  { perfil: 'CUSTODIA', codigo: 'COLETADOS_PARA_TRANSFERIR', rotulo: 'Coletados para transferir', caminho: '/movimentacoes', filtros: { custodiante: 'eu', estado: 'Coletado' } },
+  { perfil: 'PERITO', codigo: 'EM_TRANSITO_PARA_MIM', rotulo: 'Em trânsito para você', caminho: '/recebimento', filtros: { transitoPara: 'eu', estado: 'EmTransporte' } },
+  // R-06: o item de custódia comprometida também é periciado.
+  { perfil: 'PERITO', codigo: 'AGUARDANDO_PERICIA', rotulo: 'Aguardando perícia', caminho: '/pericia', filtros: { custodiante: 'eu', estado: 'Recebido,EmPericia,CustodiaComprometida' } },
+  { perfil: 'PERITO', codigo: 'PERICIADOS_PARA_DEVOLVER', rotulo: 'Periciados para devolver', caminho: '/pericia', filtros: { custodiante: 'eu', estado: 'Periciado' } },
+  { perfil: 'ADMIN', codigo: 'CUSTODIA_COMPROMETIDA', rotulo: 'Custódia comprometida', caminho: '/verificador', filtros: { estado: 'CustodiaComprometida' } },
+  { perfil: 'EXTERNO', codigo: 'CUSTODIA_COMPROMETIDA', rotulo: 'Custódia comprometida', caminho: '/verificador', filtros: { estado: 'CustodiaComprometida' } },
+  { perfil: 'EXTERNO_MP', codigo: 'COLETADOS_PARA_TRANSFERIR', rotulo: 'Coletados para transferir', caminho: '/movimentacoes', filtros: { custodiante: 'eu', estado: 'Coletado' } },
+]);
 
-  const regras = {
-    [COLETOR]: [
-      { rotulo: 'Coletados aguardando transferência', vestigios: minhasCustodias(ESTADOS.COLETADO), caminho: '/movimentacoes' },
-    ],
-    [CENTRAL]: [
-      { rotulo: 'Em trânsito para você', vestigios: emTransitoPara(vestigios, usuarioId), caminho: '/recebimento' },
-      { rotulo: 'Prontos para armazenar', vestigios: [...minhasCustodias(ESTADOS.RECEBIDO), ...minhasCustodias(ESTADOS.PERICIADO)], caminho: '/verificador' },
-      { rotulo: 'Destinações autorizadas para executar', vestigios: minhasCustodias(ESTADOS.ARMAZENADO).filter(destinacaoAutorizada), caminho: '/destinacao' },
-      { rotulo: 'Coletados aguardando transferência', vestigios: minhasCustodias(ESTADOS.COLETADO), caminho: '/movimentacoes' },
-    ],
-    [PERITO]: [
-      { rotulo: 'Em trânsito para você', vestigios: emTransitoPara(vestigios, usuarioId), caminho: '/recebimento' },
-      { rotulo: 'Aguardando perícia ou laudo', vestigios: [...minhasCustodias(ESTADOS.RECEBIDO), ...minhasCustodias(ESTADOS.EM_PERICIA)], caminho: '/pericia' },
-      { rotulo: 'Periciados para devolver à Central', vestigios: minhasCustodias(ESTADOS.PERICIADO), caminho: '/pericia' },
-    ],
-    [ADMINISTRADOR]: [
-      { rotulo: 'Custódia comprometida', vestigios: todosEm(ESTADOS.CUSTODIA_COMPROMETIDA), caminho: '/verificador' },
-    ],
-    [EXTERNO]: [
-      { rotulo: 'Custódia comprometida', vestigios: todosEm(ESTADOS.CUSTODIA_COMPROMETIDA), caminho: '/verificador' },
-      // O Ministério Público cadastra a FAV e é o custodiante inicial: encaminha à Central.
-      ...(podeUsuario(usuario, 'movimentar')
-        ? [{ rotulo: 'Coletados aguardando transferência', vestigios: minhasCustodias(ESTADOS.COLETADO), caminho: '/movimentacoes' }] : []),
-    ],
-  };
-  return regras[perfil] ?? [];
+const PERFIL_DA_PENDENCIA = Object.freeze({
+  [COLETOR]: ['COLETOR'], [CENTRAL]: ['CUSTODIA'], [PERITO]: ['PERITO'], [ADMINISTRADOR]: ['ADMIN'],
+});
+
+/** As definições de pendência do usuário (sem contagem): quem conta é o servidor (obterPainel) ou o mock. */
+export function pendenciasDoPerfil(usuario) {
+  const perfis = usuario?.perfil === EXTERNO
+    ? ['EXTERNO', ...(usuario.cargo === CARGOS.MINISTERIO_PUBLICO ? ['EXTERNO_MP'] : [])]
+    : PERFIL_DA_PENDENCIA[usuario?.perfil] ?? [];
+  return PENDENCIAS_DO_PAINEL.filter((pendencia) => perfis.includes(pendencia.perfil));
 }
 
 /** Destinação DETERMINADA pela autoridade e já confirmada pelo ledger: o vestígio aguarda a execução da Central. */
 export const destinacaoAutorizada = (vestigio) => vestigio.destinacao?.fluxo === 'DETERMINACAO' && vestigio.destinacao.situacao === 'DETERMINADA';
-
-export const emTransitoPara = (vestigios, usuarioId) =>
-  vestigios.filter((v) => v.estado === ESTADOS.EM_TRANSPORTE && v.transferencia?.destinoId === usuarioId);
 
 /**
  * Ações de custódia oferecidas no verificador (T-11): só a guarda. A perícia, o laudo e a devolução têm tela própria
@@ -228,8 +219,8 @@ export function acoesDoVestigio(perfil, usuarioId, vestigio) {
     : [];
 }
 
-/** Estados em que o Perito trabalha o vestígio na T-09 (Recebido, EmPericia e Periciado, onde também devolve). */
-export const ESTADOS_DA_PERICIA = Object.freeze([ESTADOS.RECEBIDO, ESTADOS.EM_PERICIA, ESTADOS.PERICIADO]);
+/** Estados em que o Perito trabalha o vestígio na T-09 (Recebido e CustodiaComprometida iniciam a perícia, R-06; EmPericia; Periciado, onde também devolve). */
+export const ESTADOS_DA_PERICIA = Object.freeze([ESTADOS.RECEBIDO, ESTADOS.EM_PERICIA, ESTADOS.PERICIADO, ESTADOS.CUSTODIA_COMPROMETIDA]);
 
 /**
  * Ações da T-09: iniciar a perícia (rompe o lacre), emitir o laudo (ou nova versão), resselar e devolver à Central.
@@ -238,7 +229,7 @@ export const ESTADOS_DA_PERICIA = Object.freeze([ESTADOS.RECEBIDO, ESTADOS.EM_PE
 export function acoesDaPericia(perfil, usuarioId, vestigio) {
   if (vestigio.responsavelId !== usuarioId) return [];
   const candidatas = [
-    { acao: 'iniciarPericia', estados: [ESTADOS.RECEBIDO] },
+    { acao: 'iniciarPericia', estados: [ESTADOS.RECEBIDO, ESTADOS.CUSTODIA_COMPROMETIDA] },
     { acao: 'emitirLaudo', estados: [ESTADOS.EM_PERICIA, ESTADOS.PERICIADO] },
     { acao: 'resselar', estados: [ESTADOS.PERICIADO], exigeLacreRompido: true },
     { acao: 'devolver', permissao: 'movimentar', estados: [ESTADOS.PERICIADO], exigeLacreIntacto: true },

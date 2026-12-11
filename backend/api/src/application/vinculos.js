@@ -22,7 +22,8 @@ const estaVencido = (vinculo, agora) => vinculo.validaAte !== null && vinculo.va
 const paraVinculoDaApi = (vinculo, agora) => ({
   id: vinculo.id,
   processoId: vinculo.processoId,
-  pseudonimo: vinculo.pseudonimo,
+  procedimentoNumero: vinculo.procedimentoNumero,
+  procedimentoNome: vinculo.procedimentoNome,
   procedimentoTipo: vinculo.procedimentoTipo,
   documento: vinculo.documento,
   validaAte: vinculo.validaAte?.toISOString() ?? null,
@@ -136,4 +137,4 @@ function criarCasosDeVinculos({ unidade, armazem, agora = () => new Date() }) {
   return { listar, conceder, revogar };
 }
 
-module.exports = { criarCasosDeVinculos, TIPOS_DE_DOCUMENTO };
+module.exports = { criarCasosDeVinculos, TIPOS_DE_DOCUMENTO, estaVencido };

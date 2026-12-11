@@ -28,6 +28,7 @@ const E = ESTADOS_DO_VESTIGIO;
 
 // Espelho de TRANSICOES em frontend/src/lib/domain/estados.js (um teste compara as duas tabelas).
 // D2: a transferência também parte de Recebido, Periciado e CustodiaComprometida (art. 158-F do CPP).
+// R-06: a perícia também pode ser iniciada em CustodiaComprometida (a marca `custodiaComprometida` nunca se perde).
 const TRANSICOES = Object.freeze({
   [E.RECONHECIDO]: [E.COLETADO],
   [E.COLETADO]: [E.EM_TRANSPORTE],
@@ -35,7 +36,7 @@ const TRANSICOES = Object.freeze({
   [E.RECEBIDO]: [E.EM_PERICIA, E.ARMAZENADO, E.EM_TRANSPORTE],
   [E.EM_PERICIA]: [E.PERICIADO],
   [E.PERICIADO]: [E.ARMAZENADO, E.EM_TRANSPORTE],
-  [E.CUSTODIA_COMPROMETIDA]: [E.ARMAZENADO, E.EM_TRANSPORTE],
+  [E.CUSTODIA_COMPROMETIDA]: [E.ARMAZENADO, E.EM_TRANSPORTE, E.EM_PERICIA],
   [E.ARMAZENADO]: [E.DESCARTADO],
   [E.DESCARTADO]: [],
 });
@@ -229,8 +230,8 @@ function criarRemessa(ativo, payload, signerDid, operationId) {
  * RN21 + S1: lacre divergente compromete a custódia, e a custódia comprometida não é "lavada" por uma remessa
  * seguinte com lacre conferido. Espelhado em estados.js (frontend) e estadosDoVestigio.js (API); um teste compara.
  */
-const estadoAposRecebimento = (estadoAnterior, lacreConfere) => (
-  estadoAnterior === E.CUSTODIA_COMPROMETIDA || !lacreConfere ? E.CUSTODIA_COMPROMETIDA : E.RECEBIDO
+const estadoAposRecebimento = (estadoAnterior, lacreConfere, jaComprometida = false) => (
+  jaComprometida || estadoAnterior === E.CUSTODIA_COMPROMETIDA || !lacreConfere ? E.CUSTODIA_COMPROMETIDA : E.RECEBIDO
 );
 
 function receberRemessa(ativo, payload, signerDid) {
@@ -244,7 +245,7 @@ function receberRemessa(ativo, payload, signerDid) {
   if (pendente.estadoAnterior === E.COLETADO && !payload.lacreConfere) {
     throw erroCC(CODIGOS.LACRE_DIVERGENTE_NA_ENTRADA, 'O lacre não confere na entrada inicial: a remessa só pode ser recusada.');
   }
-  const estado = estadoAposRecebimento(pendente.estadoAnterior, payload.lacreConfere);
+  const estado = estadoAposRecebimento(pendente.estadoAnterior, payload.lacreConfere, ativo.custodiaComprometida === true);
   exigirTransicao(ativo.estado, estado);
   return { ...semRemessaPendente(ativo), estado, custodianDid: signerDid };
 }
@@ -393,7 +394,20 @@ const EFEITOS = Object.freeze({
 
 /** Próximo conteúdo do ASSET (sem seq e ultimoOperationHash, que o contrato acrescenta). Lança CC_* se a regra falha. */
 function aplicarOperacao({ nomeDaOperacao, payload, ativo, signerDid, operationId, signerCargo = null }) {
-  return EFEITOS[nomeDaOperacao](ativo, payload, signerDid, operationId, signerCargo);
+  const proximo = EFEITOS[nomeDaOperacao](ativo, payload, signerDid, operationId, signerCargo);
+  return comMarcaDeNaoConformidade(ativo, proximo);
+}
+
+/**
+ * R-06: depois de uma não conformidade o ativo leva `custodiaComprometida: true` para sempre, mesmo fora do estado
+ * CustodiaComprometida (a perícia e a reselagem tiram o estado, não a marca). Ativos sem não conformidade não ganham o
+ * campo, para não mudar de forma; ativos antigos (sequência 1) sem o campo recebem a marca pela regra derivada.
+ */
+function comMarcaDeNaoConformidade(ativo, proximo) {
+  const comprometido = ativo.custodiaComprometida === true
+    || ativo.estado === E.CUSTODIA_COMPROMETIDA
+    || proximo.estado === E.CUSTODIA_COMPROMETIDA;
+  return comprometido ? { ...proximo, custodiaComprometida: true } : proximo;
 }
 
 module.exports = {

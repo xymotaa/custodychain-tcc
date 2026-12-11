@@ -16,41 +16,46 @@
   import Skeleton from '../lib/ui/Skeleton.svelte';
   import ErrorState from '../lib/ui/ErrorState.svelte';
   import EmptyState from '../lib/ui/EmptyState.svelte';
+  import ProcedimentoNaCelula from '../lib/ui/ProcedimentoNaCelula.svelte';
+  import RotuloDoVestigio from '../lib/ui/RotuloDoVestigio.svelte';
   import DataTable from '../lib/ui/DataTable.svelte';
   import HashDisplay from '../lib/ui/HashDisplay.svelte';
   import StatusBadge from '../lib/ui/StatusBadge.svelte';
-  import SimuladoBadge from '../lib/ui/SimuladoBadge.svelte';
-  import { criarCarga } from '../lib/ui/carga.svelte.js';
+  import { get } from 'svelte/store';
+  import { criarConsultaPaginada } from '../lib/ui/consultaPaginada.svelte.js';
   import { avisar } from '../lib/ui/toast.js';
-  import { registrarEvento } from '../lib/data/index.js';
-  import { carregarVestigiosComContexto } from '../lib/data/consultas.js';
+  import { registrarEvento, pesquisarVestigios } from '../lib/data/index.js';
   import { ESTADOS } from '../lib/domain/estados.js';
   import { TIPOS_DE_DESTINACAO, TIPO_DE_DESTINACAO_QUE_EXIGE_OBSERVACAO } from '../lib/domain/vestigio.js';
   import { sha256DeArquivo } from '../lib/crypto/hash.js';
   import {
-    podeUsuario, podeDecidirDestinacao, podeRevogarDestinacao, decisaoDeRevogacao, decisaoDeDestinacao, destinacaoAutorizada, ROTULO_PROCEDIMENTO, ROTULO_PERFIL, ROTULO_CARGO,
+    podeUsuario, podeRevogarDestinacao, decisaoDeRevogacao, decisaoDeDestinacao, ROTULO_PERFIL, ROTULO_CARGO,
   } from '../lib/policy.js';
-  import { ROTULO_DESTINACAO, formatarTamanho, formatarDataHora, instanteLocalAgora, paraIsoUtc } from '../lib/format.js';
+  import { ROTULO_DESTINACAO, formatarTamanho, formatarDataHora, instanteLocalAgora, paraIsoUtc, procedimentoDoVestigio } from '../lib/format.js';
   import { sessao } from '../lib/stores/session.js';
 
   const JUSTIFICATIVA_MINIMA = 10;
-  const carga = criarCarga(carregarVestigiosComContexto);
+  // Três listas paginadas no servidor, uma por ato; cada bloco é uma consulta própria (o servidor filtra pela destinação e pelo estado).
+  const POR_PAGINA = 6;
+  const ESTADOS_DESTINAVEIS = Object.values(ESTADOS).filter((estado) => estado !== ESTADOS.DESCARTADO).join(',');
 
-  const podeDeterminar = $derived(podeUsuario($sessao, 'autorizarDestinacao'));
-  const podeExecutar = $derived(podeUsuario($sessao, 'executarDestinacao'));
-  const vestigios = $derived(carga.dados?.vestigios ?? []);
+  const podeDeterminar = podeUsuario(get(sessao), 'autorizarDestinacao');
+  const podeExecutar = podeUsuario(get(sessao), 'executarDestinacao');
+  const consultaParaDeterminar = podeDeterminar
+    ? criarConsultaPaginada({ buscar: pesquisarVestigios, chave: 'vestigios', limite: POR_PAGINA, filtros: { destinacao: 'NENHUMA', estado: ESTADOS_DESTINAVEIS } })
+    : null;
+  const consultaAutorizadas = criarConsultaPaginada({ buscar: pesquisarVestigios, chave: 'vestigios', limite: POR_PAGINA, filtros: { destinacao: 'DETERMINADA' } });
+  const consultaConcluidas = criarConsultaPaginada({ buscar: pesquisarVestigios, chave: 'vestigios', limite: POR_PAGINA, filtros: { estado: ESTADOS.DESCARTADO } });
+  const recarregarListas = () => Promise.all([consultaParaDeterminar, consultaAutorizadas, consultaConcluidas].filter(Boolean).map((consulta) => consulta.recarregar()));
+  const primeiraCarga = (consulta) => consulta.status === 'carregando' && consulta.resposta === null;
+
   /** Tipos que o usuário pode determinar neste vestígio (cargo e tipo do procedimento). */
   const tiposPermitidos = (vestigio) => TIPOS_DE_DESTINACAO.filter((tipo) => decisaoDeDestinacao($sessao, vestigio.procedimentoTipo, tipo).permitido);
-  const paraDeterminar = $derived(podeDeterminar
-    ? vestigios.filter((v) => v.estado !== ESTADOS.DESCARTADO && !v.destinacao && tiposPermitidos(v).length > 0)
-    : []);
-  const autorizadas = $derived(vestigios.filter(destinacaoAutorizada));
-  const concluidas = $derived(vestigios.filter((v) => v.estado === ESTADOS.DESCARTADO && v.destinacao));
 
   const colunasParaDeterminar = [
     { chave: 'rotuloRE', rotulo: 'Rótulo (RE)' },
     { chave: 'tipo', rotulo: 'Tipo' },
-    { chave: 'processo', rotulo: 'Processo' },
+    { chave: 'processo', rotulo: 'Processo/Procedimento' },
     { chave: 'estado', rotulo: 'Estado' },
   ];
   const colunasAutorizadas = [
@@ -155,7 +160,7 @@
         executar: 'Destinação executada. O vestígio físico foi baixado e o registro digital permanece.',
         revogar: 'Determinação revogada.',
       }[dialogo.modo]);
-      await carga.recarregar();
+      await recarregarListas();
     } catch (e) {
       erro = e.message;
     } finally {
@@ -169,101 +174,119 @@
 
 <PageHeader titulo="Destinação" />
 
-{#if carga.status === 'carregando'}
-  <Card semPadding><div class="p-3"><Skeleton linhas={5} /></div></Card>
-{:else if carga.status === 'erro'}
-  <Card semPadding><div class="p-3"><ErrorState mensagem={carga.erro} ontentar={carga.recarregar} /></div></Card>
-{:else}
-  {@const { pseudonimoDe } = carga.dados}
-  <div class="space-y-4">
+<div class="space-y-4">
 
-    {#if podeDeterminar}
-      <Card titulo="Determinar destinação" semPadding>
-        {#if paraDeterminar.length === 0}
-          <div class="p-3"><EmptyState icone="archive" titulo="Nenhum vestígio para destinar" descricao="Os vestígios dos procedimentos vinculados a você, sem destinação em andamento, aparecem aqui." /></div>
-        {:else}
-          <DataTable porPagina={6} alturaDaJanela={false} colunas={colunasParaDeterminar} linhas={paraDeterminar} rotuloTabela="Vestígios sem destinação" moldura={false}>
-            {#snippet celula(v, coluna)}
-              {#if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span>
-              {:else if coluna.chave === 'processo'}{pseudonimoDe(v.processoId)}{#if v.procedimentoTipo} <span class="text-muted">({ROTULO_PROCEDIMENTO[v.procedimentoTipo]})</span>{/if}
-              {:else if coluna.chave === 'estado'}<StatusBadge estado={v.estado} />{#if v.simulado}<span class="ml-2"><SimuladoBadge /></span>{/if}
-              {:else}{v[coluna.chave]}{/if}
-            {/snippet}
-            {#snippet acoes(v)}
-              <Button tamanho="sm" icone="ban" onclick={() => abrir('determinar', v)}>Determinar destinação</Button>
-            {/snippet}
-          </DataTable>
-        {/if}
-      </Card>
-    {/if}
-
-    <Card titulo="Autorizadas aguardando execução" semPadding>
-      {#if autorizadas.length === 0}
-        <div class="p-3"><EmptyState icone="clipboard-check" titulo="Nenhuma destinação aguardando execução" descricao="Quando a autoridade determinar uma destinação, ela aparecerá aqui até a Central executá-la." /></div>
+  {#if consultaParaDeterminar}
+    <Card titulo="Determinar destinação" semPadding>
+      {#if primeiraCarga(consultaParaDeterminar)}
+        <div class="p-3"><Skeleton linhas={5} /></div>
+      {:else if consultaParaDeterminar.status === 'erro'}
+        <div class="p-3"><ErrorState mensagem={consultaParaDeterminar.erro} ontentar={consultaParaDeterminar.recarregar} /></div>
+      {:else if consultaParaDeterminar.itens.length === 0}
+        <div class="p-3"><EmptyState icone="archive" titulo="Nenhum vestígio para destinar" descricao="Os vestígios dos procedimentos vinculados a você, sem destinação em andamento, aparecem aqui." /></div>
       {:else}
-        <DataTable porPagina={6} alturaDaJanela={false} colunas={colunasAutorizadas} linhas={autorizadas} rotuloTabela="Destinações autorizadas" moldura={false}>
+        <DataTable
+          colunas={colunasParaDeterminar} linhas={consultaParaDeterminar.itens} total={consultaParaDeterminar.total} pagina={consultaParaDeterminar.pagina}
+          porPagina={POR_PAGINA} aoMudarPagina={consultaParaDeterminar.irParaPagina} alturaDaJanela={false} rotuloTabela="Vestígios sem destinação" moldura={false}
+        >
           {#snippet celula(v, coluna)}
-            {#if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span> <span class="text-muted">· {v.tipo}</span>
-              <span class="block text-xs text-muted">{pseudonimoDe(v.processoId)}{#if v.procedimentoTipo} ({ROTULO_PROCEDIMENTO[v.procedimentoTipo]}){/if}</span>
-            {:else if coluna.chave === 'destinacao'}
-              {ROTULO_DESTINACAO[v.destinacao.tipo]} <StatusBadge estado={v.estado} />
-              {#if v.destinacao.numeroDocumentoDecisao}<span class="block text-xs text-muted">Decisão {v.destinacao.numeroDocumentoDecisao}</span>{/if}
-              {#if v.destinacao.observacao}<span class="block text-xs text-muted">{v.destinacao.observacao}</span>{/if}
-              {#if v.simulado}<span class="mt-1 block"><SimuladoBadge /></span>{/if}
-            {:else if coluna.chave === 'determinante'}
-              {v.destinacao.determinante?.nome ?? '—'}
-              <span class="block text-xs text-muted">{cargoDe(v.destinacao.determinante)}{#if v.destinacao.determinadaEm} · {formatarDataHora(v.destinacao.determinadaEm)}{/if}</span>
-            {:else if coluna.chave === 'decisao'}
-              <span class="block text-xs text-muted">{v.destinacao.anexo.nome} · {formatarTamanho(v.destinacao.anexo.tamanho)}</span>
-              <HashDisplay hash={v.destinacao.anexo.sha256} />
+            {#if coluna.chave === 'rotuloRE'}<RotuloDoVestigio id={v.id} rotulo={v.rotuloRE} simulado={v.simulado} />
+            {:else if coluna.chave === 'processo'}<ProcedimentoNaCelula procedimento={procedimentoDoVestigio(v)} />
+            {:else if coluna.chave === 'estado'}<StatusBadge estado={v.estado} />
             {:else}{v[coluna.chave]}{/if}
           {/snippet}
           {#snippet acoes(v)}
-            {#if v.estado !== ESTADOS.ARMAZENADO}
-              <span class="text-xs text-muted">Aguardando o vestígio na Central</span>
-            {:else if podeExecutar && v.responsavelId === $sessao.id && v.destinacao.determinante?.id !== $sessao.id}
-              <Button tamanho="sm" icone="check" onclick={() => abrir('executar', v)}>Executar</Button>
-            {/if}
-            {#if podeRevogarDestinacao($sessao, v)}
-              <Button tamanho="sm" variante="secundaria" onclick={() => abrir('revogar', v)}>Revogar</Button>
-            {:else if podeUsuario($sessao, 'autorizarDestinacao')}
-              <span class="text-xs text-muted">{decisaoDeRevogacao($sessao, v.destinacao.determinante).mensagem}</span>
+            {#if tiposPermitidos(v).length > 0}
+              <Button tamanho="sm" icone="ban" onclick={() => abrir('determinar', v)}>Determinar destinação</Button>
+            {:else}
+              <span class="text-xs text-muted">Fora da sua competência neste procedimento</span>
             {/if}
           {/snippet}
         </DataTable>
       {/if}
     </Card>
+  {/if}
 
-    <Card titulo="Destinações concluídas" semPadding>
-      {#if concluidas.length === 0}
-        <div class="p-3"><EmptyState icone="ban" titulo="Nenhuma destinação concluída" /></div>
-      {:else}
-        <DataTable porPagina={6} alturaDaJanela={false} colunas={colunasConcluidas} linhas={concluidas} rotuloTabela="Destinações concluídas" moldura={false}>
-          {#snippet celula(v, coluna)}
-            {#if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span> <span class="text-muted">· {v.tipo}</span>
-            {:else if coluna.chave === 'destinacao'}{ROTULO_DESTINACAO[v.destinacao.tipo]} <StatusBadge estado={v.estado} />{#if v.simulado}<span class="ml-2"><SimuladoBadge /></span>{/if}
-            {:else if coluna.chave === 'determinante'}
-              {#if v.destinacao.determinante}
-                {v.destinacao.determinante.nome}<span class="block text-xs text-muted">{cargoDe(v.destinacao.determinante)}</span>
-              {:else}<span class="text-muted">Registro anterior (duas etapas)</span>{/if}
-            {:else if coluna.chave === 'executor'}
-              {#if v.destinacao.executor}
-                {v.destinacao.executor.nome}
-                <span class="block text-xs text-muted">{ROTULO_PERFIL[v.destinacao.executor.perfil] ?? ''} · matrícula {v.destinacao.executor.matricula ?? '—'}</span>
-              {:else}{v.destinacao.responsavel?.nome ?? '—'}{/if}
-            {:else if coluna.chave === 'documento'}{v.destinacao.numeroDocumentoEncerramento ?? '—'}
-            {:else if coluna.chave === 'local'}{v.destinacao.localDestinacao ?? '—'}
-            {:else if coluna.chave === 'dataHora'}{v.destinacao.executadaEm ? formatarDataHora(v.destinacao.executadaEm) : '—'}
-            {:else if coluna.chave === 'comprovantes'}
-              <HashDisplay hash={v.destinacao.anexo.sha256} rotulo="Decisão" />
-              {#if v.destinacao.recibo}<HashDisplay hash={v.destinacao.recibo.sha256} rotulo="Recibo" />{/if}
-            {:else}{v[coluna.chave]}{/if}
-          {/snippet}
-        </DataTable>
-      {/if}
-    </Card>
-  </div>
-{/if}
+  <Card titulo="Autorizadas aguardando execução" semPadding>
+    {#if primeiraCarga(consultaAutorizadas)}
+      <div class="p-3"><Skeleton linhas={5} /></div>
+    {:else if consultaAutorizadas.status === 'erro'}
+      <div class="p-3"><ErrorState mensagem={consultaAutorizadas.erro} ontentar={consultaAutorizadas.recarregar} /></div>
+    {:else if consultaAutorizadas.itens.length === 0}
+      <div class="p-3"><EmptyState icone="clipboard-check" titulo="Nenhuma destinação aguardando execução" descricao="Quando a autoridade determinar uma destinação, ela aparecerá aqui até a Central executá-la." /></div>
+    {:else}
+      <DataTable
+        colunas={colunasAutorizadas} linhas={consultaAutorizadas.itens} total={consultaAutorizadas.total} pagina={consultaAutorizadas.pagina}
+        porPagina={POR_PAGINA} aoMudarPagina={consultaAutorizadas.irParaPagina} alturaDaJanela={false} rotuloTabela="Destinações autorizadas" moldura={false}
+      >
+        {#snippet celula(v, coluna)}
+          {#if coluna.chave === 'rotuloRE'}<RotuloDoVestigio id={v.id} rotulo={v.rotuloRE} simulado={v.simulado} /> <span class="text-muted">· {v.tipo}</span>
+            <span class="block text-xs"><ProcedimentoNaCelula procedimento={procedimentoDoVestigio(v)} /></span>
+          {:else if coluna.chave === 'destinacao'}
+            {ROTULO_DESTINACAO[v.destinacao.tipo]} <StatusBadge estado={v.estado} />
+            {#if v.destinacao.numeroDocumentoDecisao}<span class="block text-xs text-muted">Decisão {v.destinacao.numeroDocumentoDecisao}</span>{/if}
+            {#if v.destinacao.observacao}<span class="block text-xs text-muted">{v.destinacao.observacao}</span>{/if}
+          {:else if coluna.chave === 'determinante'}
+            {v.destinacao.determinante?.nome ?? '—'}
+            <span class="block text-xs text-muted">{cargoDe(v.destinacao.determinante)}{#if v.destinacao.determinadaEm} · {formatarDataHora(v.destinacao.determinadaEm)}{/if}</span>
+          {:else if coluna.chave === 'decisao'}
+            <span class="block text-xs text-muted">{v.destinacao.anexo.nome} · {formatarTamanho(v.destinacao.anexo.tamanho)}</span>
+            <HashDisplay hash={v.destinacao.anexo.sha256} />
+          {:else}{v[coluna.chave]}{/if}
+        {/snippet}
+        {#snippet acoes(v)}
+          {#if v.estado !== ESTADOS.ARMAZENADO}
+            <span class="text-xs text-muted">Aguardando o vestígio na Central</span>
+          {:else if podeExecutar && v.responsavelId === $sessao.id && v.destinacao.determinante?.id !== $sessao.id}
+            <Button tamanho="sm" icone="check" onclick={() => abrir('executar', v)}>Executar</Button>
+          {/if}
+          {#if podeRevogarDestinacao($sessao, v)}
+            <Button tamanho="sm" variante="secundaria" onclick={() => abrir('revogar', v)}>Revogar</Button>
+          {:else if podeUsuario($sessao, 'autorizarDestinacao')}
+            <span class="text-xs text-muted">{decisaoDeRevogacao($sessao, v.destinacao.determinante).mensagem}</span>
+          {/if}
+        {/snippet}
+      </DataTable>
+    {/if}
+  </Card>
+
+  <Card titulo="Destinações concluídas" semPadding>
+    {#if primeiraCarga(consultaConcluidas)}
+      <div class="p-3"><Skeleton linhas={5} /></div>
+    {:else if consultaConcluidas.status === 'erro'}
+      <div class="p-3"><ErrorState mensagem={consultaConcluidas.erro} ontentar={consultaConcluidas.recarregar} /></div>
+    {:else if consultaConcluidas.itens.length === 0}
+      <div class="p-3"><EmptyState icone="ban" titulo="Nenhuma destinação concluída" /></div>
+    {:else}
+      <DataTable
+        colunas={colunasConcluidas} linhas={consultaConcluidas.itens} total={consultaConcluidas.total} pagina={consultaConcluidas.pagina}
+        porPagina={POR_PAGINA} aoMudarPagina={consultaConcluidas.irParaPagina} alturaDaJanela={false} rotuloTabela="Destinações concluídas" moldura={false}
+      >
+        {#snippet celula(v, coluna)}
+          {#if coluna.chave === 'rotuloRE'}<RotuloDoVestigio id={v.id} rotulo={v.rotuloRE} simulado={v.simulado} /> <span class="text-muted">· {v.tipo}</span>
+            <span class="block text-xs"><ProcedimentoNaCelula procedimento={procedimentoDoVestigio(v)} /></span>
+          {:else if coluna.chave === 'destinacao'}{ROTULO_DESTINACAO[v.destinacao.tipo]} <StatusBadge estado={v.estado} />
+          {:else if coluna.chave === 'determinante'}
+            {#if v.destinacao.determinante}
+              {v.destinacao.determinante.nome}<span class="block text-xs text-muted">{cargoDe(v.destinacao.determinante)}</span>
+            {:else}<span class="text-muted">Registro anterior (duas etapas)</span>{/if}
+          {:else if coluna.chave === 'executor'}
+            {#if v.destinacao.executor}
+              {v.destinacao.executor.nome}
+              <span class="block text-xs text-muted">{ROTULO_PERFIL[v.destinacao.executor.perfil] ?? ''} · matrícula {v.destinacao.executor.matricula ?? '—'}</span>
+            {:else}{v.destinacao.responsavel?.nome ?? '—'}{/if}
+          {:else if coluna.chave === 'documento'}{v.destinacao.numeroDocumentoEncerramento ?? '—'}
+          {:else if coluna.chave === 'local'}{v.destinacao.localDestinacao ?? '—'}
+          {:else if coluna.chave === 'dataHora'}{v.destinacao.executadaEm ? formatarDataHora(v.destinacao.executadaEm) : '—'}
+          {:else if coluna.chave === 'comprovantes'}
+            <HashDisplay hash={v.destinacao.anexo.sha256} rotulo="Decisão" />
+            {#if v.destinacao.recibo}<HashDisplay hash={v.destinacao.recibo.sha256} rotulo="Recibo" />{/if}
+          {:else}{v[coluna.chave]}{/if}
+        {/snippet}
+      </DataTable>
+    {/if}
+  </Card>
+</div>
 
 <Modal bind:aberto titulo={tituloDoDialogo[dialogo?.modo] ?? ''}>
   {#if dialogo}
@@ -279,7 +302,6 @@
           rotulo={tipoDestinacao === TIPO_DE_DESTINACAO_QUE_EXIGE_OBSERVACAO ? 'Observação' : 'Observação (opcional)'}
           bind:value={observacao}
           obrigatorio={tipoDestinacao === TIPO_DE_DESTINACAO_QUE_EXIGE_OBSERVACAO}
-         
         />
       {:else if dialogo.modo === 'executar'}
         <HashDisplay hash={dialogo.vestigio.destinacao.anexo.sha256} rotulo="Decisão" />

@@ -4,30 +4,25 @@
   import Card from '../lib/ui/Card.svelte';
   import Input from '../lib/ui/Input.svelte';
   import Select from '../lib/ui/Select.svelte';
+  import SeletorDeProcedimento from '../lib/ui/SeletorDeProcedimento.svelte';
   import Textarea from '../lib/ui/Textarea.svelte';
   import FileInput from '../lib/ui/FileInput.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Skeleton from '../lib/ui/Skeleton.svelte';
-  import ErrorState from '../lib/ui/ErrorState.svelte';
   import HashDisplay from '../lib/ui/HashDisplay.svelte';
   import SimuladoBadge from '../lib/ui/SimuladoBadge.svelte';
   import StatusBadge from '../lib/ui/StatusBadge.svelte';
   import Timeline from '../lib/ui/Timeline.svelte';
-  import Icon from '../lib/ui/Icon.svelte';
   import AtributosDoVestigio from '../lib/ui/AtributosDoVestigio.svelte';
-  import { criarCarga } from '../lib/ui/carga.svelte.js';
   import { avisar } from '../lib/ui/toast.js';
-  import { listarProcessos, cadastrarVestigio, linhaDoTempo, ehSimulado } from '../lib/data/index.js';
+  import { cadastrarVestigio, linhaDoTempo, ehSimulado } from '../lib/data/index.js';
   import { dadosAncoraveis } from '../lib/domain/vestigio.js';
   import { TIPOS_DE_VESTIGIO, camposDoTipo, validarEntradasDoFormulario } from '../lib/domain/atributos.js';
   import { sha256DeObjeto, sha256DeArquivo } from '../lib/crypto/hash.js';
   import { formatarTamanho, instanteLocalAgora, paraIsoUtc } from '../lib/format.js';
-  import { ROTULO_PROCEDIMENTO } from '../lib/policy.js';
 
   const TIPOS = TIPOS_DE_VESTIGIO.map(({ descricao }) => ({ valor: descricao, rotulo: descricao }));
   const OPCOES_SIM_NAO = [{ valor: 'sim', rotulo: 'Sim' }, { valor: 'nao', rotulo: 'Não' }];
-
-  const processos = criarCarga(listarProcessos);
 
   const dataHoraColetaUtc = $derived(paraIsoUtc(dataHoraColeta));
 
@@ -48,8 +43,6 @@
   let enviando = $state(false);
   let registrado = $state(null); // { vestigio, eventos }
 
-  // O tipo do procedimento (inquérito ou processo) aparece junto do pseudônimo.
-  const opcoesProcesso = $derived((processos.dados ?? []).map((p) => ({ valor: p.id, rotulo: p.tipo ? `${p.pseudonimo} (${ROTULO_PROCEDIMENTO[p.tipo]})` : p.pseudonimo })));
   const camposDoTipoEscolhido = $derived(camposDoTipo(tipo));
   const camposPreenchidos = $derived(processoId && tipo && descricao.trim() && lacre.trim() && localColeta.trim() && dataHoraColetaUtc);
 
@@ -106,7 +99,7 @@
 
   function validar() {
     const novos = {};
-    if (!processoId) novos.processoId = 'Selecione o processo.';
+    if (!processoId) novos.processoId = 'Selecione o processo/procedimento.';
     if (!tipo) novos.tipo = 'Selecione o tipo do vestígio.';
     if (!descricao.trim()) novos.descricao = 'Descreva o vestígio.';
     if (!lacre.trim()) novos.lacre = 'Informe o número do lacre.';
@@ -162,22 +155,18 @@
       <div class="mt-4"><HashDisplay hash={registrado.hashVestigio} rotulo="SHA-256" completo /></div>
       <div class="mt-4"><AtributosDoVestigio tipo={vestigio.tipo} atributos={vestigio.atributos} titulo="Características do tipo" /></div>
       <div class="mt-6 flex flex-wrap gap-2">
-        <a href="#/movimentacoes" class="inline-flex h-10 items-center gap-2 rounded bg-primary px-4 text-sm font-medium text-primary-fg no-underline hover:bg-primary/90 hover:no-underline"><Icon nome="transfer" tamanho={16} />Transferir este vestígio</a>
+        <Button href="#/movimentacoes" icone="transfer">Transferir este vestígio</Button>
         <Button variante="secundaria" icone="plus" onclick={cadastrarOutro}>Cadastrar outro</Button>
       </div>
     </Card>
     <Card titulo="Linha do tempo"><Timeline {eventos} /></Card>
   </div>
-{:else if processos.status === 'carregando'}
-  <Card><Skeleton linhas={5} /></Card>
-{:else if processos.status === 'erro'}
-  <Card><ErrorState mensagem={processos.erro} ontentar={processos.recarregar} /></Card>
 {:else}
   <form onsubmit={registrar} class="space-y-4" novalidate>
     <div class="space-y-4">
     <Card titulo="Dados do vestígio">
       <div class="space-y-4">
-        <Select rotulo="Processo" opcoes={opcoesProcesso} bind:value={processoId} erro={erros.processoId} obrigatorio />
+        <SeletorDeProcedimento bind:value={processoId} erro={erros.processoId} obrigatorio />
         <Select rotulo="Tipo de vestígio" opcoes={TIPOS} bind:value={tipo} onchange={(evento) => reiniciarAtributos(evento.currentTarget.value)} erro={erros.tipo} obrigatorio />
         <Textarea rotulo="Descrição" bind:value={descricao} erro={erros.descricao} obrigatorio />
         <Input rotulo="Número do lacre" maiusculas bind:value={lacre} erro={erros.lacre} placeholder="Ex.: LAC-2001" autocomplete="off" obrigatorio />
@@ -211,7 +200,7 @@
         <div>
           <p class="mb-1.5 text-sm font-medium text-text">Hash do vestígio</p>
           {#if hashVestigio}<HashDisplay hash={hashVestigio} completo />
-          {:else}<p class="text-sm text-muted">Preencha processo, tipo, descrição, lacre, local e data da coleta para calcular.</p>{/if}
+          {:else}<p class="text-sm text-muted">Preencha processo/procedimento, tipo, descrição, lacre, local e data da coleta para calcular.</p>{/if}
         </div>
         <div>
           <p class="mb-1.5 text-sm font-medium text-text">Hash do anexo</p>

@@ -1,0 +1,33 @@
+{
+  "data": "2026-12-09T23:53:40.855Z",
+  "cpu": {
+    "modelo": "AMD Ryzen 5 3500U with Radeon Vega Mobile Gfx",
+    "nucleos": 8
+  },
+  "memoriaGiB": 9.6,
+  "sistema": "Linux 7.3.8-1-cachyos (x64)",
+  "node": "v24.22.3",
+  "docker": "Docker version 29.10.1, build c48360f51c",
+  "imagemDoMysql": "mysql:8.4.9",
+  "mysql": {
+    "versao": "8.4.9",
+    "innodbBufferPoolSize": 134217728,
+    "maxConnections": 151
+  },
+  "opcoesDoServidor": [],
+  "armazenamentoDoMysql": "tmpfs (memória)",
+  "tamanhosDaMassa": [
+    10000,
+    50000
+  ],
+  "commit": "b83d65c84282176edfdc6b31103e8ce42c4b4304",
+  "arvoreLimpa": false,
+  "metas": {
+    "p95UmClienteMs": {
+      "ate10mil": 150,
+      "ate50mil": 300
+    },
+    "p95DezClientesMs": 1000,
+    "descricao": "SPEC 09/12/2026, A.8: p95 <= 150 ms com 10 mil vestígios e <= 300 ms com 50 mil (um cliente, em processo); <= 1 s com 10 clientes simultâneos; nenhuma página com mais de `limite` linhas."
+  }
+}

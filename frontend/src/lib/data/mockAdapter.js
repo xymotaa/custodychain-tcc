@@ -5,15 +5,20 @@ import { ler, gravar } from './armazenamento.js';
 import { construirSeeds } from './seeds.js';
 import {
   aplicarEvento, conferirLacreDaRemessa, criarVestigio, verificar, adulterarNoBanco, listarLaudosDoVestigio, reunirPartesDoComprovante,
-  consultarArquivo as consultarArquivoNaBase, processoVisivel, obterVisivel, comProcedimento,
+  processoVisivel, obterVisivel, paraRespostaDoVestigio,
 } from './mockCore.js';
+import {
+  pesquisarVestigiosDaBase, consultarArquivoDaBase, obterPainelDaBase, pesquisarProcessosDaBase, pesquisarUsuariosDaBase, listarMovimentacoesDaBase,
+  listarMeusVinculosDaBase,
+} from './mockConsultas.js';
 import { definirSessao, limparSessao, usuarioLogado } from '../stores/session.js';
 import { pode, perfisDeDestinoDe, CARGOS_POR_PERFIL, INSTITUICOES, sujeitoAVinculo } from '../policy.js';
 import { montarComprovante, montarRelatorioDoProcesso } from './relatorios.js';
 
-// v6: a base anterior (destinação em duas etapas, sem determinação e execução) é descartada sozinha ao abrir a demonstração.
+// v7: procedimentos com número e nome da operação (R-02) e a marca persistente de não conformidade (R-06); a base anterior é
+// descartada sozinha ao abrir a demonstração.
 // O mock NÃO grava o log de consultas externas (RN-T10): ele existe só na API real, e a demonstração o declara como simulado.
-const CHAVE_BASE = 'cc.mock.base.v6';
+const CHAVE_BASE = 'cc.mock.base.v7';
 let latenciaMs = 300; // deixa os estados de carregamento visíveis na demonstração
 
 export const configurarLatencia = (ms) => {
@@ -54,13 +59,21 @@ export async function logout() {
   limparSessao();
 }
 
-// Quem é sujeito a vínculo (Externo, Delegado) só vê o que está vinculado a ele; a lista nunca dá erro, só vem vazia.
-export const listarProcessos = () => comBase((b) => b.db.processos.filter((p) => processoVisivel(b, usuarioLogado(), p.id, agora())));
+// Quem é sujeito a vínculo (Externo, Delegado) só vê o que está vinculado a ele; as listas nunca dão erro, só vêm vazias.
+// As consultas paginadas têm a mesma semântica da API (pesquisa.js e mockConsultas.js).
+export const pesquisarVestigios = (filtros) => comBase((b) => pesquisarVestigiosDaBase(b, viaRede(filtros ?? {}), usuarioLogado(), agora()));
 
-export const listarVestigios = () =>
-  comBase((b) => b.db.vestigios.filter((v) => processoVisivel(b, usuarioLogado(), v.processoId, agora())).map((v) => comProcedimento(b, v)));
+export const obterPainel = () => comBase((b) => obterPainelDaBase(b, usuarioLogado(), agora()));
 
-export const obterVestigio = (id) => comBase((b) => comProcedimento(b, obterVisivel(b, id, usuarioLogado(), agora())));
+export const listarMovimentacoes = (filtros) => comBase((b) => listarMovimentacoesDaBase(b, viaRede(filtros ?? {}), usuarioLogado(), agora()));
+
+export const pesquisarProcessos = (filtros) => comBase((b) => pesquisarProcessosDaBase(b, viaRede(filtros ?? {}), usuarioLogado(), agora()));
+
+export const pesquisarUsuarios = (filtros) => comBase((b) => pesquisarUsuariosDaBase(b, viaRede(filtros ?? {}), usuarioLogado()));
+
+export const listarMeusVinculos = () => comBase((b) => listarMeusVinculosDaBase(b, usuarioLogado(), agora()));
+
+export const obterVestigio = (id) => comBase((b) => paraRespostaDoVestigio(b, obterVisivel(b, id, usuarioLogado(), agora())));
 
 export const cadastrarVestigio = (entrada) => comBase((b) => criarVestigio(b, viaRede(entrada), usuarioLogado(), agora()));
 
@@ -106,9 +119,7 @@ export const listarDestinatarios = () =>
   comBase((b) => b.db.usuarios.filter((u) => u.id !== usuarioLogado().id && pode(u.perfil, 'receber')
     && perfisDeDestinoDe(usuarioLogado()).includes(u.perfil)).map(semSenha));
 
-export const consultarArquivo = (filtros) => comBase((b) => consultarArquivoNaBase(b, viaRede(filtros ?? {}), usuarioLogado()));
-
-export const listarUsuarios = () => comBase((b) => b.db.usuarios.map(semSenha));
+export const consultarArquivo = (filtros) => comBase((b) => consultarArquivoDaBase(b, viaRede(filtros ?? {}), usuarioLogado(), agora()));
 
 /** Mesma regra de cargos.js da API: cargo por perfil, instituição só para a defesa, matrícula opcional. */
 function exigirCargoValido({ perfil, cargo, instituicao }) {
@@ -160,7 +171,7 @@ function exigirUsuarioSujeitoAVinculo(b, usuarioId) {
 const paraVinculoDaTela = (b, vinculo, instante) => {
   const processo = b.db.processos.find((p) => p.id === vinculo.processoId);
   return {
-    id: vinculo.id, processoId: vinculo.processoId, pseudonimo: processo.pseudonimo, procedimentoTipo: processo.tipo, documento: vinculo.documento,
+    id: vinculo.id, processoId: vinculo.processoId, procedimentoNumero: processo.numero, procedimentoNome: processo.nomeOperacao, procedimentoTipo: processo.tipo, documento: vinculo.documento,
     validaAte: vinculo.validaAte, situacao: vinculo.validaAte && Date.parse(vinculo.validaAte) <= Date.parse(instante) ? 'VENCIDO' : 'VIGENTE',
     concedidoEm: vinculo.concedidoEm, concedidoPorNome: b.db.usuarios.find((u) => u.id === vinculo.concedidoPorId)?.nome ?? null,
   };

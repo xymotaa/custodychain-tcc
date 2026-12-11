@@ -4,6 +4,7 @@
 'use strict';
 
 const { lerInstante, formatarInstante } = require('./instantes');
+const { contem } = require('./padraoLike');
 
 const COLUNAS = `
   i.id, i.login, i.nome, i.did, i.senha_hash AS senhaHash, i.deve_trocar_senha AS deveTrocarSenha,
@@ -13,6 +14,23 @@ const COLUNAS = `
 const BASE = `SELECT ${COLUNAS} FROM interveniente i JOIN perfil p ON p.id = i.perfil_id`;
 
 const paraUsuario = (linha) => (linha ? { ...linha, id: String(linha.id), deveTrocarSenha: Boolean(linha.deveTrocarSenha) } : null);
+
+/** WHERE da busca de usuários; todos os valores vão ligados ao SQL. */
+function condicoesDeUsuarios({ texto, perfilCodigo, cargo, instituicao, situacao }) {
+  const condicoes = [];
+  const valores = [];
+  if (texto) {
+    condicoes.push("(i.nome LIKE ? ESCAPE '|' OR i.login LIKE ? ESCAPE '|')");
+    valores.push(contem(texto), contem(texto));
+  }
+  for (const [coluna, valor] of [['p.codigo', perfilCodigo], ['i.cargo', cargo], ['i.instituicao', instituicao], ['i.situacao', situacao]]) {
+    if (valor) {
+      condicoes.push(`${coluna} = ?`);
+      valores.push(valor);
+    }
+  }
+  return { onde: condicoes.length ? ` WHERE ${condicoes.join(' AND ')}` : '', valores };
+}
 
 function criarRepositorioDeIntervenientes(executor) {
   return {
@@ -26,9 +44,27 @@ function criarRepositorioDeIntervenientes(executor) {
       return paraUsuario(linhas[0]);
     },
 
-    async listar() {
-      const [linhas] = await executor.query(`${BASE} ORDER BY i.id`);
+    /**
+     * Página de usuários (T-10). `texto` casa com o nome OU o login (contém; a collation ignora maiúsculas e acentos); os demais filtros são
+     * iguais ao valor. Ordem: nome e depois id. A contagem usa as mesmas condições.
+     */
+    async pesquisar({ filtros = {}, limite, deslocamento }) {
+      const { onde, valores } = condicoesDeUsuarios(filtros);
+      const [linhas] = await executor.query(`${BASE}${onde} ORDER BY i.nome, i.id LIMIT ? OFFSET ?`, [...valores, limite, deslocamento]);
       return linhas.map(paraUsuario);
+    },
+
+    async contar({ filtros = {} }) {
+      const { onde, valores } = condicoesDeUsuarios(filtros);
+      const [[{ total }]] = await executor.query(`SELECT COUNT(*) AS total FROM interveniente i JOIN perfil p ON p.id = i.perfil_id${onde}`, valores);
+      return Number(total);
+    },
+
+    /** `{ <id>: nome }` dos usuários pedidos (rótulos da linha do tempo e das movimentações, numa só consulta). */
+    async nomesPorIds(ids) {
+      if (ids.length === 0) return {};
+      const [linhas] = await executor.query('SELECT id, nome FROM interveniente WHERE id IN (?)', [ids]);
+      return Object.fromEntries(linhas.map((linha) => [String(linha.id), linha.nome]));
     },
 
     /** Usuários ativos, com identidade ativa e VC de permissão vigente, dos perfis dados (candidatos a destinatário). */

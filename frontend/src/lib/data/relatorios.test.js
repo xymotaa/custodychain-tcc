@@ -5,8 +5,8 @@ import { montarComprovante, montarRelatorioDoProcesso, resultadoDaVerificacao } 
 
 const HASH = 'a'.repeat(64);
 const PARTES = {
-  vestigio: { id: '7', rotuloRE: 'RE-2026-0007', rotuloRC: 'RC-2026-001', tipo: 'Documento', estado: 'Periciado', anexo: { sha256: 'b'.repeat(64) }, numeroDoProcesso: '0001234-56.2026.8.14.0001' },
-  processo: { id: '1', pseudonimo: 'Caso Ipê', numero: '0001234-56.2026.8.14.0001' },
+  vestigio: { id: '7', rotuloRE: 'RE-2026-0007', rotuloRC: 'RC-2026-001', tipo: 'Documento', estado: 'Periciado', anexo: { sha256: 'b'.repeat(64) } },
+  processo: { id: '1', numero: '0001234-56.2026.8.14.0001', tipo: 'PROCESSO', nomeOperacao: 'Caso Ipê' },
   eventos: [
     { seq: 1, tipo: 'cadastro', em: '2026-10-01T10:00:00.000Z', autorNome: 'Clara', para: 'Coletado', hash: 'h1', confirmado: true },
     { seq: 2, tipo: 'emitirLaudo', em: '2026-10-02T10:00:00.000Z', autorNome: 'Paulo', de: 'EmPericia', para: 'Periciado', hash: 'h2', confirmado: true },
@@ -20,14 +20,14 @@ const PARTES = {
   simulado: false,
 };
 
-test('comprovante: hash, carimbo, txId e bloco por evento, resultado do verificador e só o pseudônimo do processo', () => {
+test('comprovante: hash, carimbo, txId e bloco por evento, resultado do verificador e o procedimento por "número · tipo" (R-02)', () => {
   const c = montarComprovante(PARTES);
-  assert.equal(c.vestigio.processo, 'Caso Ipê');
+  assert.equal(c.vestigio.processo, '0001234-56.2026.8.14.0001 · Processo');
+  assert.equal(c.vestigio.procedimentoNome, 'Caso Ipê');
   assert.equal(c.vestigio.hashVestigio, HASH);
   assert.deepEqual(c.eventos.map((e) => [e.seq, e.txId, e.bloco, e.integro]), [[1, 'tx-1', 4, true], [2, 'tx-2', 9, true]]);
   assert.equal(c.verificacao.resultado, 'INTEGRO');
   assert.deepEqual([c.geradoEm, c.simulado], ['2026-11-01T00:00:00.000Z', false]);
-  assert.ok(!JSON.stringify(c).includes('0001234-56'), 'o número real do processo nunca aparece');
 });
 
 test('comprovante: do laudo só a versão vigente, o hash e o instante; nunca o texto', () => {
@@ -60,10 +60,12 @@ test('relatório do processo: resumo por estado, contagens do verificador e laud
     integridade: { situacao: 'PENDENTE', integro: false, hashRecalculado: HASH, eventos: [] }, laudos: [],
   });
   const relatorio = montarRelatorioDoProcesso({ processo: PARTES.processo, comprovantes: [integro, divergente, pendente], geradoEm: PARTES.geradoEm, simulado: true });
-  assert.deepEqual(relatorio.processo, { id: '1', pseudonimo: 'Caso Ipê' });
+  assert.deepEqual(relatorio.processo, {
+    id: '1', numero: '0001234-56.2026.8.14.0001', tipo: 'PROCESSO', nomeOperacao: 'Caso Ipê', rotulo: '0001234-56.2026.8.14.0001 · Processo',
+  });
   assert.deepEqual(relatorio.resumo, { total: 3, porEstado: { Periciado: 1, Coletado: 2 }, integros: 1, divergentes: 1, pendentes: 1 });
   assert.deepEqual(relatorio.itens[0].laudoVigente, { versao: 2, hashLaudo: 'd'.repeat(64) });
   assert.equal(relatorio.itens[0].totalDeEventos, 2);
   assert.equal(relatorio.simulado, true);
-  assert.ok(!JSON.stringify(relatorio).includes('0001234-56') && !JSON.stringify(relatorio).includes('sigiloso'));
+  assert.ok(!JSON.stringify(relatorio).includes('sigiloso'), 'o texto do laudo nunca entra');
 });

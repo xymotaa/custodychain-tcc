@@ -6,6 +6,7 @@
   import Field from './Field.svelte';
   import Icon from './Icon.svelte';
   import { CLASSE_CONTROLE } from './controle.js';
+  import { posicaoDaLista, estiloDaLista } from './posicaoDaLista.js';
 
   /** opcoes: [{ valor, rotulo }] */
   let { rotulo, opcoes, placeholder = 'Selecione…', ajuda = '', erro = '', obrigatorio = false, value = $bindable(''), onchange, disabled = false, ...resto } = $props();
@@ -23,17 +24,7 @@
 
   function abrir() {
     if (disabled) return;
-    const r = botao.getBoundingClientRect();
-    const abaixo = window.innerHeight - r.bottom - 8;
-    const acima = r.top - 8;
-    const paraCima = abaixo < 200 && acima > abaixo;
-    posicao = {
-      left: r.left,
-      width: r.width,
-      top: paraCima ? null : r.bottom + 2,
-      bottom: paraCima ? window.innerHeight - r.top + 2 : null,
-      maxHeight: Math.min(288, paraCima ? acima : abaixo),
-    };
+    posicao = posicaoDaLista(botao.getBoundingClientRect(), window.innerHeight);
     ativo = indiceAtual;
     aberto = true;
   }
@@ -111,7 +102,7 @@
       role="listbox"
       bind:this={lista}
       class="fixed z-[60] overflow-y-auto rounded border border-border-strong bg-surface py-0.5 text-sm"
-      style="left: {posicao.left}px; width: {posicao.width}px; max-height: {posicao.maxHeight}px;{posicao.top !== null ? ` top: ${posicao.top}px;` : ` bottom: ${posicao.bottom}px;`}"
+      style={estiloDaLista(posicao)}
     >
       {#each todas as opcao, i (i)}
         <li

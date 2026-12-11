@@ -40,6 +40,7 @@ const DIVERGENCIAS = Object.freeze({
   DESTINACAO_DIVERGENTE: 'DESTINACAO_DIVERGENTE',
   LACRE_DIVERGENTE: 'LACRE_DIVERGENTE',
   ATRIBUTOS_DIVERGENTES: 'ATRIBUTOS_DIVERGENTES',
+  NAO_CONFORMIDADE_OMITIDA: 'NAO_CONFORMIDADE_OMITIDA',
 });
 
 const CODIGOS_DE_AUSENCIA = new Set(['CC_ATIVO_NAO_ENCONTRADO', 'CC_OPERACAO_NAO_ENCONTRADA']);
@@ -109,8 +110,20 @@ function criarCasosDoVerificador({ unidade, gateway, armazem, agora = () => new 
     }
     if (vestigio.estado !== ativo.estado) divergencias.push(DIVERGENCIAS.ESTADO);
     if (vestigio.responsavelDid !== ativo.custodianDid) divergencias.push(DIVERGENCIAS.CUSTODIANTE);
+    divergencias.push(...conferirNaoConformidade(vestigio, ativo));
     divergencias.push(...conferirRemessa(vestigio, ativo), ...conferirLaudo(ativo, laudo, hashRecalculado), ...conferirDestinacao(vestigio, ativo), ...conferirLacre(vestigio, ativo));
     return divergencias;
+  }
+
+  /**
+   * R-06: o ledger diz que o vestígio já teve não conformidade de lacre (a marca `custodiaComprometida`, o estado CustodiaComprometida ou uma
+   * remessa pendente que saiu desse estado) e o MySQL zerou a marca. Só neste sentido: marca no MySQL com o ledger sem ela NÃO é divergência
+   * (ativos anteriores à marca, que o MySQL preencheu pela regra derivada na migration 015).
+   */
+  function conferirNaoConformidade(vestigio, ativo) {
+    const ledgerDizComprometido = ativo.custodiaComprometida === true || ativo.estado === ESTADOS_DO_VESTIGIO.CUSTODIA_COMPROMETIDA
+      || ativo.transferenciaPendente?.estadoAnterior === ESTADOS_DO_VESTIGIO.CUSTODIA_COMPROMETIDA;
+    return ledgerDizComprometido && !vestigio.custodiaComprometida ? [DIVERGENCIAS.NAO_CONFORMIDADE_OMITIDA] : [];
   }
 
   /**

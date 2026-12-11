@@ -1,6 +1,8 @@
 # Revisão do protótipo: pontos levantados pelo Rodrigo
 
-Lista viva, um item por mensagem do Lucas. **Só anotamos**: nada daqui foi implementado ainda. Cada item diz o que existe hoje (conferido no código) e o que foi pedido, para decidir depois a ordem e o escopo.
+Lista viva, um item por mensagem do Lucas. Cada item diz o que existia (conferido no código) e o que foi pedido. As decisões estão no SPEC aprovado `docs/spec-revisao-rodrigo-09-12-2026.md`.
+
+**Estado em 09/12/2026: R-01 a R-07 implementados** (fatias 0 a 6 do SPEC; suítes automáticas verdes). **Falta:** (1) a conferência manual no navegador (`docs/roteiro-conferencia-revisao-rodrigo.md`); (2) a implantação na VPS (`docs/implantacao-revisao-rodrigo-09-12-2026.md`: backup, chaincode na sequência 2, migration 015, encerramento dos `SINTETICO-*`, frontend); (3) as respostas do Rodrigo listadas no SPEC (BO, meta de escala, P-08, detalhes do R-07). Os textos "Hoje" e "Pontos a decidir" abaixo ficam como registro do pedido original.
 
 Início: 09/12/2026.
 
@@ -30,7 +32,7 @@ Início: 09/12/2026.
 3. Se "Processo" vira uma lista de seleção dos procedimentos visíveis ao usuário, em vez de texto livre (respeita o vínculo, RN22).
 4. Efeito no contrato da API (`GET` do Arquivo) e nos espelhos do mock e dos testes.
 
-**Situação:** anotado, não implementado.
+**Situação:** implementado em 09/12/2026 (busca no servidor por rótulo exato ou trecho, procedimento, hash, responsável, categoria, lacre e período; SPEC B2). Falta a conferência manual e a implantação na VPS.
 
 ## R-02. "Processo" deve ser "Processo/Procedimento" e identificar pelo número, não pelo nome da operação
 **Origem:** print da tela Relatórios (lista "Processo") e mensagem do Rodrigo em 09/12/2026, 15:01. Dele: *"deveria ser Processo/Procedimento pois geralmente vai ser ou o processo judicial ou o procedimento/BO policial e não os 'nomes das operações'; mesma ideia aqui na pesquisa de relatórios"*.
@@ -53,7 +55,7 @@ Início: 09/12/2026.
 4. **Dados da demonstração:** os procedimentos fictícios têm número no formato CNJ, mas os de BO e inquérito policial seguem um formato próprio; revisar para o número aparecer de forma coerente.
 5. **Efeito:** rótulo em todas as telas, pesquisa do Arquivo e dos Relatórios, ordenação das listas, mock e testes, e a documentação técnica v4.1 (T-06, T-08 e o dicionário de dados de PROCESSO).
 
-**Situação:** anotado, não implementado.
+**Situação:** implementado em 09/12/2026 (`número · tipo` com o nome da operação em segundo plano; `pseudonimo` saiu dos contratos; SPEC A.3, A.4). Falta a conferência manual e a implantação na VPS.
 
 ## R-03. Usuários (T-10): incluir pesquisa
 **Origem:** print da tela Usuários (logado como administrador) enviado pelo Rodrigo; pedido do Lucas em 09/12/2026: *"incluir pesquisa de usuários também"*.
@@ -75,7 +77,7 @@ Início: 09/12/2026.
 3. Se a mesma barra de busca vira um componente reutilizável (Arquivo, Usuários, e outras listas que o Rodrigo ainda vá pedir).
 4. Efeito: tela T-10, mock e testes, e a documentação técnica v4.1 (T-10).
 
-**Situação:** anotado, não implementado.
+**Situação:** implementado em 09/12/2026 (busca de usuários no servidor, paginada; SPEC B6). Falta a conferência manual e a implantação na VPS.
 
 ## R-04. O rótulo do vestígio (RE) deve ser um link para visualização/verificação
 **Origem:** print do Painel (T-02) enviado pelo Rodrigo; pedido do Lucas em 09/12/2026. A ideia do Rodrigo: *permitir que, ao clicar nos vestígios (pelo menos no rótulo), ele funcione como link para visualização/verificação, em vez de sempre ter que navegar até o outro lado da tela.* (O Rodrigo escreveu "evidências"; o termo do projeto é **vestígios**, ver `claude.md`.)
@@ -96,7 +98,7 @@ Início: 09/12/2026.
 6. **Componente único:** criar um pequeno componente "rótulo do vestígio" e usá-lo nos 10 pontos, para o comportamento ficar igual e não repetir código.
 7. **Efeito:** as telas acima, a acessibilidade (link navegável por teclado) e a v4.1 (descrição das telas).
 
-**Situação:** anotado, não implementado.
+**Situação:** implementado em 09/12/2026 (componente `RotuloDoVestigio` nos 10 pontos, link para o Verificador só para quem pode verificar; SPEC B9). Falta a conferência manual e a implantação na VPS.
 
 ## R-05. Pesquisa no Verificador e requisito de escala ("milhares" de vestígios)
 **Origem:** print do Verificador enviado pelo Rodrigo e duas mensagens dele em 09/12/2026, 15:05: *"adicionar campo de pesquisa na aba de verificador também"* e *"agente tem que ter em mente a ideia de que o sistema é pra receber 'milhares' de vestígios"*.
@@ -130,7 +132,7 @@ Este item tem **duas partes**. A segunda é um **requisito geral** que muda a fo
 
 **Ponto a decidir:** o que conta como "milhares" (ordem de grandeza alvo: 5 mil? 50 mil?), para dimensionar os índices e o teste. **Pergunta para o Rodrigo.**
 
-**Situação:** anotado, não implementado.
+**Situação:** implementado em 09/12/2026 (listagens, Painel e Movimentações paginados no servidor, migration 015 com índices e teste de carga de leitura com 10 mil e 50 mil vestígios em `docs/medicoes/leitura-20261209/`; SPEC B1 a B4, B10). Falta a conferência manual e a implantação na VPS. O teste de carga roda só no MySQL descartável local; na VPS não se repete.
 
 ## R-06. Perícia bloqueada em itens com histórico de lacre
 **Origem:** comentário do Rodrigo no **WhatsApp** em 09/12/2026, 15:07, numa lista de pontos que ele disse "mexerem nas regras": *"Corrigir regra de validação que impede a realização da perícia em itens com histórico de lacre."* É um comentário geral, **sem print**: ele não indicou o item (RE), o perfil, a mensagem de erro, nem se viu isso num teste dele.
@@ -150,7 +152,7 @@ Este item tem **duas partes**. A segunda é um **requisito geral** que muda a fo
 3. **Regras ligadas:** S1 (a custódia comprometida persiste), RN19 (para onde a recusa volta) e R1 (a perícia rompe o lacre; o lacre divergente já pode estar rompido?).
 4. **Documentação v4.1:** máquina de estados (figura e texto), RN21 e os casos de teste CT-04 e CT-09.
 
-**Situação:** anotado, não implementado.
+**Situação:** implementado em 09/12/2026 (`CustodiaComprometida → EmPericia` no chaincode, na API, no frontend e no mock, com a marca persistente de não conformidade e a divergência `NAO_CONFORMIDADE_OMITIDA` no verificador; SPEC A.15, B11). Falta a conferência manual e a implantação na VPS. O chaincode só vale na VPS depois do `deploy-cc` (sequência 2); a nova perícia a partir de Armazenado ou Periciado segue fechada (P-08).
 
 ## R-07. Defensoria Pública: dados não aparecem depois de cadastrar os vínculos
 **Origem:** comentário do Rodrigo no **WhatsApp** em 09/12/2026, 15:07: *"Investigar a falha na exibição de dados para membros da Defensoria Pública após o cadastro de vínculos."* Comentário geral, **sem print**, sem RE, usuário nem tela indicados, e sem dizer se foi observado num teste ou é uma preocupação.
@@ -169,4 +171,4 @@ Este item tem **duas partes**. A segunda é um **requisito geral** que muda a fo
 
 **Para investigar (quando formos fazer):** reproduzir o fluxo completo num teste da API, olhar os vínculos do usuário no banco da demonstração (situação, validade, procedimento) e a trilha de consultas (`CONSULTA_EXTERNA` e `CONSULTA_EXTERNA_NEGADA`), que mostra exatamente o que o sistema negou. **Perguntas ao Rodrigo:** qual usuário (`demo.defesa-dpe` ou uma conta nova), quais vínculos concedeu e com que validade, e o que ele via (lista vazia, 404 ou erro).
 
-**Situação:** anotado, não investigado a fundo, não implementado. Como o comentário veio sem detalhe, a primeira coisa é perguntar ao Rodrigo **se viu isso acontecer** e em qual tela. As hipóteses acima valem como roteiro de investigação, não como defeito confirmado.
+**Situação:** investigado e implementado em 09/12/2026. O teste do fluxo completo da Defensoria (`backend/api/test/defensoria-fluxo.test.js`, só rotas HTTP) **não achou defeito**: com vínculo vigente a DPE vê o mesmo que a OAB. A UX ganhou o cartão "Seus vínculos" no Painel e mensagens específicas nos estados vazios (T-06, T-08, T-11), que explicam a lista vazia (sem vínculo, vínculo vencido ou procedimento sem vestígios). Falta a conferência manual, a implantação e a resposta do Rodrigo (qual usuário, quais vínculos e o que ele via).

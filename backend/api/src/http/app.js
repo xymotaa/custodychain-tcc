@@ -53,7 +53,8 @@ function exigirJsonNasEscritas(req, res, next) {
  */
 function criarApp({
   casosDeUsoDeSessao, casosDeUsoDeUsuarios, casosDeUsoDeTrocaDeSenha, casosDeUsoDeOperacoes,
-  casosDeUsoDeVestigios, casosDeUsoDeCustodia, casosDoArquivo, casosDeUsoDeAnexos, casosDoVerificador, casosDeUsoDeVinculos, limiteDeAnexoBytes = LIMITE_PADRAO_DE_ANEXO_BYTES,
+  casosDeUsoDeVestigios, casosDeUsoDeCustodia, casosDoArquivo, casosDeUsoDeAnexos, casosDoVerificador, casosDeUsoDeVinculos,
+  casosDeProcessos, casosDoPainel, casosDeMovimentacoes, casosDeMeusVinculos, limiteDeAnexoBytes = LIMITE_PADRAO_DE_ANEXO_BYTES,
   cookieSeguro = false, registrarErro = console.error,
 }) {
   const app = express();
@@ -128,7 +129,7 @@ function criarApp({
 
   if (casosDeUsoDeUsuarios) {
     app.get('/api/usuarios', autenticada(), rota(async (req, res) => {
-      res.json({ usuarios: await casosDeUsoDeUsuarios.listarUsuarios({ ator: req.contexto.ator }) });
+      res.json(await casosDeUsoDeUsuarios.pesquisarUsuarios({ ator: req.contexto.ator, consulta: req.query }));
     }));
 
     app.post('/api/usuarios', autenticada(), rota(async (req, res) => {
@@ -176,14 +177,10 @@ function criarApp({
   if (casosDeUsoDeVestigios) {
     // Leituras: qualquer usuário autenticado (o painel e as listas dependem delas, como no mock).
     // Quem é sujeito a vínculo (externo, delegado) só recebe o que está vinculado; cada leitura sua entra na trilha (RN-T10).
-    app.get('/api/processos', autenticada(), rota(async (req, res) => {
-      const { ator, origem } = req.contexto;
-      res.json({ processos: await casosDeUsoDeVestigios.listarProcessos({ ator, origem }) });
-    }));
-
+    // Listagem paginada, filtrada e ordenada no servidor (contrato: backend/contracts/consultas.json).
     app.get('/api/vestigios', autenticada(), rota(async (req, res) => {
       const { ator, origem } = req.contexto;
-      res.json({ vestigios: await casosDeUsoDeVestigios.listarVestigios({ ator, origem }) });
+      res.json(await casosDeUsoDeVestigios.pesquisarVestigios({ ator, consulta: req.query, origem }));
     }));
 
     app.get('/api/vestigios/:id', autenticada(), rota(async (req, res) => {
@@ -216,6 +213,35 @@ function criarApp({
     app.post('/api/vestigios', autenticada(), rota(async (req, res) => {
       const { ator, origem } = req.contexto;
       res.status(202).json(await casosDeUsoDeVestigios.cadastrarVestigio({ ator, entrada: corpoDaRequisicao(req), origem }));
+    }));
+  }
+
+  if (casosDeProcessos) {
+    app.get('/api/processos', autenticada(), rota(async (req, res) => {
+      const { ator, origem } = req.contexto;
+      res.json(await casosDeProcessos.pesquisar({ ator, consulta: req.query, origem }));
+    }));
+  }
+
+  // Agregados do Painel, remessas (T-05) e vínculos do próprio usuário: leitura de qualquer usuário autenticado, no escopo dele (RN22).
+  if (casosDoPainel) {
+    app.get('/api/painel', autenticada(), rota(async (req, res) => {
+      const { ator, origem } = req.contexto;
+      res.json(await casosDoPainel.obter({ ator, origem }));
+    }));
+  }
+
+  if (casosDeMovimentacoes) {
+    app.get('/api/movimentacoes', autenticada(), rota(async (req, res) => {
+      const { ator, origem } = req.contexto;
+      res.json(await casosDeMovimentacoes.listar({ ator, consulta: req.query, origem }));
+    }));
+  }
+
+  if (casosDeMeusVinculos) {
+    app.get('/api/meus-vinculos', autenticada(), rota(async (req, res) => {
+      const { ator, origem } = req.contexto;
+      res.json(await casosDeMeusVinculos.listar({ ator, origem }));
     }));
   }
 

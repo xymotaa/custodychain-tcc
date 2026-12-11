@@ -36,8 +36,9 @@ const calcularChecksum = (sql) => crypto.createHash('sha256').update(sql, 'utf8'
 /**
  * Aplica as migrations pendentes no banco da conexão. Devolve os nomes aplicados.
  * Falha cedo se uma migration já aplicada foi alterada depois (evita esquemas divergentes).
+ * `ate` ("014") para na migration de número informado: o teste de carga mede a 015 sobre um banco já povoado.
  */
-async function aplicarMigrations(conexao) {
+async function aplicarMigrations(conexao, { ate = null } = {}) {
   const [[trava]] = await conexao.query('SELECT GET_LOCK(?, 30) AS obtida', [NOME_LOCK]);
   if (trava.obtida !== 1) throw new Error('Outra execução de migrate está em andamento.');
   try {
@@ -45,6 +46,7 @@ async function aplicarMigrations(conexao) {
     const aplicadas = await lerAplicadas(conexao);
     const novas = [];
     for (const arquivo of await listarArquivos()) {
+      if (ate && arquivo.slice(0, 3) > ate) break;
       const sql = await fs.readFile(path.join(PASTA_MIGRATIONS, arquivo), 'utf8');
       const checksum = calcularChecksum(sql);
       if (aplicadas.has(arquivo)) {

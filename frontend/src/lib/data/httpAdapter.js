@@ -7,12 +7,15 @@
 // Fala apenas com /api na mesma origem (proxy do Vite em desenvolvimento). A sessão é um cookie httpOnly
 // que o navegador envia sozinho; o JavaScript nunca vê token, wallet ou gateway.
 import { definirSessao, limparSessao } from '../stores/session.js';
+import { CONSULTAS, normalizarFiltros } from '../domain/consultas.js';
 import { montarComprovante, montarRelatorioDoProcesso } from './relatorios.js';
+import { lerTodasAsPaginas, mapearComLimite } from './paginas.js';
 
 const BASE_API = '/api';
 const MENSAGEM_CREDENCIAIS = 'Usuário ou senha inválidos.';
 const INTERVALO_DA_CONSULTA_MS = 500;
 const LIMITE_DA_ESPERA_MS = 15_000;
+const COMPROVANTES_EM_PARALELO = 4; // relatório de um procedimento: nunca dezenas de requisições de uma vez
 
 let chamarFetch = (...argumentos) => fetch(...argumentos);
 let esperar = (ms) => new Promise((resolver) => { setTimeout(resolver, ms); });
@@ -114,10 +117,14 @@ async function aguardarOperacao(operationId) {
   throw erro;
 }
 
-export async function listarUsuarios() {
-  const { usuarios } = await chamar('GET', '/usuarios');
-  return usuarios;
+/** GET com os filtros preenchidos na URL; um nome fora do contrato do endpoint falha na hora (`normalizarFiltros`). */
+async function consultar(caminho, permitidos, filtros) {
+  const consulta = new URLSearchParams(normalizarFiltros(permitidos, filtros)).toString();
+  return chamar('GET', consulta ? `${caminho}?${consulta}` : caminho);
 }
+
+/** Só o administrador: nome ou login, perfil, cargo, instituição e situação, paginado no servidor. -> { usuarios, total, pagina, limite } */
+export const pesquisarUsuarios = (filtros) => consultar('/usuarios', CONSULTAS.usuarios.parametros, filtros);
 
 /** Cria o usuário (RN07: só o administrador) e espera o ledger confirmar DID, ativação e VC de permissão. */
 export async function criarUsuario({ nome, login: nomeLogin, senha, perfil, cargo, instituicao, matricula }) {
@@ -175,13 +182,20 @@ export async function trocarSenha({ senhaAtual, novaSenha }) {
 
 const doVestigio = (id) => `/vestigios/${encodeURIComponent(id)}`;
 
-export async function listarProcessos() {
-  return (await chamar('GET', '/processos')).processos;
-}
+/** Procedimentos no escopo do usuário, por número ou nome da operação. -> { processos: [{ id, numero, tipo, nomeOperacao }], total, pagina, limite } */
+export const pesquisarProcessos = (filtros) => consultar('/processos', CONSULTAS.processos.parametros, filtros);
 
-export async function listarVestigios() {
-  return (await chamar('GET', '/vestigios')).vestigios;
-}
+/** Página de vestígios (filtros e ordenação no servidor). -> { vestigios, total, pagina, limite } */
+export const pesquisarVestigios = (filtros) => consultar('/vestigios', CONSULTAS.vestigios.parametros, filtros);
+
+/** Agregados do Painel e pendências do perfil, contados no servidor. -> { porEstado, comprometidos, pendencias, procedimentosVisiveis } */
+export const obterPainel = () => chamar('GET', '/painel');
+
+/** Remessas criadas, recebidas e recusadas, da mais recente à mais antiga. -> { movimentacoes, total, pagina, limite } */
+export const listarMovimentacoes = (filtros) => consultar('/movimentacoes', CONSULTAS.movimentacoes.parametros, filtros);
+
+/** R-07: os vínculos do próprio usuário. -> { sujeitoAVinculo, vinculos: [{ processo, validaAte, situacao, vestigios }] } */
+export const listarMeusVinculos = () => chamar('GET', '/meus-vinculos');
 
 export async function obterVestigio(id) {
   return (await chamar('GET', doVestigio(id))).vestigio;
@@ -224,29 +238,42 @@ export async function baixarArquivoDoLaudo(vestigioId, versao) {
   return { blob: await resposta.blob(), nome };
 }
 
+/** O procedimento do vestígio como `{ id, numero, tipo, nomeOperacao }` (o servidor já o traz no vestígio). */
+const procedimentoDoVestigioDaApi = (vestigio) => ({
+  id: vestigio.processoId, numero: vestigio.procedimentoNumero, tipo: vestigio.procedimentoTipo, nomeOperacao: vestigio.procedimentoNome,
+});
+
 /** As partes de um comprovante, lidas da API (a composição é de relatorios.js, igual à do mock). */
-async function reunirPartesDoComprovante(vestigioId, processos) {
+async function reunirPartesDoComprovante(vestigioId) {
   const [vestigio, eventos, integridade, { laudos }] = await Promise.all([
     obterVestigio(vestigioId), linhaDoTempo(vestigioId), verificarIntegridade(vestigioId), listarLaudos(vestigioId),
   ]);
-  const processo = processos.find((p) => p.id === vestigio.processoId) ?? { id: vestigio.processoId, pseudonimo: 'Processo desconhecido' };
-  return { vestigio, processo, eventos, integridade, laudos };
+  return { vestigio, processo: procedimentoDoVestigioDaApi(vestigio), eventos, integridade, laudos };
 }
 
 /** C4/T-08: comprovante do vestígio (txId e bloco vêm do ledger e do recibo do gateway). */
 export async function comprovanteDoVestigio(vestigioId) {
-  const partes = await reunirPartesDoComprovante(vestigioId, await listarProcessos());
-  return montarComprovante({ ...partes, geradoEm: new Date().toISOString(), simulado: false });
+  return montarComprovante({ ...(await reunirPartesDoComprovante(vestigioId)), geradoEm: new Date().toISOString(), simulado: false });
 }
 
-/** C4/T-08: relatório de um processo, com um resumo por vestígio (cada um verificado agora contra o ledger). */
-export async function relatorioDoProcesso(processoId) {
-  const [processos, vestigios] = await Promise.all([listarProcessos(), listarVestigios()]);
+/** Procedimento sem vestígios: só a lista de procedimentos o conhece. Falha se ele não está no escopo do usuário. */
+async function localizarProcedimento(processoId) {
+  const processos = await lerTodasAsPaginas(pesquisarProcessos, 'processos');
   const processo = processos.find((p) => p.id === processoId);
   if (!processo) throw new Error('Processo não encontrado.');
+  return processo;
+}
+
+/**
+ * C4/T-08: relatório de um procedimento, com um resumo por vestígio (cada um verificado agora contra o ledger). Os vestígios vêm
+ * paginados por `processoId`, e os comprovantes são montados com no máximo COMPROVANTES_EM_PARALELO em andamento.
+ */
+export async function relatorioDoProcesso(processoId) {
+  const vestigios = await lerTodasAsPaginas((paginacao) => pesquisarVestigios({ ...paginacao, processoId }), 'vestigios');
+  const processo = vestigios.length > 0 ? procedimentoDoVestigioDaApi(vestigios[0]) : await localizarProcedimento(processoId);
   const geradoEm = new Date().toISOString();
-  const comprovantes = await Promise.all(vestigios.filter((v) => v.processoId === processoId)
-    .map(async (v) => montarComprovante({ ...(await reunirPartesDoComprovante(v.id, processos)), geradoEm, simulado: false })));
+  const comprovantes = await mapearComLimite(vestigios, COMPROVANTES_EM_PARALELO, async (v) => (
+    montarComprovante({ ...(await reunirPartesDoComprovante(v.id)), geradoEm, simulado: false })));
   return montarRelatorioDoProcesso({ processo, comprovantes, geradoEm, simulado: false });
 }
 
@@ -313,12 +340,5 @@ export async function conferirLacre({ vestigioId, lacreInformado }) {
   return chamar('POST', `${doVestigio(vestigioId)}/conferir-lacre`, { lacreInformado });
 }
 
-/** Inventário do Armazenado (T-06). Só os filtros preenchidos vão na URL; o servidor valida e pagina. */
-export async function consultarArquivo(filtros = {}) {
-  const parametros = new URLSearchParams();
-  for (const [nome, valor] of Object.entries(filtros)) {
-    if (valor !== undefined && valor !== null && String(valor).trim() !== '') parametros.set(nome, String(valor).trim());
-  }
-  const consulta = parametros.toString();
-  return chamar('GET', `/arquivo${consulta ? `?${consulta}` : ''}`);
-}
+/** Inventário do Armazenado (T-06): rótulo, procedimento, hash, responsável, categoria, lacre, coleta de/até, ordenação e página, no servidor. */
+export const consultarArquivo = (filtros) => consultar('/arquivo', CONSULTAS.arquivo.parametros, filtros);

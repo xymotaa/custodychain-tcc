@@ -1,6 +1,6 @@
 // Autoria: Lucas Barros Mota (2026)
 // T-06 no backend: GET /api/arquivo (RF26 a RF28). Inventário do Armazenado, busca por hash do vestígio ou do anexo,
-// processo, responsável e categoria; paginação com teto; permissão por perfil; parâmetros ligados (nada concatenado).
+// procedimento, responsável e categoria; paginação com teto; permissão por perfil; parâmetros ligados (nada concatenado).
 'use strict';
 
 const test = require('node:test');
@@ -48,7 +48,7 @@ test('inventário: só o Armazenado, mais recente primeiro, sem o número do lac
   });
 });
 
-test('filtros: hash do vestígio, hash do anexo, processo (pseudônimo), responsável e categoria', async () => {
+test('filtros: hash do vestígio, hash do anexo, procedimento (número ou nome), responsável e categoria', async () => {
   await comElenco({}, async ({ api, elenco }) => {
     const { cookies } = elenco;
     assert.equal((await api.chamar('PUT', `/api/anexos/${SHA_DO_ANEXO}`, { bruto: CONTEUDO_DO_ANEXO, tipo: 'application/octet-stream', cookie: cookies.coletor })).status, 201);
@@ -62,12 +62,13 @@ test('filtros: hash do vestígio, hash do anexo, processo (pseudônimo), respons
     assert.deepEqual(await ids(`?hash=${SHA_DO_ANEXO.toUpperCase()}`), [comAnexo.id], 'o hash é normalizado para minúsculas');
     assert.deepEqual(await ids(`?hash=${SHA_DO_ANEXO}`), [comAnexo.id]);
     assert.deepEqual(await ids(`?hash=${'e'.repeat(64)}`), []);
-    assert.deepEqual(await ids('?processo=SINTETICO-0002'), [], 'o número real do processo não é pesquisável (só o pseudônimo é exibido)');
-    assert.deepEqual(await ids(`?processo=${encodeURIComponent('jatobá')}`), [arma.id], 'pseudônimo, sem diferenciar caixa');
+    assert.deepEqual(await ids('?procedimento=SINTETICO-0002'), [arma.id], 'pelo número do procedimento (R-02)');
+    assert.deepEqual(await ids('?procedimento=sintetico-0002'), [arma.id], 'sem diferenciar caixa');
+    assert.deepEqual(await ids(`?procedimento=${encodeURIComponent('jatobá')}`), [arma.id], 'pelo nome da operação, sem diferenciar caixa');
     assert.deepEqual(await ids('?categoria=ARMA'), [arma.id]);
     assert.deepEqual(await ids('?responsavel=carlos'), [arma.id, comAnexo.id]);
     assert.deepEqual(await ids('?responsavel=ninguem'), []);
-    assert.deepEqual(await ids('?categoria=ARMA&processo=SINTETICO-0001'), [], 'filtros se combinam (E)');
+    assert.deepEqual(await ids('?categoria=ARMA&procedimento=SINTETICO-0001'), [], 'filtros se combinam (E)');
     const resposta = await buscar(api, cookies.administrador, `?hash=${comAnexo.hash}`);
     assert.deepEqual(resposta.corpo.itens[0].anexo, anexo);
     assert.deepEqual(resposta.corpo.itens[0].atributos, { tipoAparelho: 'Smartphone', marca: 'Marca Sintética', imei1: 'IMEI-SINTETICO-0001' }, 'o inventário traz as características do tipo');
@@ -85,7 +86,7 @@ test('paginação: página e limite, total correto, teto de 100 e valores invál
     assert.deepEqual([primeira.itens.length, segunda.itens.length, primeira.total, segunda.total], [2, 1, 3, 3]);
     assert.equal(new Set([...primeira.itens, ...segunda.itens].map((v) => v.id)).size, 3);
     assert.deepEqual((await pagina('?pagina=9')).itens, []);
-    for (const invalido of ['?limite=101', '?limite=0', '?pagina=0', '?pagina=abc', '?limite=-1', '?limite=1.5', `?hash=${'z'.repeat(64)}`, '?hash=abc', '?categoria=NAO_EXISTE', `?processo=${'x'.repeat(81)}`]) {
+    for (const invalido of ['?limite=101', '?limite=0', '?pagina=0', '?pagina=abc', '?limite=-1', '?limite=1.5', `?hash=${'z'.repeat(64)}`, '?hash=abc', '?categoria=NAO_EXISTE', `?procedimento=${'x'.repeat(81)}`]) {
       const resposta = await buscar(api, cookies.externo, invalido);
       assert.deepEqual([resposta.status, resposta.corpo.codigo], [400, 'REQUISICAO_INVALIDA'], invalido);
     }
@@ -110,13 +111,14 @@ test('SQL com parâmetros ligados: texto malicioso é tratado como dado e curing
     const { cookies } = elenco;
     await cadastrarArmazenado({ api, elenco });
     for (const texto of ["' OR '1'='1", '%', '_', '\\', '"; DROP TABLE vestigio; --']) {
-      const resposta = await buscar(api, cookies.administrador, `?processo=${encodeURIComponent(texto)}&responsavel=${encodeURIComponent(texto)}`);
+      const resposta = await buscar(api, cookies.administrador, `?procedimento=${encodeURIComponent(texto)}&responsavel=${encodeURIComponent(texto)}&rotulo=${encodeURIComponent(texto)}`);
       assert.equal(resposta.status, 200);
       assert.equal(resposta.corpo.total, 0, `texto: ${texto}`);
     }
-    const fonte = fs.readFileSync(path.join(__dirname, '..', 'src', 'infra', 'repositorioDeVestigios.js'), 'utf8');
-    const trecho = fonte.slice(fonte.indexOf('async buscarNoArquivo'), fonte.indexOf('async listarCategorias'));
-    assert.ok(!/\$\{(hash|processo|responsavel|categoria)\}/.test(trecho), 'filtros nunca entram na string SQL');
+    const fonte = fs.readFileSync(path.join(__dirname, '..', 'src', 'infra', 'filtrosDeVestigio.js'), 'utf8');
+    // Única interpolação permitida: a lista de marcadores `?` do IN (estados); o valor de cada filtro é sempre parâmetro ligado.
+    const semMarcadores = fonte.replace("${filtros.estados.map(() => '?').join(', ')}", '');
+    assert.ok(!/\$\{[^}]*filtros\.[^}]*\}/.test(semMarcadores), 'filtros nunca entram na string SQL');
   });
 });
 

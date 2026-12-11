@@ -9,6 +9,8 @@ const crypto = require('node:crypto');
 const { prefixoDoRE } = require('../src/domain/rotulos');
 const { ETAPA_E_FASE_POR_ESTADO } = require('../src/domain/estadosDoVestigio');
 const { perfilParaFrontend } = require('../src/domain/perfis');
+const { PADRAO_DE_ROTULO_EXATO } = require('../src/domain/consultas');
+const { nomeDoEvento } = require('../src/domain/tiposDeOperacao');
 
 const METODO_DID_POR_PERFIL = Object.freeze({
   ADMIN: 'did:legal:admin', CUSTODIA: 'did:legal:custodian', COLETOR: 'did:legal:delegate',
@@ -17,10 +19,10 @@ const METODO_DID_POR_PERFIL = Object.freeze({
 
 // Mesmos dados das migrations 006 e 012: três processos judiciais e o inquérito "Caso Aroeira".
 const PROCESSOS_SINTETICOS = [
-  { pseudonimo: 'Caso Ipê', numero: 'SINTETICO-0001', tipo: 'PROCESSO' },
-  { pseudonimo: 'Caso Jatobá', numero: 'SINTETICO-0002', tipo: 'PROCESSO' },
-  { pseudonimo: 'Caso Buriti', numero: 'SINTETICO-0003', tipo: 'PROCESSO' },
-  { pseudonimo: 'Caso Aroeira', numero: 'SINTETICO-IPL-0001', tipo: 'INQUERITO' },
+  { nomeOperacao: 'Caso Ipê', numero: 'SINTETICO-0001', tipo: 'PROCESSO' },
+  { nomeOperacao: 'Caso Jatobá', numero: 'SINTETICO-0002', tipo: 'PROCESSO' },
+  { nomeOperacao: 'Caso Buriti', numero: 'SINTETICO-0003', tipo: 'PROCESSO' },
+  { nomeOperacao: 'Caso Aroeira', numero: 'SINTETICO-IPL-0001', tipo: 'INQUERITO' },
 ];
 // Os 7 tipos da migration 006, o legado 'Arma' e os demais do catálogo de atributos (migrations 003 e 011).
 const TIPOS_DE_VESTIGIO = [
@@ -36,6 +38,13 @@ const normalizar = (texto) => String(texto ?? '').normalize('NFD').replace(/\p{D
 // A mensagem cita a chave violada como o MySQL faz ("... for key 'tabela.uq_...'"): o código depende disso.
 const duplicado = (mensagem) => Object.assign(new Error(mensagem), { code: 'ER_DUP_ENTRY' });
 const copiaDaLinha = (linha) => ({ ...linha });
+/** Comparação de ordenação: null antes de tudo (como o MySQL em ordem crescente), depois números ou textos. */
+const comparar = (a, b) => {
+  if (a === b) return 0;
+  if (a === null || a === undefined) return -1;
+  if (b === null || b === undefined) return 1;
+  return a < b ? -1 : 1;
+};
 const estaAberta = (linha) => linha.estado === 'PENDENTE' || linha.estado === 'PROCESSANDO';
 
 function restaurarLista(lista, copia) {
@@ -59,12 +68,21 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
   const proximo = { vinculo: 1, usuario: 2, ledger: 1, vestigio: 1, movimentacao: 1, pericia: 1, laudo: 1, armazenamento: 1, anexo: 1, descarte: 1, lacre: 1 };
   const falhas = { auditoria: null, rotuloDuplicado: 0 };
 
+  const correspondentesAoFiltroDeUsuarios = ({ texto, perfilCodigo, cargo, instituicao, situacao }) => [...usuarios.values()]
+    .filter((u) => (!texto || normalizar(u.nome).includes(normalizar(texto)) || normalizar(u.login).includes(normalizar(texto)))
+      && (!perfilCodigo || u.perfilCodigo === perfilCodigo) && (!cargo || u.cargo === cargo)
+      && (!instituicao || u.instituicao === instituicao) && (!situacao || u.situacao === situacao))
+    .sort((a, b) => comparar(normalizar(a.nome), normalizar(b.nome)) || Number(a.id) - Number(b.id));
+
   const intervenientes = {
     usuarios, credenciais,
     adicionar: (usuario) => { usuarios.set(usuario.id, usuario); },
     buscarPorLogin: async (login) => [...usuarios.values()].find((u) => u.login.toLowerCase() === login.toLowerCase()) ?? null,
     buscarPorId: async (id) => usuarios.get(String(id)) ?? null,
-    listar: async () => [...usuarios.values()],
+    /** Mesmos filtros e ordem (nome, id) de repositorioDeIntervenientes.pesquisar (contrato em contratoDeConsultas.js). */
+    pesquisar: async ({ filtros = {}, limite, deslocamento }) => correspondentesAoFiltroDeUsuarios(filtros).slice(deslocamento, deslocamento + limite),
+    contar: async ({ filtros = {} }) => correspondentesAoFiltroDeUsuarios(filtros).length,
+    nomesPorIds: async (ids) => Object.fromEntries(ids.map((id) => [String(id), usuarios.get(String(id))?.nome]).filter(([, nome]) => nome !== undefined)),
     buscarMetodoDid: async (perfilCodigo) => METODO_DID_POR_PERFIL[perfilCodigo] ?? null,
     travarPorId: async (id) => usuarios.get(String(id)) ?? null,
     async criarGerado({ perfilCodigo, login, nome, did, senhaHash, cargo = null, instituicao = null, matricula = null }) {
@@ -154,6 +172,13 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
     async listarDoVestigio(vestigioId) {
       return linhasDoLedger.filter((l) => l.vestigioId === String(vestigioId)).map(copiaDaLinha);
     },
+    /** Mesma consulta de repositorioDeLedger.listarMovimentacoes: remessas não falhas, do vestígio visível, da mais recente à mais antiga. */
+    async listarMovimentacoes({ nomesDeEvento, rotulo = null, limite, deslocamento, escopo }) {
+      return remessasDoLedger({ nomesDeEvento, rotulo, escopo }).slice(deslocamento, deslocamento + limite);
+    },
+    async contarMovimentacoes({ nomesDeEvento, rotulo = null, escopo }) {
+      return remessasDoLedger({ nomesDeEvento, rotulo, escopo }).length;
+    },
     async reivindicarProxima({ agora: instante, duracaoDoLeaseMs }) {
       const elegivel = linhasDoLedger.find((l) => (
         (l.estado === 'PENDENTE' && (!l.proximaTentativaEm || l.proximaTentativaEm <= instante))
@@ -204,7 +229,8 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
 
   const paraVinculo = (v) => (v ? {
     id: v.id, intervenienteId: v.intervenienteId, processoId: v.processoId,
-    pseudonimo: processos.find((p) => p.id === v.processoId).pseudonimo, procedimentoTipo: processos.find((p) => p.id === v.processoId).tipo,
+    procedimentoNumero: processos.find((p) => p.id === v.processoId).numero, procedimentoNome: processos.find((p) => p.id === v.processoId).nomeOperacao ?? null,
+    procedimentoTipo: processos.find((p) => p.id === v.processoId).tipo,
     documento: { ...v.documento, numero: v.documento.numero ?? null }, validaAte: v.validaAte, concedidoEm: v.concedidoEm,
     concedidoPorNome: usuarios.get(v.concedidoPorId)?.nome ?? null, revogado: !v.vigente,
   } : null);
@@ -241,12 +267,64 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
     },
   };
 
+  const correspondentesAoFiltroDeProcessos = ({ texto, tipo, escopo }) => processos
+    .filter((p) => (!texto || normalizar(p.numero).includes(normalizar(texto)) || normalizar(p.nomeOperacao).includes(normalizar(texto)))
+      && (!tipo || p.tipo === tipo) && (!escopo || temVinculoVigente(escopo.intervenienteId, p.id, escopo.agora)))
+    .sort((a, b) => comparar(normalizar(a.numero), normalizar(b.numero)) || Number(a.id) - Number(b.id));
+
+  const tipoDe = (v) => tipos.find((t) => t.id === v.tipoId);
+  const processoDe = (v) => processos.find((p) => p.id === v.processoId);
+  const SITUACOES_DE_DESTINACAO_ATIVA = ['SOLICITADA', 'APROVADA', 'DETERMINADA', 'EXECUTADA'];
+
+  /** Os filtros de B1 sobre as linhas em memória, com a mesma semântica de filtrosDeVestigio.js (SQL). */
+  const casaComOsFiltros = (v, filtros, escopo) => {
+    const rotuloCasa = (rotulo) => (PADRAO_DE_ROTULO_EXATO.test(rotulo)
+      ? v.rotuloRE === rotulo.toUpperCase()
+      : normalizar(v.rotuloRE).includes(normalizar(rotulo)) || normalizar(v.rotuloRC).includes(normalizar(rotulo)));
+    const responsavel = usuarios.get(v.custodianteId ?? v.criadorId);
+    const processo = processoDe(v);
+    return (!escopo || temVinculoVigente(escopo.intervenienteId, v.processoId, escopo.agora))
+      && (!filtros.rotulo || rotuloCasa(filtros.rotulo))
+      && (!filtros.procedimento || normalizar(processo.numero).includes(normalizar(filtros.procedimento)) || normalizar(processo.nomeOperacao).includes(normalizar(filtros.procedimento)))
+      && (!filtros.processoId || v.processoId === filtros.processoId)
+      && (!filtros.estados?.length || filtros.estados.includes(v.estado))
+      && (!filtros.categoria || tipoDe(v).categoria === filtros.categoria)
+      && (!filtros.hash || v.hashGravado === filtros.hash || v.anexos.some((a) => a.hashSha256 === filtros.hash))
+      && (!filtros.responsavel || normalizar(responsavel?.nome).includes(normalizar(filtros.responsavel)))
+      && (!filtros.lacre || v.lacres.some((l) => normalizar(l.numero) === normalizar(filtros.lacre)))
+      && (!filtros.coletaDe || (v.dataHoraColeta !== null && v.dataHoraColeta >= filtros.coletaDe))
+      && (!filtros.coletaAte || (v.dataHoraColeta !== null && v.dataHoraColeta <= filtros.coletaAte))
+      && (!filtros.custodianteId || v.custodianteId === String(filtros.custodianteId))
+      && (!filtros.transitoParaId || movimentacoes.some((m) => m.vestigioId === v.id && m.destinoId === String(filtros.transitoParaId) && m.situacao === 'PENDENTE'))
+      && (filtros.destinacao !== 'DETERMINADA' || descartes.some((d) => d.vestigioId === v.id && d.situacao === 'DETERMINADA'))
+      && (filtros.destinacao !== 'NENHUMA' || !descartes.some((d) => d.vestigioId === v.id && SITUACOES_DE_DESTINACAO_ATIVA.includes(d.situacao)))
+      && (!filtros.comprometida || v.custodiaComprometida === true);
+  };
+
+  const CHAVE_DA_ORDENACAO = {
+    cadastro: (v) => Number(v.id), rotulo: (v) => Number(v.id), estado: (v) => normalizar(v.estado), tipo: (v) => normalizar(tipoDe(v).descricao),
+    procedimento: (v) => normalizar(processoDe(v).numero), coleta: (v) => v.dataHoraColeta?.getTime() ?? null,
+  };
+
+  /** As remessas da outbox (sem as que falharam) dos vestígios visíveis, da mais recente à mais antiga. */
+  const remessasDoLedger = ({ nomesDeEvento, rotulo, escopo }) => linhasDoLedger
+    .filter((l) => nomesDeEvento.includes(nomeDoEvento(l.evento)) && l.estado !== 'FALHA')
+    .map((l) => ({ l, v: linhasDeVestigio.find((x) => x.id === l.vestigioId) }))
+    .filter(({ v }) => v && casaComOsFiltros(v, { rotulo }, escopo))
+    .sort((a, b) => Number(b.l.id) - Number(a.l.id))
+    .map(({ l, v }) => ({
+      id: l.id, evento: l.evento, estado: l.estado, comandoJson: l.comandoJson, criadoEm: l.criadoEm, ancoradoEm: l.ancoradoEm,
+      solicitanteId: l.solicitanteId, vestigioId: l.vestigioId, rotuloRE: v.rotuloRE, tipoVestigio: tipoDe(v).descricao,
+    }));
+
   const vestigios = {
     linhas: linhasDeVestigio, processos,
-    async listarProcessos({ escopo } = {}) {
-      return processos.filter((p) => !escopo || temVinculoVigente(escopo.intervenienteId, p.id, escopo.agora))
-        .map(({ id, pseudonimo, tipo }) => ({ id, pseudonimo, tipo }));
+    /** Mesmos filtros e ordem (número, id) de repositorioDeVestigios.pesquisarProcessos; só procedimentos ATIVOS (todos, aqui). */
+    async pesquisarProcessos({ texto = null, tipo = null, limite, deslocamento, escopo }) {
+      return correspondentesAoFiltroDeProcessos({ texto, tipo, escopo }).slice(deslocamento, deslocamento + limite)
+        .map(({ id, numero, tipo: tipoDoProcesso, nomeOperacao }) => ({ id, numero, tipo: tipoDoProcesso, nomeOperacao: nomeOperacao ?? null }));
     },
+    async contarProcessos({ texto = null, tipo = null, escopo }) { return correspondentesAoFiltroDeProcessos({ texto, tipo, escopo }).length; },
     async buscarProcessoPorId(id) { return processos.some((p) => p.id === String(id)) ? { id: String(id) } : null; },
     async buscarTipoPorDescricao(descricao) {
       const tipo = tipos.find((t) => t.descricao === descricao);
@@ -272,7 +350,7 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
       const id = String(proximo.vestigio++);
       linhasDeVestigio.push({
         id, processoId: String(processoId), tipoId: String(tipoId), rotuloRE, rotuloRC, descricao, hashGravado: hashVestigio, assetRef,
-        criadorId: String(criadorId), custodianteId: null, estado, etapa: 1, fase: 'EXTERNA', ancoragem: 'PENDENTE', criadoEm: agora(), lacres: [], anexos: [],
+        criadorId: String(criadorId), custodianteId: null, estado, etapa: 1, fase: 'EXTERNA', ancoragem: 'PENDENTE', criadoEm: agora(), lacres: [], anexos: [], custodiaComprometida: false,
         localColeta, dataHoraColeta, atributos: atributos ? structuredClone(atributos) : null,
       });
       return id;
@@ -304,7 +382,9 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
       }
     },
     async projetarEstado({ id, estado, custodianteId }) {
-      Object.assign(linhasDeVestigio.find((x) => x.id === String(id)), { estado, ...ETAPA_E_FASE_POR_ESTADO[estado], custodianteId: String(custodianteId) });
+      const v = linhasDeVestigio.find((x) => x.id === String(id));
+      // R-06: entrar em CustodiaComprometida acende a marca; nenhum outro estado a apaga.
+      Object.assign(v, { estado, ...ETAPA_E_FASE_POR_ESTADO[estado], custodianteId: String(custodianteId), custodiaComprometida: v.custodiaComprometida || estado === 'CustodiaComprometida' });
     },
     async romperLacre({ vestigioId, rompidoPorId, em, justificativa }) {
       const lacre = linhasDeVestigio.find((x) => x.id === String(vestigioId)).lacres.find((l) => l.situacao === 'INTACTO');
@@ -317,22 +397,26 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
     },
     async buscarPorId(id) { return paraVestigio(linhasDeVestigio.find((v) => v.id === String(id))); },
     async buscarPorRotuloDeEvidencia(rotulo) { return paraVestigio(linhasDeVestigio.find((v) => v.rotuloRE === rotulo)); },
-    async listar({ escopo } = {}) {
-      return linhasDeVestigio.filter((v) => !escopo || temVinculoVigente(escopo.intervenienteId, v.processoId, escopo.agora)).map(paraVestigio);
+    /** Mesmos filtros, ordenação (com desempate por id) e página de repositorioDeVestigios.pesquisar (contrato em contratoDeConsultas.js). */
+    async pesquisar({ filtros = {}, ordenacao = { campo: 'cadastro', direcao: 'asc' }, limite, deslocamento, escopo }) {
+      const sentido = ordenacao.direcao === 'desc' ? -1 : 1;
+      const chave = CHAVE_DA_ORDENACAO[ordenacao.campo];
+      return linhasDeVestigio.filter((v) => casaComOsFiltros(v, filtros, escopo))
+        .sort((a, b) => sentido * (comparar(chave(a), chave(b)) || Number(a.id) - Number(b.id)))
+        .slice(deslocamento, deslocamento + limite).map(paraVestigio);
     },
-    /** Mesmos filtros e ordem do SQL de repositorioDeVestigios.buscarNoArquivo (contrato em contratoDeVestigios.js). */
-    async buscarNoArquivo({ hash, processo, responsavel, categoria, limite, deslocamento, escopo }) {
-      const correspondentes = linhasDeVestigio.filter((v) => {
-        const processoDoVestigio = processos.find((p) => p.id === v.processoId);
-        const responsavelDoVestigio = usuarios.get(v.custodianteId ?? v.criadorId);
-        return v.estado === 'Armazenado'
-          && (!escopo || temVinculoVigente(escopo.intervenienteId, v.processoId, escopo.agora))
-          && (!hash || v.hashGravado === hash || v.anexos.some((a) => a.hashSha256 === hash))
-          && (!processo || normalizar(processoDoVestigio.pseudonimo).includes(normalizar(processo)))
-          && (!responsavel || normalizar(responsavelDoVestigio?.nome).includes(normalizar(responsavel)))
-          && (!categoria || tipos.find((t) => t.id === v.tipoId).categoria === categoria);
-      }).sort((a, b) => Number(b.id) - Number(a.id));
-      return { total: correspondentes.length, itens: correspondentes.slice(deslocamento, deslocamento + limite).map(paraVestigio) };
+    async contar({ filtros = {}, escopo }) { return linhasDeVestigio.filter((v) => casaComOsFiltros(v, filtros, escopo)).length; },
+    async contarPorEstado({ escopo } = {}) {
+      const contagem = {};
+      for (const v of linhasDeVestigio) {
+        if (!escopo || temVinculoVigente(escopo.intervenienteId, v.processoId, escopo.agora)) contagem[v.estado] = (contagem[v.estado] ?? 0) + 1;
+      }
+      return contagem;
+    },
+    async contarPorProcesso({ processoIds }) {
+      const contagem = {};
+      for (const v of linhasDeVestigio) if (processoIds.includes(v.processoId)) contagem[v.processoId] = (contagem[v.processoId] ?? 0) + 1;
+      return contagem;
     },
     async listarCategorias() {
       return tipos.map((t) => ({ codigo: t.categoria, rotulo: t.descricao })).sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR'));
@@ -355,6 +439,7 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
     const remessa = movimentacoes.filter((m) => m.vestigioId === v.id && m.situacao === 'PENDENTE').at(-1);
     return remessa ? {
       movimentacaoId: remessa.id, origemId: remessa.origemId, destinoId: remessa.destinoId, destinoDid: usuarios.get(remessa.destinoId)?.did ?? null,
+      origemNome: usuarios.get(remessa.origemId)?.nome ?? null, destinoNome: usuarios.get(remessa.destinoId)?.nome ?? null,
       em: remessa.dataHoraSaida, estadoAnterior: remessa.estadoAnterior, remessaOperationId: remessa.remessaOperationId,
     } : null;
   }
@@ -372,7 +457,8 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
     return {
       id: v.id, rotuloRE: v.rotuloRE, rotuloRC: v.rotuloRC, processoId: v.processoId,
       tipo: tipos.find((t) => t.id === v.tipoId).descricao, categoria: tipos.find((t) => t.id === v.tipoId).categoria,
-      pseudonimo: processos.find((p) => p.id === v.processoId).pseudonimo, procedimentoTipo: processos.find((p) => p.id === v.processoId).tipo, descricao: v.descricao, lacre: v.lacres[0].numero,
+      procedimentoNumero: processoDe(v).numero, procedimentoNome: processoDe(v).nomeOperacao ?? null, procedimentoTipo: processoDe(v).tipo,
+      custodiaComprometida: v.custodiaComprometida === true, descricao: v.descricao, lacre: v.lacres[0].numero,
       lacreSituacao: v.lacres[0].situacao, ...lacreVigenteDe(v), localColeta: v.localColeta ?? null, dataHoraColeta: v.dataHoraColeta ?? null, estado: v.estado, etapa: v.etapa, fase: v.fase, ancoragem: v.ancoragem, assetRef: v.assetRef, atributos: v.atributos ? structuredClone(v.atributos) : null, hashGravado: v.hashGravado, criadorId: v.criadorId,
       custodianteId: v.custodianteId, criadoEm: v.criadoEm, responsavelId: responsavel?.id ?? null,
       responsavelNome: responsavel?.nome ?? null, responsavelDid: responsavel?.did ?? null,

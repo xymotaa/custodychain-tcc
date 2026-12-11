@@ -2,12 +2,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PERFIS as P, CARGOS as C, menuDoPerfil, pode, podeUsuario, pendenciasDoUsuario, podeDecidirDestinacao, podeRevogarDestinacao, rotuloDoUsuario, sujeitoAVinculo,
+  PERFIS as P, CARGOS as C, menuDoPerfil, pode, podeUsuario, pendenciasDoPerfil, podeDecidirDestinacao, podeRevogarDestinacao, rotuloDoUsuario, sujeitoAVinculo,
   permiteRota, ROTAS, ACOES_POR_CARGO, perfisDeDestinoDe, TIPOS_QUE_O_DELEGADO_DETERMINA, decisaoDeDestinacao, destinacaoAutorizada,
 } from './policy.js';
+import { vestigiosQueCasam } from './data/pesquisa.js';
 
 const caminhos = (perfil, cargo) => menuDoPerfil({ perfil, ...(cargo ? { cargo } : {}) }).map((i) => i.caminho);
 const usuario = (perfil, cargo, id = `u-${perfil}`) => ({ id, perfil, ...(cargo ? { cargo } : {}) });
+
+// As definições de pendência do perfil aplicadas a uma lista de vestígios (o servidor e o mock contam com os mesmos filtros).
+const pendenciasDoUsuario = (quem, vestigios) => pendenciasDoPerfil(quem).map(({ rotulo, caminho, filtros }) => ({
+  rotulo, caminho, vestigios: vestigiosQueCasam(vestigios, filtros, { usuarioId: quem.id, hashesDoVestigio: () => [] }),
+}));
 
 test('matriz de permissões do doc', () => {
   assert.equal(pode(P.COLETOR, 'cadastrar'), true);
@@ -138,9 +144,9 @@ test('revogação: o juiz revoga qualquer determinação; o delegado só a próp
 
 test('painel: o MP encaminha o que cadastrou; o rótulo do usuário mostra o cargo', () => {
   const coletados = [{ id: 'v1', estado: 'Coletado', responsavelId: 'u-mp' }];
-  const doMp = pendenciasDoUsuario(usuario(P.EXTERNO, C.MINISTERIO_PUBLICO, 'u-mp'), coletados).find((p) => p.rotulo === 'Coletados aguardando transferência');
+  const doMp = pendenciasDoUsuario(usuario(P.EXTERNO, C.MINISTERIO_PUBLICO, 'u-mp'), coletados).find((p) => p.rotulo === 'Coletados para transferir');
   assert.equal(doMp.vestigios.length, 1);
-  assert.equal(pendenciasDoUsuario(usuario(P.EXTERNO, C.JUIZ, 'u-mp'), coletados).some((p) => p.rotulo === 'Coletados aguardando transferência'), false);
+  assert.equal(pendenciasDoUsuario(usuario(P.EXTERNO, C.JUIZ, 'u-mp'), coletados).some((p) => p.rotulo === 'Coletados para transferir'), false);
   assert.equal(rotuloDoUsuario({ perfil: P.EXTERNO, cargo: 'JUIZ' }), 'Órgão externo · Magistrado (juiz)');
   assert.equal(rotuloDoUsuario({ perfil: P.COLETOR, cargo: 'DELEGADO' }), 'Agente Coletor · Delegado');
   assert.equal(rotuloDoUsuario({ perfil: P.PERITO }), 'Perito');
@@ -159,6 +165,7 @@ test('T-09: ações da perícia por estado; só o responsável, e só o Perito',
   const { acoesDaPericia } = await import('./policy.js');
   const de = (estado) => ({ estado, responsavelId: 'u-perito' });
   assert.deepEqual(acoesDaPericia(P.PERITO, 'u-perito', de('Recebido')), ['iniciarPericia']);
+  assert.deepEqual(acoesDaPericia(P.PERITO, 'u-perito', de('CustodiaComprometida')), ['iniciarPericia'], 'R-06: o item de custódia comprometida também é periciado');
   assert.deepEqual(acoesDaPericia(P.PERITO, 'u-perito', de('EmPericia')), ['emitirLaudo']);
   assert.deepEqual(acoesDaPericia(P.PERITO, 'u-perito', { ...de('Periciado'), lacreRompido: true }), ['emitirLaudo', 'resselar'], 'R1: rompido, só resselar');
   assert.deepEqual(acoesDaPericia(P.PERITO, 'u-perito', { ...de('Periciado'), lacreRompido: false }), ['emitirLaudo', 'devolver'], 'resselado: nova versão e devolução');
@@ -185,4 +192,22 @@ test('Delegado > Transporte > Custódia: Delegado e MP só enviam à Central; os
   assert.deepEqual(perfisDeDestinoDe({ perfil: P.EXTERNO, cargo: C.MINISTERIO_PUBLICO }), [P.CENTRAL]);
   assert.deepEqual(perfisDeDestinoDe({ perfil: P.COLETOR }), [P.CENTRAL, P.PERITO]);
   assert.deepEqual(perfisDeDestinoDe({ perfil: P.PERITO }), [P.CENTRAL, P.PERITO]);
+});
+
+test('R-06: a T-09 trabalha também o item de custódia comprometida', async () => {
+  const { ESTADOS_DA_PERICIA } = await import('./policy.js');
+  assert.ok(ESTADOS_DA_PERICIA.includes('CustodiaComprometida'));
+});
+
+test('painel: pendências declarativas por perfil; o Perito conta a custódia comprometida como aguardando perícia (R-06)', async () => {
+  const { pendenciasDoPerfil } = await import('./policy.js');
+  const codigos = (u) => pendenciasDoPerfil(u).map((p) => p.codigo);
+  assert.deepEqual(codigos(usuario(P.CENTRAL)), ['EM_TRANSITO_PARA_MIM', 'PRONTOS_PARA_ARMAZENAR', 'DESTINACOES_PARA_EXECUTAR', 'COLETADOS_PARA_TRANSFERIR']);
+  assert.deepEqual(codigos(usuario(P.EXTERNO, C.JUIZ)), ['CUSTODIA_COMPROMETIDA']);
+  assert.deepEqual(codigos(usuario(P.EXTERNO, C.MINISTERIO_PUBLICO)), ['CUSTODIA_COMPROMETIDA', 'COLETADOS_PARA_TRANSFERIR']);
+  assert.deepEqual(codigos(usuario(P.COLETOR, C.DELEGADO)), ['COLETADOS_PARA_TRANSFERIR']);
+  assert.deepEqual(codigos(usuario(P.ADMINISTRADOR)), ['CUSTODIA_COMPROMETIDA']);
+  const comprometido = [{ id: 'v1', estado: 'CustodiaComprometida', responsavelId: 'u-perito' }];
+  const aguardando = pendenciasDoUsuario(usuario(P.PERITO, undefined, 'u-perito'), comprometido).find((p) => p.rotulo === 'Aguardando perícia');
+  assert.deepEqual(aguardando.vestigios.map((v) => v.id), ['v1']);
 });

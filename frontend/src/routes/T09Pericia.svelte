@@ -1,6 +1,7 @@
 <!-- Autoria: Lucas Barros Mota (2026) -->
 <!-- T-09 Perícia: o Perito percorre Recebido, EmPericia e Periciado (laudo, nova versão e devolução à Central). -->
 <script>
+  import { untrack } from 'svelte';
   import PageHeader from '../lib/ui/PageHeader.svelte';
   import Card from '../lib/ui/Card.svelte';
   import Button from '../lib/ui/Button.svelte';
@@ -20,27 +21,33 @@
   import HashDisplay from '../lib/ui/HashDisplay.svelte';
   import Timeline from '../lib/ui/Timeline.svelte';
   import Icon from '../lib/ui/Icon.svelte';
-  import { criarCarga } from '../lib/ui/carga.svelte.js';
+  import RotuloDoVestigio from '../lib/ui/RotuloDoVestigio.svelte';
+  import ProcedimentoNaCelula from '../lib/ui/ProcedimentoNaCelula.svelte';
+  import MarcaNaoConformidade from '../lib/ui/MarcaNaoConformidade.svelte';
+  import { criarConsultaPaginada } from '../lib/ui/consultaPaginada.svelte.js';
   import { avisar } from '../lib/ui/toast.js';
-  import { obterVestigio, linhaDoTempo, listarLaudos, listarDestinatarios, registrarEvento, suportaDownloadDeLaudo } from '../lib/data/index.js';
+  import { obterVestigio, linhaDoTempo, listarLaudos, listarDestinatarios, registrarEvento, pesquisarVestigios, suportaDownloadDeLaudo } from '../lib/data/index.js';
   import { sha256DeArquivo } from '../lib/crypto/hash.js';
   import { baixarLaudo } from '../lib/ui/baixarLaudo.js';
-  import { carregarVestigiosComContexto } from '../lib/data/consultas.js';
   import { acoesDaPericia, ESTADOS_DA_PERICIA, PERFIS } from '../lib/policy.js';
   import { sessao } from '../lib/stores/session.js';
-  import { formatarDataHora, formatarTamanho } from '../lib/format.js';
+  import { formatarDataHora, formatarTamanho, rotuloDoProcedimento, nomeSecundarioDoProcedimento, procedimentoDoVestigio } from '../lib/format.js';
 
   const JUSTIFICATIVA_MINIMA = 10;
   const ASSINATURA_DO_PDF = '%PDF-';
 
   let { params = {} } = $props();
 
-  const lista = criarCarga(carregarVestigiosComContexto);
+  // Só a página de vestígios sob custódia do perito (o servidor filtra por "eu" e pelos estados da perícia).
+  // A rota é recriada a cada caminho: no detalhe a lista não existe (nem consulta o servidor à toa).
+  const lista = untrack(() => params.id) ? null : criarConsultaPaginada({
+    buscar: pesquisarVestigios, chave: 'vestigios', filtros: { custodiante: 'eu', estado: ESTADOS_DA_PERICIA.join(',') },
+  });
   const colunas = [
-    { chave: 'rotuloRE', rotulo: 'Rótulo (RE)' },
-    { chave: 'tipo', rotulo: 'Tipo' },
-    { chave: 'processoId', rotulo: 'Processo' },
-    { chave: 'estado', rotulo: 'Estado' },
+    { chave: 'rotuloRE', rotulo: 'Rótulo (RE)', ordenavel: true, ordenarPor: 'rotulo' },
+    { chave: 'tipo', rotulo: 'Tipo', ordenavel: true },
+    { chave: 'procedimento', rotulo: 'Processo/Procedimento', ordenavel: true },
+    { chave: 'estado', rotulo: 'Estado', ordenavel: true },
     { chave: 'abrir', rotulo: 'Perícia', largura: LARGURA_ACAO },
   ];
   const colunasDosLaudos = [
@@ -50,8 +57,6 @@
     { chave: 'hashLaudo', rotulo: 'SHA-256' },
     { chave: 'acao', rotulo: 'Laudo', largura: LARGURA_ACAO },
   ];
-  const meus = (vestigios) => vestigios.filter((v) => ESTADOS_DA_PERICIA.includes(v.estado) && v.responsavelId === $sessao.id);
-
   const ROTULO_ACAO = {
     iniciarPericia: 'Iniciar perícia',
     emitirLaudo: 'Emitir laudo',
@@ -66,10 +71,8 @@
   async function carregarDetalhe(id) {
     status = 'carregando';
     try {
-      const [vestigio, eventos, laudos, contexto] = await Promise.all([
-        obterVestigio(id), linhaDoTempo(id), listarLaudos(id), carregarVestigiosComContexto(),
-      ]);
-      detalhe = { vestigio, eventos, laudos, pseudonimoDe: contexto.pseudonimoDe };
+      const [vestigio, eventos, laudos] = await Promise.all([obterVestigio(id), linhaDoTempo(id), listarLaudos(id)]);
+      detalhe = { vestigio, eventos, laudos };
       status = 'pronto';
     } catch (e) {
       erro = e.message;
@@ -90,7 +93,7 @@
   const etapaAtual = $derived.by(() => {
     const v = detalhe?.vestigio;
     if (!v) return -1;
-    if (v.estado === 'Recebido') return 0;
+    if (v.estado === 'Recebido' || v.estado === 'CustodiaComprometida') return 0;
     if (v.estado === 'EmPericia') return 1;
     if (v.estado === 'Periciado') return v.lacreRompido ? 2 : 3;
     return -1;
@@ -194,26 +197,26 @@
 {#if !params.id}
   <PageHeader titulo="Perícia" />
   <Card titulo="Meus vestígios" semPadding>
-    {#if lista.status === 'carregando'}
-      <div class="p-3"><Skeleton linhas={4} /></div>
-    {:else if lista.status === 'erro'}
+    {#if lista.status === 'erro'}
       <div class="p-3"><ErrorState mensagem={lista.erro} ontentar={lista.recarregar} /></div>
+    {:else if lista.resposta === null}
+      <div class="p-3"><Skeleton linhas={4} /></div>
+    {:else if lista.total === 0}
+      <div class="p-3"><EmptyState icone="flask" titulo="Nenhum vestígio para periciar" descricao="Os vestígios que a Central transferir e você receber aparecerão aqui." /></div>
     {:else}
-      {@const { vestigios, pseudonimoDe } = lista.dados}
-      {@const meusVestigios = meus(vestigios)}
-      {#if meusVestigios.length === 0}
-        <div class="p-3"><EmptyState icone="flask" titulo="Nenhum vestígio para periciar" descricao="Os vestígios que a Central transferir e você receber aparecerão aqui." /></div>
-      {:else}
-        <DataTable {colunas} linhas={meusVestigios} rotuloTabela="Vestígios sob custódia do perito" moldura={false}>
-          {#snippet celula(v, coluna)}
-            {#if coluna.chave === 'estado'}<StatusBadge estado={v.estado} />
-            {:else if coluna.chave === 'abrir'}<Button icone="flask" classe="w-full" href={`#/pericia/${v.id}`}>Abrir</Button>
-            {:else if coluna.chave === 'processoId'}{pseudonimoDe(v.processoId)}
-            {:else if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span>{#if v.simulado}<span class="ml-2"><SimuladoBadge /></span>{/if}
-            {:else}{v[coluna.chave]}{/if}
-          {/snippet}
-        </DataTable>
-      {/if}
+      <DataTable
+        {colunas} linhas={lista.itens} rotuloTabela="Vestígios sob custódia do perito" moldura={false}
+        total={lista.total} pagina={lista.pagina} porPagina={lista.limite} aoMudarPagina={lista.irParaPagina}
+        ordenacao={lista.ordenacao} aoOrdenar={lista.ordenar}
+      >
+        {#snippet celula(v, coluna)}
+          {#if coluna.chave === 'estado'}<StatusBadge estado={v.estado} />{#if v.custodiaComprometida}<span class="ml-2"><MarcaNaoConformidade vestigio={v} /></span>{/if}
+          {:else if coluna.chave === 'abrir'}<Button icone="flask" classe="w-full" href={`#/pericia/${v.id}`}>Abrir</Button>
+          {:else if coluna.chave === 'procedimento'}<ProcedimentoNaCelula procedimento={procedimentoDoVestigio(v)} />
+          {:else if coluna.chave === 'rotuloRE'}<RotuloDoVestigio id={v.id} rotulo={v.rotuloRE} simulado={v.simulado} />
+          {:else}{v[coluna.chave]}{/if}
+        {/snippet}
+      </DataTable>
     {/if}
   </Card>
 {:else if status === 'carregando'}
@@ -223,9 +226,10 @@
   <PageHeader titulo="Perícia" />
   <Card><ErrorState mensagem={erro} ontentar={() => carregarDetalhe(params.id)} /></Card>
 {:else}
-  {@const { vestigio, eventos, laudos, pseudonimoDe } = detalhe}
-  <PageHeader titulo={vestigio.rotuloRE} descricao={`${vestigio.tipo} · ${pseudonimoDe(vestigio.processoId)}`}>
-    {#snippet acoes()}{#if vestigio.simulado}<SimuladoBadge />{/if}<StatusBadge estado={vestigio.estado} />{/snippet}
+  {@const { vestigio, eventos, laudos } = detalhe}
+  {@const nomeDaOperacao = nomeSecundarioDoProcedimento(procedimentoDoVestigio(vestigio))}
+  <PageHeader titulo={vestigio.rotuloRE} descricao={[vestigio.tipo, rotuloDoProcedimento(procedimentoDoVestigio(vestigio)), nomeDaOperacao].filter(Boolean).join(' · ')}>
+    {#snippet acoes()}{#if vestigio.simulado}<SimuladoBadge />{/if}<MarcaNaoConformidade {vestigio} /><StatusBadge estado={vestigio.estado} />{/snippet}
   </PageHeader>
 
   <div class="space-y-4">
@@ -302,7 +306,10 @@
   <Modal bind:aberto titulo={ROTULO_ACAO[acaoAberta] ?? ''}>
     <form id="form-pericia" onsubmit={confirmar} class="space-y-4" novalidate>
       {#if acaoAberta === 'iniciarPericia'}
-        <Textarea rotulo="Justificativa do rompimento do lacre" bind:value={texto} obrigatorio erro={erroForm} ajuda="Mínimo de 10 caracteres." />
+        {#if vestigio.estado === 'CustodiaComprometida'}
+          <p role="note" class="border border-l-4 border-border border-l-rose bg-surface p-3 text-sm text-text">A não conformidade de lacre continua registrada após a perícia.</p>
+        {/if}
+        <Textarea rotulo="Justificativa do rompimento do lacre" bind:value={texto} obrigatorio erro={erroForm} />
       {:else if acaoAberta === 'resselar'}
         <Input rotulo="Número do novo lacre" maiusculas bind:value={texto} obrigatorio erro={erroForm} autocomplete="off" placeholder="Ex.: LAC-3001" />
       {:else if acaoAberta === 'emitirLaudo'}

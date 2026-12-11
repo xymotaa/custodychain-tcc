@@ -1,4 +1,7 @@
 // Autoria: Lucas Barros Mota (2026)
+import { CONSULTAS } from './domain/consultas.js';
+import { ROTULO_PROCEDIMENTO } from './policy.js';
+
 const formatadorDataHora = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
 export const formatarDataHora = (iso) => formatadorDataHora.format(new Date(iso));
@@ -87,3 +90,17 @@ export function paraIsoUtc(valorLocal) {
   const instante = new Date(valorLocal);
   return Number.isNaN(instante.getTime()) ? '' : instante.toISOString();
 }
+
+/** R-02: identificador do procedimento, "número · tipo" ("IPL 90001/2026.000123 · Inquérito"). Sem número, só o tipo; sem os dois, ''. */
+export function rotuloDoProcedimento({ numero, tipo } = {}) {
+  const nomeDoTipo = ROTULO_PROCEDIMENTO[tipo] ?? tipo;
+  return [numero, nomeDoTipo].filter(Boolean).join(CONSULTAS.procedimento.separador);
+}
+
+/** Nome da operação, texto secundário do procedimento (aceita o procedimento, `nomeOperacao`, ou o vestígio, `procedimentoNome`). */
+export const nomeSecundarioDoProcedimento = (origem) => (origem?.nomeOperacao ?? origem?.procedimentoNome ?? '').trim();
+
+/** O procedimento embutido no vestígio (ou item do Arquivo) como `{ numero, tipo, nomeOperacao }`, a entrada dos dois formatadores. */
+export const procedimentoDoVestigio = (vestigio) => ({
+  numero: vestigio.procedimentoNumero, tipo: vestigio.procedimentoTipo, nomeOperacao: vestigio.procedimentoNome,
+});

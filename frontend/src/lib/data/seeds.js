@@ -1,5 +1,5 @@
 // Autoria: Lucas Barros Mota (2026)
-// Dados sintéticos de demonstração. Processos identificados só por pseudônimo.
+// Dados sintéticos de demonstração. Procedimentos com número fictício (R-02): CNJ do TJPA na faixa 9xxxxxx e IPL.
 // Senha fixa de demo é exibida no login e NÃO é credencial real.
 import { aplicarEvento, criarVestigio, hashDoVestigio, TIPOS_EVENTO } from './mockCore.js';
 import { PERFIS, CARGOS, INSTITUICOES } from '../policy.js';
@@ -18,11 +18,23 @@ export const USUARIOS_SEED = [
   { id: 'u-defesa', nome: 'Davi da Defesa', login: 'defesa', perfil: PERFIS.EXTERNO, cargo: CARGOS.ADVOGADO, instituicao: INSTITUICOES.DPE },
 ].map((u) => ({ ...u, senha: SENHA_DEMO }));
 
+/**
+ * Número único CNJ (Resolução CNJ 65/2008) "NNNNNNN-DD.AAAA.J.TR.OOOO" com os dígitos verificadores calculados:
+ * DD = 98 - (NNNNNNN AAAA JTR OOOO 00 mod 97). J=8 (Justiça Estadual) e TR=14 (TJPA). Os sequenciais 9xxxxxx são fictícios.
+ */
+export function numeroCnj(sequencial, ano, origem, { justica = 8, tribunal = 14 } = {}) {
+  const sequencialTexto = String(sequencial).padStart(7, '0');
+  const origemTexto = String(origem).padStart(4, '0');
+  const semDigitos = BigInt(`${sequencialTexto}${ano}${justica}${String(tribunal).padStart(2, '0')}${origemTexto}00`);
+  const digitos = String(98n - (semDigitos % 97n)).padStart(2, '0');
+  return `${sequencialTexto}-${digitos}.${ano}.${justica}.${String(tribunal).padStart(2, '0')}.${origemTexto}`;
+}
+
 export const PROCESSOS_SEED = [
-  { id: 'proc-ipe', pseudonimo: 'Caso Ipê', tipo: 'PROCESSO' },
-  { id: 'proc-jatoba', pseudonimo: 'Caso Jatobá', tipo: 'PROCESSO' },
-  { id: 'proc-buriti', pseudonimo: 'Caso Buriti', tipo: 'PROCESSO' },
-  { id: 'proc-aroeira', pseudonimo: 'Caso Aroeira', tipo: 'INQUERITO' },
+  { id: 'proc-ipe', numero: numeroCnj(9000001, 2026, 1), nomeOperacao: 'Caso Ipê', tipo: 'PROCESSO' },
+  { id: 'proc-jatoba', numero: numeroCnj(9000002, 2026, 1), nomeOperacao: 'Caso Jatobá', tipo: 'PROCESSO' },
+  { id: 'proc-buriti', numero: numeroCnj(9000003, 2026, 1), nomeOperacao: 'Caso Buriti', tipo: 'PROCESSO' },
+  { id: 'proc-aroeira', numero: 'IPL 90001/2026.000123', nomeOperacao: 'Caso Aroeira', tipo: 'INQUERITO' },
 ];
 
 // Documento fictício de vínculo: só descreve o arquivo (nome, tamanho e um hash sintético), como a API.

@@ -13,13 +13,13 @@
   import DataTable from '../lib/ui/DataTable.svelte';
   import VinculosDoUsuario from '../lib/ui/VinculosDoUsuario.svelte';
   import SimuladoBadge from '../lib/ui/SimuladoBadge.svelte';
-  import { criarCarga } from '../lib/ui/carga.svelte.js';
+  import { criarConsultaPaginada } from '../lib/ui/consultaPaginada.svelte.js';
   import { avisar } from '../lib/ui/toast.js';
-  import { listarUsuarios, criarUsuario, revogarPermissao, resetarSenha, suportaAdministracaoDeUsuarios } from '../lib/data/index.js';
+  import { pesquisarUsuarios, criarUsuario, revogarPermissao, resetarSenha, suportaAdministracaoDeUsuarios } from '../lib/data/index.js';
   import { PERFIS, ROTULO_PERFIL, ROTULO_CARGO, ROTULO_INSTITUICAO, INSTITUICOES, CARGOS, CARGOS_POR_PERFIL, sujeitoAVinculo } from '../lib/policy.js';
   import { sessao } from '../lib/stores/session.js';
 
-  const carga = criarCarga(listarUsuarios);
+  const consulta = criarConsultaPaginada({ buscar: pesquisarUsuarios, chave: 'usuarios' });
   const colunas = [
     { chave: 'nome', rotulo: 'Nome' },
     { chave: 'login', rotulo: 'Usuário' },
@@ -28,6 +28,28 @@
   ];
   const opcoesPerfil = Object.values(PERFIS).map((p) => ({ valor: p, rotulo: ROTULO_PERFIL[p] }));
   const opcoesInstituicao = Object.values(INSTITUICOES).map((i) => ({ valor: i, rotulo: ROTULO_INSTITUICAO[i] }));
+  const opcoesCargoDoFiltro = Object.entries(ROTULO_CARGO).map(([valor, rotulo]) => ({ valor, rotulo }));
+  const opcoesSituacao = [{ valor: 'GERADO', rotulo: 'Ativação pendente' }, { valor: 'ATIVO', rotulo: 'Ativo' }, { valor: 'REVOGADO', rotulo: 'Revogado' }];
+
+  // Busca no servidor, ao confirmar: nome ou login, perfil, cargo, instituição e situação.
+  let buscaTexto = $state('');
+  let buscaPerfil = $state('');
+  let buscaCargo = $state('');
+  let buscaInstituicao = $state('');
+  let buscaSituacao = $state('');
+  const filtrado = $derived(Object.keys(consulta.filtros).length > 0);
+  const primeiraCarga = $derived(consulta.status === 'carregando' && consulta.resposta === null);
+
+  function buscar(evento) {
+    evento.preventDefault();
+    const digitados = { texto: buscaTexto, perfil: buscaPerfil, cargo: buscaCargo, instituicao: buscaInstituicao, situacao: buscaSituacao };
+    consulta.aplicarFiltros(Object.fromEntries(Object.entries(digitados).filter(([, valor]) => valor.trim() !== '')));
+  }
+
+  function limpar() {
+    buscaTexto = buscaPerfil = buscaCargo = buscaInstituicao = buscaSituacao = '';
+    consulta.aplicarFiltros({});
+  }
 
   let aberto = $state(false);
   let nome = $state('');
@@ -121,7 +143,7 @@
       });
       aberto = false;
       avisar('sucesso', 'Usuário criado. O perfil vem do cadastro e define o menu.');
-      await carga.recarregar();
+      await consulta.recarregar();
     } catch (e) {
       erro = e.message;
     } finally {
@@ -134,34 +156,55 @@
   {#snippet acoes()}<Button icone="plus" onclick={abrir}>Novo usuário</Button>{/snippet}
 </PageHeader>
 
-<Card semPadding>
-  {#if carga.status === 'carregando'}
-    <div class="p-3"><Skeleton linhas={5} /></div>
-  {:else if carga.status === 'erro'}
-    <div class="p-3"><ErrorState mensagem={carga.erro} ontentar={carga.recarregar} /></div>
-  {:else if carga.dados.length === 0}
-    <div class="p-3"><EmptyState icone="users" titulo="Nenhum usuário cadastrado" /></div>
-  {:else}
-    <DataTable {colunas} linhas={carga.dados} rotuloTabela="Usuários" moldura={false}>
-      {#snippet celula(u, coluna)}
-        {#if coluna.chave === 'perfil'}{ROTULO_PERFIL[u.perfil]}
-        {:else if coluna.chave === 'cargo'}{u.cargo ? ROTULO_CARGO[u.cargo] : '—'}{#if u.instituicao} <span class="text-muted">({u.instituicao})</span>{/if}
-        {:else if coluna.chave === 'login'}<span class="font-mono text-xs">{u.login}</span>
-        {:else if coluna.chave === 'nome'}{u.nome}{#if u.simulado !== false}<span class="ml-2"><SimuladoBadge /></span>{/if}{#if u.situacao === 'GERADO'}<span class="ml-2 text-xs text-muted">Ativação pendente</span>{/if}
-        {:else}{u[coluna.chave]}{/if}
-      {/snippet}
-      {#snippet acoes(u)}
-        {#if sujeitoAVinculo(u)}
-          <Button tamanho="sm" variante="secundaria" onclick={() => { alvoDosVinculos = u; vinculosAberto = true; }}>Vínculos</Button>
-        {/if}
-        {#if suportaAdministracaoDeUsuarios && u.situacao === 'ATIVO'}
-          <Button tamanho="sm" variante="secundaria" onclick={() => { alvoDaRevogacao = u; revogarAberto = true; }}>Revogar permissão</Button>
-          {#if u.id !== $sessao.id}<Button tamanho="sm" variante="secundaria" onclick={() => abrirReset(u)}>Redefinir senha</Button>{/if}
-        {/if}
-      {/snippet}
-    </DataTable>
-  {/if}
-</Card>
+<div class="space-y-4">
+  <Card titulo="Buscar usuários">
+    <form onsubmit={buscar} class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5" novalidate>
+      <Input rotulo="Nome ou usuário (login)" bind:value={buscaTexto} autocomplete="off" />
+      <Select rotulo="Perfil" opcoes={opcoesPerfil} bind:value={buscaPerfil} placeholder="Todos" />
+      <Select rotulo="Cargo" opcoes={opcoesCargoDoFiltro} bind:value={buscaCargo} placeholder="Todos" />
+      <Select rotulo="Instituição" opcoes={opcoesInstituicao} bind:value={buscaInstituicao} placeholder="Todas" />
+      <Select rotulo="Situação" opcoes={opcoesSituacao} bind:value={buscaSituacao} placeholder="Todas" />
+      <div class="flex flex-wrap gap-2 md:col-span-2 xl:col-span-5">
+        <Button tipo="submit" icone="search">Buscar</Button>
+        <Button variante="secundaria" onclick={limpar}>Limpar filtros</Button>
+      </div>
+    </form>
+  </Card>
+
+  <Card semPadding>
+    {#if primeiraCarga}
+      <div class="p-3"><Skeleton linhas={5} /></div>
+    {:else if consulta.status === 'erro'}
+      <div class="p-3"><ErrorState mensagem={consulta.erro} ontentar={consulta.recarregar} /></div>
+    {:else if consulta.itens.length === 0}
+      <div class="p-3">
+        <EmptyState icone="users" titulo={filtrado ? 'Nenhum usuário encontrado' : 'Nenhum usuário cadastrado'} descricao={filtrado ? 'Ajuste os filtros ou limpe a busca.' : ''} />
+      </div>
+    {:else}
+      <DataTable
+        {colunas} linhas={consulta.itens} total={consulta.total} pagina={consulta.pagina} porPagina={consulta.limite}
+        aoMudarPagina={consulta.irParaPagina} rotuloTabela="Usuários" moldura={false}
+      >
+        {#snippet celula(u, coluna)}
+          {#if coluna.chave === 'perfil'}{ROTULO_PERFIL[u.perfil]}
+          {:else if coluna.chave === 'cargo'}{u.cargo ? ROTULO_CARGO[u.cargo] : '—'}{#if u.instituicao} <span class="text-muted">({u.instituicao})</span>{/if}
+          {:else if coluna.chave === 'login'}<span class="font-mono text-xs">{u.login}</span>
+          {:else if coluna.chave === 'nome'}{u.nome}{#if u.simulado !== false}<span class="ml-2"><SimuladoBadge /></span>{/if}{#if u.situacao === 'GERADO'}<span class="ml-2 text-xs text-muted">Ativação pendente</span>{:else if u.situacao === 'REVOGADO'}<span class="ml-2 text-xs text-muted">Revogado</span>{/if}
+          {:else}{u[coluna.chave]}{/if}
+        {/snippet}
+        {#snippet acoes(u)}
+          {#if sujeitoAVinculo(u)}
+            <Button tamanho="sm" variante="secundaria" onclick={() => { alvoDosVinculos = u; vinculosAberto = true; }}>Vínculos</Button>
+          {/if}
+          {#if suportaAdministracaoDeUsuarios && u.situacao === 'ATIVO'}
+            <Button tamanho="sm" variante="secundaria" onclick={() => { alvoDaRevogacao = u; revogarAberto = true; }}>Revogar permissão</Button>
+            {#if u.id !== $sessao.id}<Button tamanho="sm" variante="secundaria" onclick={() => abrirReset(u)}>Redefinir senha</Button>{/if}
+          {/if}
+        {/snippet}
+      </DataTable>
+    {/if}
+  </Card>
+</div>
 
 {#if alvoDosVinculos}<VinculosDoUsuario bind:aberto={vinculosAberto} usuario={alvoDosVinculos} />{/if}
 
@@ -197,7 +240,6 @@
       <Select
         rotulo={regraDoPerfil.obrigatorio ? 'Cargo' : 'Cargo (opcional)'} opcoes={opcoesCargo} bind:value={cargo} obrigatorio={regraDoPerfil.obrigatorio}
         placeholder={regraDoPerfil.obrigatorio ? 'Selecione…' : 'Agente coletor (sem cargo)'}
-       
       />
       {#if cargo === CARGOS.ADVOGADO}
         <Select rotulo="Instituição (opcional)" opcoes={opcoesInstituicao} bind:value={instituicao} placeholder="Não informada" />

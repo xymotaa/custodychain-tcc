@@ -35,7 +35,8 @@ const TRANSICOES = Object.freeze({
   [ESTADOS.RECEBIDO]: [ESTADOS.EM_PERICIA, ESTADOS.ARMAZENADO, ESTADOS.EM_TRANSPORTE],
   [ESTADOS.EM_PERICIA]: [ESTADOS.PERICIADO],
   [ESTADOS.PERICIADO]: [ESTADOS.ARMAZENADO, ESTADOS.EM_TRANSPORTE],
-  [ESTADOS.CUSTODIA_COMPROMETIDA]: [ESTADOS.ARMAZENADO, ESTADOS.EM_TRANSPORTE],
+  // R-06: o perito também pode periciar o item de custódia comprometida (a marca de não conformidade persiste: ver estadoAposRecebimento).
+  [ESTADOS.CUSTODIA_COMPROMETIDA]: [ESTADOS.ARMAZENADO, ESTADOS.EM_TRANSPORTE, ESTADOS.EM_PERICIA],
   [ESTADOS.ARMAZENADO]: [ESTADOS.DESCARTADO], // exige autorização judicial
   [ESTADOS.DESCARTADO]: [],
 });
@@ -72,11 +73,12 @@ export function estadoAposRecusa(estadoAnterior) {
 export const ehEntradaInicial = (estadoAnterior) => estadoAnterior === ESTADOS.COLETADO;
 
 /**
- * RN21 + S1: lacre divergente compromete a custódia, e a custódia comprometida não é "lavada" por uma remessa
- * seguinte com lacre conferido. Espelho de estadoAposRecebimento do chaincode e da API (teste de paridade).
+ * RN21 + S1 + R-06: lacre divergente compromete a custódia, e a custódia comprometida não é "lavada" por uma remessa
+ * seguinte com lacre conferido, nem depois de passar por perícia: `jaComprometida` é a marca persistente do ativo.
+ * Espelho de estadoAposRecebimento do chaincode e da API (teste de paridade).
  */
-export function estadoAposRecebimento(estadoAnterior, lacreConfere) {
-  return estadoAnterior === ESTADOS.CUSTODIA_COMPROMETIDA || !lacreConfere
+export function estadoAposRecebimento(estadoAnterior, lacreConfere, jaComprometida = false) {
+  return jaComprometida || estadoAnterior === ESTADOS.CUSTODIA_COMPROMETIDA || !lacreConfere
     ? ESTADOS.CUSTODIA_COMPROMETIDA
     : ESTADOS.RECEBIDO;
 }

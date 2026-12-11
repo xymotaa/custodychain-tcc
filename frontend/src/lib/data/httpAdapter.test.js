@@ -90,17 +90,20 @@ const OP3 = 'urn:uuid:33333333-3333-3333-3333-333333333333';
 const estado = (estadoDaOperacao, erro = null) => resposta(200, { operationId: OP1, estado: estadoDaOperacao, erro, resultado: null });
 const NOVO = { nome: ' Carla Central ', login: ' central ', senha: 'senha-inicial-12', perfil: 'central' };
 
-test('listarUsuarios chama GET /api/usuarios e devolve a lista (dados reais: simulado=false)', async () => {
-  const usuarios = [{ id: '1', login: 'admin', nome: 'Ana', perfil: 'administrador', situacao: 'ATIVO', simulado: false }];
-  falso(resposta(200, { usuarios }));
-  assert.deepEqual(await http.listarUsuarios(), usuarios);
+test('pesquisarUsuarios chama GET /api/usuarios com só os filtros preenchidos e devolve a página (R-03)', async () => {
+  const pagina = { usuarios: [{ id: '1', login: 'admin', nome: 'Ana', perfil: 'administrador', situacao: 'ATIVO', simulado: false }], total: 1, pagina: 1, limite: 20 };
+  falso(resposta(200, pagina));
+  assert.deepEqual(await http.pesquisarUsuarios(), pagina);
   assert.equal(chamadas[0].url, '/api/usuarios');
   assert.equal(chamadas[0].method, 'GET');
+  falso(resposta(200, pagina));
+  await http.pesquisarUsuarios({ texto: ' dpe ', perfil: '', cargo: 'ADVOGADO', instituicao: 'DPE', situacao: undefined, pagina: 2 });
+  assert.equal(chamadas[0].url, `/api/usuarios?${new URLSearchParams({ texto: 'dpe', cargo: 'ADVOGADO', instituicao: 'DPE', pagina: '2' })}`);
 });
 
-test('listarUsuarios propaga 403 como erro com a mensagem do servidor', async () => {
+test('pesquisarUsuarios propaga 403 como erro com a mensagem do servidor', async () => {
   falso(resposta(403, { codigo: 'ACESSO_NEGADO', mensagem: 'Seu perfil não tem permissão para esta operação.' }));
-  await assert.rejects(http.listarUsuarios(), (erro) => erro.status === 403 && /não tem permissão/.test(erro.message));
+  await assert.rejects(http.pesquisarUsuarios(), (erro) => erro.status === 403 && /não tem permissão/.test(erro.message));
 });
 
 test('criarUsuario esconde o 202: envia o cadastro, consulta cada operação até PUBLICADO e resolve com o usuário ATIVO', async () => {
@@ -183,13 +186,13 @@ test('401 SESSAO_INVALIDA em qualquer chamada limpa a sessão local (volta ao lo
   falso(resposta(200, { usuario: ADMIN }), resposta(401, { codigo: 'SESSAO_INVALIDA', mensagem: 'Sessão inexistente ou expirada.' }));
   await http.login({ login: 'admin', senha: 'senha-longa-123' });
   assert.ok(get(sessao));
-  await assert.rejects(http.listarUsuarios());
+  await assert.rejects(http.pesquisarUsuarios());
   assert.equal(get(sessao), null);
 });
 
 test('403 TROCA_SENHA_OBRIGATORIA chega com o código para a tela decidir', async () => {
   falso(resposta(403, { codigo: 'TROCA_SENHA_OBRIGATORIA', mensagem: 'Troque a senha provisória antes de continuar.' }));
-  await assert.rejects(http.listarUsuarios(), (erro) => erro.codigo === 'TROCA_SENHA_OBRIGATORIA' && erro.status === 403);
+  await assert.rejects(http.pesquisarUsuarios(), (erro) => erro.codigo === 'TROCA_SENHA_OBRIGATORIA' && erro.status === 403);
 });
 
 // ------------------------------------------------------------------ vestígios e verificador
@@ -199,12 +202,16 @@ const arquivoFalso = (conteudo) => ({ arrayBuffer: async () => new TextEncoder()
 const SHA = 'a'.repeat(64);
 
 test('consultas de vestígio: GET nas rotas da API e dados reais (simulado=false)', async () => {
-  falso(resposta(200, { processos: [{ id: '1', pseudonimo: 'Caso Ipê' }] }));
-  assert.deepEqual(await http.listarProcessos(), [{ id: '1', pseudonimo: 'Caso Ipê' }]);
+  const procedimentos = { processos: [{ id: '1', numero: '9000001-30.2026.8.14.0001', tipo: 'PROCESSO', nomeOperacao: 'Caso Ipê' }], total: 1, pagina: 1, limite: 20 };
+  falso(resposta(200, procedimentos));
+  assert.deepEqual(await http.pesquisarProcessos(), procedimentos);
   assert.equal(chamadas[0].url, '/api/processos');
+  falso(resposta(200, procedimentos));
+  await http.pesquisarProcessos({ texto: '9000001', tipo: 'PROCESSO', limite: 10 });
+  assert.equal(chamadas[0].url, `/api/processos?${new URLSearchParams({ texto: '9000001', tipo: 'PROCESSO', limite: '10' })}`);
 
-  falso(resposta(200, { vestigios: [VESTIGIO] }));
-  assert.deepEqual(await http.listarVestigios(), [VESTIGIO]);
+  falso(resposta(200, { vestigios: [VESTIGIO], total: 1, pagina: 1, limite: 20 }));
+  assert.deepEqual(await http.pesquisarVestigios(), { vestigios: [VESTIGIO], total: 1, pagina: 1, limite: 20 });
   assert.equal(chamadas[0].url, '/api/vestigios');
 
   falso(resposta(200, { vestigio: VESTIGIO }));
@@ -398,8 +405,12 @@ test('destinação: revogar vira POST /eventos e espera o ledger', async () => {
 test('consultarArquivo: GET /api/arquivo só com os filtros preenchidos, codificados', async () => {
   const pagina = { itens: [], total: 0, pagina: 1, limite: 20, categorias: [] };
   falso(resposta(200, pagina));
-  assert.deepEqual(await http.consultarArquivo({ hash: ' ', processo: 'Caso Ipê', responsavel: '', categoria: 'ARMA', pagina: 2 }), pagina);
-  assert.equal(chamadas[0].url, `/api/arquivo?${new URLSearchParams({ processo: 'Caso Ipê', categoria: 'ARMA', pagina: '2' })}`);
+  assert.deepEqual(await http.consultarArquivo({
+    hash: ' ', procedimento: 'Caso Ipê', responsavel: '', categoria: 'ARMA_BRANCA', rotulo: ' re-2026-0016 ', lacre: 'LAC-1', coletaDe: '2026-10-01T00:00:00.000Z', ordenarPor: 'coleta', direcao: 'desc', pagina: 2,
+  }), pagina);
+  assert.equal(chamadas[0].url, `/api/arquivo?${new URLSearchParams({
+    procedimento: 'Caso Ipê', categoria: 'ARMA_BRANCA', rotulo: 're-2026-0016', lacre: 'LAC-1', coletaDe: '2026-10-01T00:00:00.000Z', ordenarPor: 'coleta', direcao: 'desc', pagina: '2',
+  })}`);
   falso(resposta(200, pagina));
   await http.consultarArquivo();
   assert.equal(chamadas[0].url, '/api/arquivo');
@@ -430,26 +441,100 @@ test('listarLaudos (DP-7/C4) lê /vestigios/:id/laudos e acrescenta geradoEm e s
 });
 
 test('T-08 (api): comprovante e relatório compõem vestígio, linha do tempo, verificador e laudos; txId e bloco vêm do verificador', async () => {
-  const processos = { processos: [{ id: '1', pseudonimo: 'Caso Ipê' }] };
-  const vestigio = { ...VESTIGIO, id: '5', processoId: '1', rotuloRE: 'RE-2026-0005', tipo: 'Documento', estado: 'Coletado' };
+  const vestigio = {
+    ...VESTIGIO, id: '5', processoId: '1', rotuloRE: 'RE-2026-0005', tipo: 'Documento', estado: 'Coletado',
+    procedimentoNumero: '9000001-30.2026.8.14.0001', procedimentoNome: 'Caso Ipê', procedimentoTipo: 'PROCESSO',
+  };
   const evento = { seq: 1, tipo: 'cadastro', em: '2026-10-01T10:00:00.000Z', autorNome: 'Clara', para: 'Coletado', hash: 'h', confirmado: true };
   const integridade = { situacao: 'VERIFICADO', integro: true, hashRegistrado: 'a'.repeat(64), hashRecalculado: 'a'.repeat(64), ancoradoEm: evento.em, eventos: [{ seq: 1, ok: true, txId: 'tx9', bloco: 12 }] };
-  falso(
-    resposta(200, processos), resposta(200, { vestigio }), resposta(200, { eventos: [evento] }), resposta(200, integridade), resposta(200, { laudos: [] }),
-  );
+  falso(resposta(200, { vestigio }), resposta(200, { eventos: [evento] }), resposta(200, integridade), resposta(200, { laudos: [] }));
   const comprovante = await http.comprovanteDoVestigio('5');
-  assert.deepEqual([comprovante.simulado, comprovante.verificacao.resultado, comprovante.vestigio.processo], [false, 'INTEGRO', 'Caso Ipê']);
+  assert.deepEqual([comprovante.simulado, comprovante.verificacao.resultado, comprovante.vestigio.processo], [false, 'INTEGRO', '9000001-30.2026.8.14.0001 · Processo']);
+  assert.equal(comprovante.vestigio.procedimentoNome, 'Caso Ipê');
   assert.deepEqual(comprovante.eventos.map((e) => [e.txId, e.bloco]), [['tx9', 12]]);
   assert.deepEqual(chamadas.map((c) => c.url).sort(), [
-    '/api/processos', '/api/vestigios/5', '/api/vestigios/5/integridade', '/api/vestigios/5/laudos', '/api/vestigios/5/linha-do-tempo',
-  ]);
+    '/api/vestigios/5', '/api/vestigios/5/integridade', '/api/vestigios/5/laudos', '/api/vestigios/5/linha-do-tempo',
+  ], 'o comprovante não baixa a lista de procedimentos: o vestígio já traz o procedimento');
 
   falso(
-    resposta(200, processos), resposta(200, { vestigios: [vestigio, { ...vestigio, id: '6', processoId: '2' }] }),
+    resposta(200, { vestigios: [vestigio], total: 1, pagina: 1, limite: 100 }),
     resposta(200, { vestigio }), resposta(200, { eventos: [evento] }), resposta(200, integridade), resposta(200, { laudos: [] }),
   );
   const relatorio = await http.relatorioDoProcesso('1');
-  assert.deepEqual([relatorio.resumo.total, relatorio.resumo.integros, relatorio.simulado], [1, 1, false]);
+  assert.equal(chamadas[0].url, `/api/vestigios?${new URLSearchParams({ pagina: '1', limite: '100', processoId: '1' })}`, 'só os vestígios do procedimento, paginados');
+  assert.deepEqual([relatorio.resumo.total, relatorio.resumo.integros, relatorio.simulado, relatorio.processo.nomeOperacao], [1, 1, false, 'Caso Ipê']);
+});
+
+test('relatório do procedimento: lê todas as páginas e monta os comprovantes com no máximo 4 em paralelo', async () => {
+  const doProcedimento = { processoId: '1', procedimentoNumero: 'N-1', procedimentoNome: 'Caso Ipê', procedimentoTipo: 'PROCESSO', tipo: 'Documento', estado: 'Coletado' };
+  const vestigios = Array.from({ length: 9 }, (_, i) => ({ ...doProcedimento, id: `v${i}`, rotuloRE: `RE-2026-000${i}` }));
+  const evento = { seq: 1, tipo: 'cadastro', em: '2026-10-01T10:00:00.000Z', autorNome: 'Clara', para: 'Coletado', hash: 'h', confirmado: true };
+  const integridade = { situacao: 'VERIFICADO', integro: true, hashRegistrado: 'a'.repeat(64), hashRecalculado: 'a'.repeat(64), eventos: [] };
+  let emAndamento = 0;
+  let pico = 0;
+  http.configurarFetch(async (url) => {
+    const caminho = new URL(url, 'http://x').pathname;
+    const consulta = new URL(url, 'http://x').searchParams;
+    if (caminho === '/api/vestigios') {
+      return consulta.get('pagina') === '1'
+        ? resposta(200, { vestigios: vestigios.slice(0, 5), total: 9, pagina: 1, limite: 100 })
+        : resposta(200, { vestigios: vestigios.slice(5), total: 9, pagina: 2, limite: 100 });
+    }
+    emAndamento += 1;
+    pico = Math.max(pico, emAndamento);
+    await new Promise((resolver) => { setImmediate(resolver); });
+    emAndamento -= 1;
+    const id = caminho.split('/')[3];
+    if (caminho.endsWith('/linha-do-tempo')) return resposta(200, { eventos: [evento] });
+    if (caminho.endsWith('/integridade')) return resposta(200, integridade);
+    if (caminho.endsWith('/laudos')) return resposta(200, { laudos: [] });
+    return resposta(200, { vestigio: vestigios.find((v) => v.id === id) });
+  });
+  const relatorio = await http.relatorioDoProcesso('1');
+  assert.equal(relatorio.resumo.total, 9);
+  assert.ok(pico <= 16, `no máximo 4 comprovantes em paralelo (4 requisições cada), medido: ${pico}`);
+  assert.deepEqual(relatorio.itens.map((i) => i.id), vestigios.map((v) => v.id), 'a ordem do relatório é a da lista');
+});
+
+test('relatório de procedimento sem vestígios: o procedimento vem da lista de procedimentos; fora do escopo é "não encontrado"', async () => {
+  const procedimento = { id: '3', numero: 'N-3', tipo: 'INQUERITO', nomeOperacao: 'Caso Aroeira' };
+  falso(resposta(200, { vestigios: [], total: 0, pagina: 1, limite: 100 }), resposta(200, { processos: [procedimento], total: 1, pagina: 1, limite: 100 }));
+  const relatorio = await http.relatorioDoProcesso('3');
+  assert.deepEqual([relatorio.resumo.total, relatorio.processo.rotulo], [0, 'N-3 · Inquérito']);
+  falso(resposta(200, { vestigios: [], total: 0, pagina: 1, limite: 100 }), resposta(200, { processos: [], total: 0, pagina: 1, limite: 100 }));
+  await assert.rejects(http.relatorioDoProcesso('9'), /Processo não encontrado/);
+});
+
+test('R-05: pesquisarVestigios monta a consulta do contrato (lista de estados, true vira 1, "eu" literal) e recusa parâmetro desconhecido', async () => {
+  const pagina = { vestigios: [], total: 0, pagina: 3, limite: 50 };
+  falso(resposta(200, pagina));
+  await http.pesquisarVestigios({
+    pagina: 3, limite: 50, ordenarPor: 'rotulo', direcao: 'desc', estado: ['Recebido', 'EmPericia'], custodiante: 'eu', comprometida: true, rotulo: ' 0016 ', hash: ' ', processoId: '4',
+  });
+  assert.equal(chamadas[0].url, `/api/vestigios?${new URLSearchParams({
+    pagina: '3', limite: '50', ordenarPor: 'rotulo', direcao: 'desc', estado: 'Recebido,EmPericia', custodiante: 'eu', comprometida: '1', rotulo: '0016', processoId: '4',
+  })}`);
+  await assert.rejects(http.pesquisarVestigios({ pseudonimo: 'x' }), /desconhecido: pseudonimo/);
+  await assert.rejects(http.consultarArquivo({ processo: 'x' }), /desconhecido: processo/, 'o parâmetro antigo do Arquivo foi substituído por procedimento');
+  assert.equal(chamadas.length, 1, 'nada vai à rede com parâmetro inválido');
+});
+
+test('R-05: obterPainel, listarMovimentacoes e listarMeusVinculos leem as rotas novas', async () => {
+  const painel = { porEstado: {}, comprometidos: 0, pendencias: [], procedimentosVisiveis: 3 };
+  falso(resposta(200, painel));
+  assert.deepEqual(await http.obterPainel(), painel);
+  assert.deepEqual([chamadas[0].method, chamadas[0].url], ['GET', '/api/painel']);
+
+  const movimentacoes = { movimentacoes: [{ id: '1', tipo: 'transferir' }], total: 1, pagina: 1, limite: 20 };
+  falso(resposta(200, movimentacoes));
+  assert.deepEqual(await http.listarMovimentacoes({ rotulo: '0016', pagina: 2 }), movimentacoes);
+  assert.equal(chamadas[0].url, `/api/movimentacoes?${new URLSearchParams({ rotulo: '0016', pagina: '2' })}`);
+  await assert.rejects(http.listarMovimentacoes({ estado: 'Recebido' }), /desconhecido: estado/);
+
+  const vinculos = { sujeitoAVinculo: true, vinculos: [{ processo: { id: '1' }, validaAte: null, situacao: 'VIGENTE', vestigios: 2 }] };
+  falso(resposta(200, vinculos));
+  assert.deepEqual(await http.listarMeusVinculos(), vinculos);
+  assert.equal(chamadas[0].url, '/api/meus-vinculos');
 });
 
 test('B2: login guarda o cargo na sessão; criarUsuario envia o cargo só quando informado', async () => {

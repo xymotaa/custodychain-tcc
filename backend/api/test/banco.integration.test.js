@@ -17,9 +17,12 @@ const { definirContratoDoLedger } = require('../suporte-teste/contratoDoLedger')
 const { definirContratoDeVestigios } = require('../suporte-teste/contratoDeVestigios');
 const { definirContratoDeCustodia } = require('../suporte-teste/contratoDeCustodia');
 const { definirContratoDeVinculos } = require('../suporte-teste/contratoDeVinculos');
+const { definirContratoDeConsultas } = require('../suporte-teste/contratoDeConsultas');
 const { criarCasosDeUsoDeVestigios } = require('../src/application/vestigios');
 const { calcularHashDoVestigio } = require('../src/domain/hashVestigio');
 const adulteracao = require('../scripts/adulteracao');
+const { criarEncerramentoDeSinteticos } = require('../src/application/encerramentoDeSinteticos');
+const { criarRepositorioDeProcedimentosSinteticos } = require('../src/infra/repositorioDeProcedimentosSinteticos');
 
 const habilitado = process.env.CCTCC_TEST_DB === '1';
 const BANCO_TESTE = process.env.MYSQL_TEST_DATABASE ?? 'custodychain_test';
@@ -77,7 +80,7 @@ describe('banco MySQL (RN03, esquema, auditoria)', { skip: !habilitado && 'defin
       ['001_esquema.sql', '002_protecao_rn03.sql', '003_seed_dominio.sql', '004_revisao_rn16_perfil.sql',
         '005_outbox_e_rotacao_de_chave.sql', '006_cadastro_de_vestigio.sql', '007_ciclo_de_custodia.sql', '008_destinacao_final.sql',
         '009_cargo_do_externo.sql', '010_dados_de_transporte.sql', '011_atributos_do_vestigio.sql', '012_vinculo_e_procedimento.sql',
-        '013_destinacao_e_recusa.sql', '014_destinacao_determinada.sql']);
+        '013_destinacao_e_recusa.sql', '014_destinacao_determinada.sql', '015_escala_e_nao_conformidade.sql']);
     assert.deepEqual(await aplicarMigrations(ddl), []);
 
     const [perfis] = await app.query('SELECT codigo FROM perfil ORDER BY id');
@@ -474,6 +477,7 @@ describe('banco MySQL (RN03, esquema, auditoria)', { skip: !habilitado && 'defin
     definirContratoDeVestigios({ test, criarAmbiente: async () => ({ unidade: unidade() }) });
     definirContratoDeCustodia({ test, criarAmbiente: async () => ({ unidade: unidade() }) });
     definirContratoDeVinculos({ test, criarAmbiente: async () => ({ unidade: unidade() }) });
+    definirContratoDeConsultas({ test, criarAmbiente: async () => ({ unidade: unidade() }) });
 
     const prepararColetor = async (banco) => {
       const sufixo = crypto.randomUUID().replaceAll('-', '');
@@ -678,5 +682,55 @@ describe('banco MySQL (RN03, esquema, auditoria)', { skip: !habilitado && 'defin
       });
       assert.equal(recalculado, ultimo.hash_registro, 'o hash do último elo é reproduzível');
     });
+  });
+
+  // ---------------------------------------------- procedimentos SINTETICO-* (npm run procedimentos:encerrar-sinteticos)
+  // Último do arquivo: o `aplicar` também encerra os SINTETICO-* das migrations que estiverem sem vestígio, e nenhum teste roda depois.
+
+  test('encerrar sintéticos no MySQL real: só os sem vestígio e sem vínculo vigente, com trilha, idempotente e sem apagar', async () => {
+    const sufixo = crypto.randomUUID().slice(0, 8).toUpperCase();
+    const inserir = async (rotulo) => (await app.query("INSERT INTO processo (numero, tipo) VALUES (?, 'PROCESSO')", [`SINTETICO-T${sufixo}-${rotulo}`]))[0].insertId;
+    const [vazio, comVestigio, comVinculo, comVinculoVencido, comVinculoRevogado] =
+      [await inserir('VAZIO'), await inserir('VESTIGIO'), await inserir('VINCULO'), await inserir('VENCIDO'), await inserir('REVOGADO')];
+    const real = (await app.query("INSERT INTO processo (numero) VALUES (?)", [`0800${sufixo}-REAL`]))[0].insertId;
+    await app.query(
+      `INSERT INTO vestigio (processo_id, tipo_vestigio_id, rotulo_evidencia, rotulo_conjunto, descricao, hash_sha256)
+       VALUES (?, 1, ?, 'RC-2026-001', 'Vestígio do teste', ?)`, [comVestigio, `RE-T-${sufixo}`, HASH_A]);
+    const [usuario, admin] = [await criarInterveniente(), await criarInterveniente()];
+    const vincular = (processoId, validaAte) => app.query(
+      `INSERT INTO vinculo_processo (interveniente_id, processo_id, documento_tipo, documento_nome, documento_sha256, documento_tamanho, valida_ate, concedido_por_id)
+       VALUES (?, ?, 'OFICIO', 'oficio.pdf', ?, 10, ?, ?)`, [usuario, processoId, HASH_B, validaAte, admin]);
+    await vincular(comVinculo, null);
+    await vincular(comVinculoVencido, '2020-01-01 00:00:00.000000');
+    const [revogado] = await vincular(comVinculoRevogado, null);
+    await app.query('UPDATE vinculo_processo SET vigente = NULL, revogado_por_id = ?, revogado_em = UTC_TIMESTAMP(6) WHERE id = ?', [admin, revogado.insertId]);
+
+    const repositorio = criarRepositorioDeProcedimentosSinteticos(app);
+    const encerramento = criarEncerramentoDeSinteticos({ repositorio });
+    const situacao = async () => Object.fromEntries((await app.query('SELECT id, situacao FROM processo WHERE id IN (?)',
+      [[vazio, comVestigio, comVinculo, comVinculoVencido, comVinculoRevogado, real]]))[0].map((l) => [Number(l.id), l.situacao]));
+    const [[cabecaAntes]] = await app.query('SELECT ultimo_id FROM auditoria_cabeca WHERE id = 1');
+
+    const simulacao = await encerramento.simular();
+    const doTeste = (lista) => lista.filter((p) => p.numero.includes(`T${sufixo}`)).map((p) => p.numero.split('-').at(-1)).sort();
+    assert.deepEqual(doTeste(simulacao.aEncerrar), ['REVOGADO', 'VAZIO', 'VENCIDO']);
+    assert.deepEqual(Object.values(await situacao()).filter((s) => s !== 'ATIVO'), [], 'a simulação não altera nada');
+
+    const aplicacao = await encerramento.aplicar();
+    assert.deepEqual(doTeste(aplicacao.encerrados), ['REVOGADO', 'VAZIO', 'VENCIDO']);
+    assert.deepEqual(await situacao(), {
+      [vazio]: 'ENCERRADO', [comVestigio]: 'ATIVO', [comVinculo]: 'ATIVO', [comVinculoVencido]: 'ENCERRADO', [comVinculoRevogado]: 'ENCERRADO', [real]: 'ATIVO',
+    });
+    const [trilha] = await app.query(
+      "SELECT registro_id, interveniente_id FROM log_auditoria WHERE id > ? AND acao = 'PROCEDIMENTO_ENCERRADO' AND entidade = 'processo'",
+      [cabecaAntes.ultimo_id ?? 0]);
+    assert.equal(trilha.length, aplicacao.encerrados.length, 'um registro na trilha por encerramento');
+    assert.ok([vazio, comVinculoVencido, comVinculoRevogado].every((id) => trilha.some((l) => Number(l.registro_id) === id)));
+    assert.ok(trilha.every((l) => l.interveniente_id === null), 'ato do script, sem usuário');
+
+    const segunda = await encerramento.aplicar();
+    assert.deepEqual(segunda.encerrados, [], 'idempotente');
+    const [[{ n }]] = await app.query('SELECT COUNT(*) AS n FROM processo WHERE id IN (?)', [[vazio, comVestigio, comVinculo, comVinculoVencido, comVinculoRevogado, real]]);
+    assert.equal(Number(n), 6, 'nada foi apagado');
   });
 });

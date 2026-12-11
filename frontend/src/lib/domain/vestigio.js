@@ -1,6 +1,7 @@
 // Autoria: Lucas Barros Mota (2026)
 // Regras puras sobre o vestígio: dados que entram no hash, rótulos RE/RC e RN16.
 import { TIPOS_DE_VESTIGIO } from './atributos.js';
+import { ESTADOS } from './estados.js';
 
 /**
  * Conjunto de campos (já aparados) cujo hash é ancorado. Mudar este recorte invalida hashes antigos.
@@ -87,3 +88,9 @@ export const LIMITE_DO_DETALHAMENTO_DA_RECUSA = 2000;
 
 /** Código de categoria de cada tipo do formulário (o mesmo de tipo_vestigio.categoria no banco; o mock usa a tabela). */
 export const CATEGORIA_DO_TIPO = Object.freeze(Object.fromEntries(TIPOS_DE_VESTIGIO.map(({ descricao, categoria }) => [descricao, categoria])));
+
+/**
+ * R-06: a marca persistente de não conformidade aparece quando o vestígio já foi comprometido e o estado atual JÁ NÃO diz isso
+ * (quando está em CustodiaComprometida, o próprio estado a mostra).
+ */
+export const temMarcaDeNaoConformidade = (vestigio) => vestigio?.custodiaComprometida === true && vestigio.estado !== ESTADOS.CUSTODIA_COMPROMETIDA;

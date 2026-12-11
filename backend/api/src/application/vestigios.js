@@ -21,11 +21,12 @@ const { nomeSeguroDeArquivo } = require('../domain/nomeDeArquivo');
 const { montarEnvelopeDeOperacao, lerOperacaoGravada } = require('../domain/envelopeAssinado');
 const { TIPOS_DE_OPERACAO, EVENTOS, eventoNumerado } = require('../domain/tiposDeOperacao');
 const { descreverEvento } = require('../domain/linhaDoTempo');
+const { VESTIGIOS, ENTIDADES_DE_AUDITORIA } = require('../domain/consultas');
 const { hashCanonico } = require('../../../shared/c14n.cjs');
 const { comWallet } = require('./errosDeServico');
+const { consultarVestigios } = require('./consultaDeVestigios');
 const {
-  exigirVestigioVisivel, exigirCredencialVigente, exigirAnexoEnviado, exigirDescricaoDeAnexo, registrarConsultaExterna, escopoDeLeitura,
-  atorEnxergaProcedimento, PADRAO_ID,
+  exigirVestigioVisivel, exigirCredencialVigente, exigirAnexoEnviado, exigirDescricaoDeAnexo, registrarConsultaExterna, atorEnxergaProcedimento, PADRAO_ID,
 } = require('./precondicoes');
 
 const LIMITE_DESCRICAO = 5000;
@@ -50,6 +51,7 @@ const emTransito = ({ estado, remessaPendente }) => (estado === ESTADOS_DO_VESTI
   ? {
     origemId: remessaPendente.origemId, destinoId: remessaPendente.destinoId, registradaPor: remessaPendente.origemId,
     em: remessaPendente.em.toISOString(), estadoAnterior: remessaPendente.estadoAnterior,
+    origemNome: remessaPendente.origemNome, destinoNome: remessaPendente.destinoNome,
   }
   : null);
 
@@ -84,7 +86,10 @@ const paraVestigioDaApi = (vestigio) => ({
   rotuloRE: vestigio.rotuloRE,
   rotuloRC: vestigio.rotuloRC,
   processoId: vestigio.processoId,
+  procedimentoNumero: vestigio.procedimentoNumero,
+  procedimentoNome: vestigio.procedimentoNome,
   procedimentoTipo: vestigio.procedimentoTipo,
+  custodiaComprometida: vestigio.custodiaComprometida,
   tipo: vestigio.tipo,
   descricao: vestigio.descricao,
   lacre: vestigio.lacre,
@@ -139,14 +144,12 @@ function criarCasosDeUsoDeVestigios({
 
   const visibilidade = (origem) => ({ agora, origem });
 
-  async function listarProcessos({ ator, origem = {} } = {}) {
-    await registrarConsultaExterna(unidade, ator, { entidade: 'processos', permitida: true, origem });
-    return unidade.vestigios.listarProcessos({ escopo: escopoDeLeitura(ator, agora) });
-  }
-
-  async function listarVestigios({ ator, origem = {} } = {}) {
-    await registrarConsultaExterna(unidade, ator, { entidade: 'vestigios', permitida: true, origem });
-    return (await unidade.vestigios.listar({ escopo: escopoDeLeitura(ator, agora) })).map(paraVestigioDaApi);
+  /** Listagem paginada, filtrada e ordenada no servidor (contrato: backend/contracts/consultas.json). */
+  async function pesquisarVestigios({ ator, consulta = {}, origem = {} }) {
+    const { vestigios, total, pagina, limite } = await consultarVestigios({
+      unidade, ator, consulta, definicao: VESTIGIOS, entidade: ENTIDADES_DE_AUDITORIA.vestigios, origem, agora,
+    });
+    return { vestigios: vestigios.map(paraVestigioDaApi), total, pagina, limite };
   }
 
   /** DP-7: o laudo vigente (versão, hash e instante); o texto só sai em `listarLaudos`. */
@@ -309,7 +312,7 @@ function criarCasosDeUsoDeVestigios({
     return { operationId: envelope.operationId, vestigio: paraVestigioDaApi(vestigio) };
   }
 
-  return { listarProcessos, listarVestigios, obterVestigio, listarLaudos, baixarArquivoDoLaudo, linhaDoTempo, cadastrarVestigio };
+  return { pesquisarVestigios, obterVestigio, listarLaudos, baixarArquivoDoLaudo, linhaDoTempo, cadastrarVestigio };
 }
 
 module.exports = { criarCasosDeUsoDeVestigios };

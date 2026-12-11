@@ -7,6 +7,7 @@
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { anoUnico } = require('./anoUnico');
+const { listarProcessosPorId, TODOS } = require('./processosDeTeste');
 
 const HASH_DO_VESTIGIO = 'a'.repeat(64);
 const HASH_DO_DOCUMENTO = 'd'.repeat(64);
@@ -37,9 +38,11 @@ function definirContratoDeVinculos({ test, criarAmbiente }) {
     const admin = await criarUsuario(unidade, 'ADMIN');
     const juiz = await criarUsuario(unidade, 'EXTERNO', 'JUIZ');
     const coletor = await criarUsuario(unidade, 'COLETOR');
-    const processos = await unidade.vestigios.listarProcessos();
+    const processos = await listarProcessosPorId(unidade);
     return { admin, juiz, coletor, ipe: processos[0], processos };
   }
+
+  const pesquisarVestigios = (unidade, extras = {}) => unidade.vestigios.pesquisar({ ...TODOS, ...extras });
 
   const vincular = (unidade, c, extras = {}) => unidade.vinculos.inserir({
     intervenienteId: c.juiz, processoId: c.ipe.id, documento: DOCUMENTO, concedidoPorId: c.admin, concedidoEm: AGORA, ...extras,
@@ -58,10 +61,10 @@ function definirContratoDeVinculos({ test, criarAmbiente }) {
   }
 
   test('procedimentos: trazem o tipo (processo judicial ou inquérito) e o inquérito sintético existe', () => comAmbiente(async (unidade) => {
-    const processos = await unidade.vestigios.listarProcessos();
+    const processos = await listarProcessosPorId(unidade);
     assert.ok(processos.every((p) => ['PROCESSO', 'INQUERITO', 'PIC', 'NOTICIA_DE_FATO'].includes(p.tipo)));
     assert.equal(processos[0].tipo, 'PROCESSO');
-    assert.deepEqual(processos.filter((p) => p.tipo === 'INQUERITO').map((p) => p.pseudonimo), ['Caso Aroeira']);
+    assert.deepEqual(processos.filter((p) => p.tipo === 'INQUERITO').map((p) => p.nomeOperacao), ['Caso Aroeira']);
     const vestigio = await vestigioArmazenadoEm(unidade, await cenario(unidade), processos.find((p) => p.tipo === 'INQUERITO').id, await criarUsuario(unidade, 'COLETOR'));
     assert.equal((await unidade.vestigios.buscarPorId(vestigio)).procedimentoTipo, 'INQUERITO');
   }));
@@ -72,7 +75,7 @@ function definirContratoDeVinculos({ test, criarAmbiente }) {
     const lista = await unidade.vinculos.listarNaoRevogadosDoUsuario(c.juiz);
     assert.equal(lista.length, 1);
     const [vinculo] = lista;
-    assert.deepEqual([vinculo.id, vinculo.processoId, vinculo.pseudonimo, vinculo.procedimentoTipo], [id, c.ipe.id, c.ipe.pseudonimo, 'PROCESSO']);
+    assert.deepEqual([vinculo.id, vinculo.processoId, vinculo.procedimentoNumero, vinculo.procedimentoNome, vinculo.procedimentoTipo], [id, c.ipe.id, c.ipe.numero, c.ipe.nomeOperacao, 'PROCESSO']);
     assert.deepEqual(vinculo.documento, DOCUMENTO);
     assert.deepEqual([vinculo.validaAte.toISOString(), vinculo.revogado], [AMANHA.toISOString(), false]);
     assert.match(vinculo.concedidoPorNome, /^Nome /);
@@ -120,34 +123,35 @@ function definirContratoDeVinculos({ test, criarAmbiente }) {
     assert.equal(await consulta(AGORA), false);
   }));
 
-  test('escopo de leitura: listarProcessos, listar e o arquivo (inclusive a busca por hash) só devolvem o que tem vínculo vigente', () => comAmbiente(async (unidade) => {
+  test('escopo de leitura: procedimentos, listagem e arquivo (inclusive a busca por hash) só devolvem o que tem vínculo vigente', () => comAmbiente(async (unidade) => {
     const c = await cenario(unidade);
     const noIpe = await vestigioArmazenadoEm(unidade, c, c.ipe.id, c.coletor);
     const noJatoba = await vestigioArmazenadoEm(unidade, c, c.processos[1].id, c.coletor);
     const escopo = (agora = AGORA) => ({ intervenienteId: c.juiz, agora });
     const ids = (itens) => itens.map((v) => v.id);
 
-    assert.deepEqual(await unidade.vestigios.listarProcessos({ escopo: escopo() }), [], 'sem vínculo: nada');
-    assert.deepEqual(await unidade.vestigios.listar({ escopo: escopo() }), []);
-    const vazio = await unidade.vestigios.buscarNoArquivo({ limite: 20, deslocamento: 0, hash: HASH_DO_VESTIGIO, escopo: escopo() });
-    assert.deepEqual([vazio.total, vazio.itens], [0, []], 'a busca por hash também respeita o escopo');
+    assert.deepEqual(await listarProcessosPorId(unidade, { escopo: escopo() }), [], 'sem vínculo: nada');
+    assert.deepEqual(await pesquisarVestigios(unidade, { escopo: escopo() }), []);
+    const vazio = await pesquisarVestigios(unidade, { filtros: { hash: HASH_DO_VESTIGIO }, escopo: escopo() });
+    assert.deepEqual([await unidade.vestigios.contar({ filtros: { hash: HASH_DO_VESTIGIO }, escopo: escopo() }), vazio], [0, []], 'a busca por hash também respeita o escopo');
 
     const vinculo = await vincular(unidade, c, { validaAte: DEPOIS });
-    assert.deepEqual((await unidade.vestigios.listarProcessos({ escopo: escopo() })).map((p) => p.id), [c.ipe.id]);
-    assert.ok(ids(await unidade.vestigios.listar({ escopo: escopo() })).includes(noIpe));
-    assert.ok(!ids(await unidade.vestigios.listar({ escopo: escopo() })).includes(noJatoba));
-    const arquivo = await unidade.vestigios.buscarNoArquivo({ limite: 20, deslocamento: 0, hash: HASH_DO_VESTIGIO, escopo: escopo() });
-    assert.ok(ids(arquivo.itens).includes(noIpe) && !ids(arquivo.itens).includes(noJatoba));
-    assert.equal(arquivo.total, arquivo.itens.length);
+    assert.deepEqual((await listarProcessosPorId(unidade, { escopo: escopo() })).map((p) => p.id), [c.ipe.id]);
+    assert.ok(ids(await pesquisarVestigios(unidade, { escopo: escopo() })).includes(noIpe));
+    assert.ok(!ids(await pesquisarVestigios(unidade, { escopo: escopo() })).includes(noJatoba));
+    const filtros = { estados: ['Armazenado'], hash: HASH_DO_VESTIGIO };
+    const arquivo = await pesquisarVestigios(unidade, { filtros, escopo: escopo() });
+    assert.ok(ids(arquivo).includes(noIpe) && !ids(arquivo).includes(noJatoba));
+    assert.equal(await unidade.vestigios.contar({ filtros, escopo: escopo() }), arquivo.length, 'a contagem usa o mesmo escopo da página');
 
-    const global = await unidade.vestigios.buscarNoArquivo({ limite: 20, deslocamento: 0, hash: HASH_DO_VESTIGIO });
-    assert.ok(ids(global.itens).includes(noJatoba), 'sem escopo (Admin, Central, Perito) a visão é global');
-    assert.ok((await unidade.vestigios.listarProcessos()).length > 1);
+    const global = await pesquisarVestigios(unidade, { filtros });
+    assert.ok(ids(global).includes(noJatoba), 'sem escopo (Admin, Central, Perito) a visão é global');
+    assert.ok((await listarProcessosPorId(unidade)).length > 1);
 
-    assert.deepEqual(await unidade.vestigios.listarProcessos({ escopo: escopo(DEPOIS) }), [], 'vencido');
+    assert.deepEqual(await listarProcessosPorId(unidade, { escopo: escopo(DEPOIS) }), [], 'vencido');
     await unidade.vinculos.revogar({ id: vinculo, revogadoPorId: c.admin, em: AGORA });
-    assert.deepEqual(await unidade.vestigios.listarProcessos({ escopo: escopo() }), [], 'revogado');
-    assert.deepEqual(ids(await unidade.vestigios.listar({ escopo: { intervenienteId: c.coletor, agora: AGORA } })), [], 'outro usuário não herda o vínculo');
+    assert.deepEqual(await listarProcessosPorId(unidade, { escopo: escopo() }), [], 'revogado');
+    assert.deepEqual(ids(await pesquisarVestigios(unidade, { escopo: { intervenienteId: c.coletor, agora: AGORA } })), [], 'outro usuário não herda o vínculo');
   }));
 
   test('usuário: cargo, instituição e matrícula ficam gravados e voltam na leitura', () => comAmbiente(async (unidade) => {

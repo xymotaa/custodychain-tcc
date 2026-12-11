@@ -1,8 +1,9 @@
 // Autoria: Lucas Barros Mota (2026)
 // T-08: monta o comprovante de um vestígio e o relatório de um processo a partir do que os adaptadores já sabem ler
 // (vestígio, linha do tempo, verificador, laudos). Função pura, igual no modo mock e no modo api, para o relatório não
-// divergir do que as telas de verificação mostram. Regras: o número real do processo NUNCA entra (só o pseudônimo) e do
-// laudo saem apenas a versão, o hash e o instante, nunca o texto.
+// divergir do que as telas de verificação mostram. O procedimento se identifica por "número · tipo", com o nome da operação como
+// informação secundária (R-02); do laudo saem apenas a versão, o hash e o instante, nunca o texto.
+import { rotuloDoProcedimento } from '../format.js';
 
 /** Resultado do verificador em uma palavra, a mesma que a T-11 mostra. */
 export function resultadoDaVerificacao(integridade) {
@@ -12,7 +13,7 @@ export function resultadoDaVerificacao(integridade) {
 }
 
 /**
- * @param {{ vestigio: object, processo: { id: string, pseudonimo: string }, eventos: object[], integridade: object,
+ * @param {{ vestigio: object, processo: { id: string, numero: string, tipo: string, nomeOperacao: string }, eventos: object[], integridade: object,
  *   laudos: object[], geradoEm: string, simulado: boolean }} partes
  */
 export function montarComprovante({ vestigio, processo, eventos, integridade, laudos, geradoEm, simulado }) {
@@ -26,7 +27,9 @@ export function montarComprovante({ vestigio, processo, eventos, integridade, la
       tipo: vestigio.tipo,
       atributos: vestigio.atributos ?? null,
       estado: vestigio.estado,
-      processo: processo.pseudonimo,
+      processo: rotuloDoProcedimento(processo),
+      procedimentoNumero: processo.numero ?? null,
+      procedimentoNome: processo.nomeOperacao ?? null,
       procedimentoTipo: vestigio.procedimentoTipo ?? processo.tipo ?? null,
       hashVestigio: integridade.hashRegistrado ?? integridade.hashRecalculado,
       anexoSha256: vestigio.anexo?.sha256 ?? null,
@@ -74,7 +77,9 @@ export function montarRelatorioDoProcesso({ processo, comprovantes, geradoEm, si
   const porEstado = {};
   for (const item of itens) porEstado[item.estado] = (porEstado[item.estado] ?? 0) + 1;
   return {
-    processo: { id: processo.id, pseudonimo: processo.pseudonimo },
+    processo: {
+      id: processo.id, numero: processo.numero, tipo: processo.tipo, nomeOperacao: processo.nomeOperacao, rotulo: rotuloDoProcedimento(processo),
+    },
     itens,
     resumo: {
       total: itens.length,

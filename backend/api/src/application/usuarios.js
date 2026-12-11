@@ -17,7 +17,8 @@ const { requisicaoInvalida, acessoNegado, conflito, naoEncontrado } = require('.
 const { JANELA_DE_VALIDADE_MS } = require('../domain/envelopeAssinado');
 const { exigirLoginNovo, exigirSenhaNova } = require('../domain/senha');
 const { perfilParaBanco, perfilParaFrontend } = require('../domain/perfis');
-const { cargoParaPerfil } = require('../domain/cargos');
+const { cargoParaPerfil, CODIGOS_DE_CARGO, CODIGOS_DE_INSTITUICAO } = require('../domain/cargos');
+const { USUARIOS } = require('../domain/consultas');
 const {
   montarComandoDeRegistro, montarComandoDeAtivacao, montarCredencialDePermissao, montarComandoDeRecuperacao,
   montarComandoDeRevogacaoDeCredencial,
@@ -26,6 +27,7 @@ const { TIPOS_DE_OPERACAO, EVENTOS, eventoNumerado } = require('../domain/tiposD
 const { hashCanonico } = require('../../../shared/c14n.cjs');
 const { ErroDeServico } = require('../infra/clienteDeServico');
 const { comWallet, comoServicoIndisponivel } = require('./errosDeServico');
+const { lerPaginacao, lerTexto, lerEscolha, parametroInvalido } = require('./parametrosDeConsulta');
 
 const LIMITE_NOME = 120;
 const LIMITE_MATRICULA = 30;
@@ -59,9 +61,24 @@ function criarCasosDeUsoDeUsuarios({
   const relogio = () => ({ agora, gerarUuid });
   const naWallet = (ator, chamada) => comWallet(chamada, { aoPerderSessao: () => aoPerderSessao(ator) });
 
-  async function listarUsuarios({ ator }) {
+  /** Busca paginada no servidor (só o administrador): nome ou login, perfil, cargo, instituição e situação; ordem por nome e id. */
+  async function pesquisarUsuarios({ ator, consulta = {} }) {
     exigirAdministrador(ator);
-    return (await unidade.intervenientes.listar()).map(paraUsuarioListado);
+    const { pagina, limite, deslocamento } = lerPaginacao(consulta);
+    const perfil = lerTexto(consulta.perfil, 'perfil');
+    const perfilCodigo = perfil === null ? null : perfilParaBanco(perfil);
+    if (perfil !== null && perfilCodigo === null) throw parametroInvalido('perfil');
+    const filtros = {
+      texto: lerTexto(consulta.texto, 'texto'), perfilCodigo,
+      cargo: lerEscolha(consulta.cargo, CODIGOS_DE_CARGO, 'cargo'),
+      instituicao: lerEscolha(consulta.instituicao, CODIGOS_DE_INSTITUICAO, 'instituicao'),
+      situacao: lerEscolha(consulta.situacao, USUARIOS.situacoes, 'situacao'),
+    };
+    const [usuarios, total] = await Promise.all([
+      unidade.intervenientes.pesquisar({ filtros, limite, deslocamento }),
+      unidade.intervenientes.contar({ filtros }),
+    ]);
+    return { usuarios: usuarios.map(paraUsuarioListado), total, pagina, limite };
   }
 
   function validarEntrada({ login, nome, perfil, cargo, instituicao, matricula, senha }) {
@@ -359,7 +376,7 @@ function criarCasosDeUsoDeUsuarios({
     return { operationId };
   }
 
-  return { listarUsuarios, criarUsuario, revogarPermissao, resetarSenha };
+  return { pesquisarUsuarios, criarUsuario, revogarPermissao, resetarSenha };
 }
 
 module.exports = { criarCasosDeUsoDeUsuarios, paraUsuarioListado, LIMITE_NOME };

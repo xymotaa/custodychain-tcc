@@ -238,7 +238,7 @@ function criarCasosDeUsoDeCustodia({
           payload: { remessaOperationId: remessa.remessaOperationId, lacreConfere, ...(chegada ? { transporteHash: hashDoTransporte(chegada) } : {}) },
           comando: {
             autorId: ator.id, movimentacaoId: remessa.movimentacaoId, origemId: remessa.origemId, lacreConfere,
-            de: E.EM_TRANSPORTE, para: estadoAposRecebimento(remessa.estadoAnterior, lacreConfere), ...(chegada ? { chegada } : {}),
+            de: E.EM_TRANSPORTE, para: estadoAposRecebimento(remessa.estadoAnterior, lacreConfere, vestigio.custodiaComprometida), ...(chegada ? { chegada } : {}),
           },
         };
       },

@@ -1,5 +1,6 @@
 <!-- Autoria: Lucas Barros Mota (2026) -->
 <script>
+  import { untrack } from 'svelte';
   import PageHeader from '../lib/ui/PageHeader.svelte';
   import Card from '../lib/ui/Card.svelte';
   import Button from '../lib/ui/Button.svelte';
@@ -7,6 +8,12 @@
   import Skeleton from '../lib/ui/Skeleton.svelte';
   import ErrorState from '../lib/ui/ErrorState.svelte';
   import EmptyState from '../lib/ui/EmptyState.svelte';
+  import ListaVaziaComVinculo from '../lib/ui/ListaVaziaComVinculo.svelte';
+  import Input from '../lib/ui/Input.svelte';
+  import Select from '../lib/ui/Select.svelte';
+  import MarcaNaoConformidade from '../lib/ui/MarcaNaoConformidade.svelte';
+  import ProcedimentoNaCelula from '../lib/ui/ProcedimentoNaCelula.svelte';
+  import RotuloDoVestigio from '../lib/ui/RotuloDoVestigio.svelte';
   import DataTable from '../lib/ui/DataTable.svelte';
   import { LARGURA_ACAO } from '../lib/ui/tabela.js';
   import StatusBadge from '../lib/ui/StatusBadge.svelte';
@@ -18,34 +25,52 @@
   import Icon from '../lib/ui/Icon.svelte';
   import { conferirArquivo } from '../lib/domain/vestigio.js';
   import { sha256DeArquivo } from '../lib/crypto/hash.js';
-  import { criarCarga } from '../lib/ui/carga.svelte.js';
+  import { criarConsultaPaginada } from '../lib/ui/consultaPaginada.svelte.js';
   import { avisar } from '../lib/ui/toast.js';
-  import { obterVestigio, linhaDoTempo, verificarIntegridade, registrarEvento, simularAdulteracao, suportaSimularAdulteracao } from '../lib/data/index.js';
-  import { carregarVestigiosComContexto } from '../lib/data/consultas.js';
+  import { pesquisarVestigios, obterVestigio, linhaDoTempo, verificarIntegridade, registrarEvento, simularAdulteracao, suportaSimularAdulteracao } from '../lib/data/index.js';
+  import { ESTADOS, ROTULO_ESTADO } from '../lib/domain/estados.js';
   import { acoesDoVestigio } from '../lib/policy.js';
   import { sessao } from '../lib/stores/session.js';
-  import { formatarDataHora, rotuloAncoragem } from '../lib/format.js';
+  import { formatarDataHora, rotuloAncoragem, rotuloDoProcedimento, nomeSecundarioDoProcedimento, procedimentoDoVestigio } from '../lib/format.js';
 
   let { params = {} } = $props();
 
-  const lista = criarCarga(carregarVestigiosComContexto);
+  // A rota é recriada a cada caminho: no detalhe a lista não existe (nem consulta o servidor à toa).
+  const lista = untrack(() => params.id) ? null : criarConsultaPaginada({ buscar: pesquisarVestigios, chave: 'vestigios' });
   const colunas = [
-    { chave: 'rotuloRE', rotulo: 'Rótulo (RE)' },
-    { chave: 'tipo', rotulo: 'Tipo' },
-    { chave: 'processoId', rotulo: 'Processo' },
-    { chave: 'estado', rotulo: 'Estado' },
+    { chave: 'rotuloRE', rotulo: 'Rótulo (RE)', ordenavel: true, ordenarPor: 'rotulo' },
+    { chave: 'tipo', rotulo: 'Tipo', ordenavel: true },
+    { chave: 'procedimento', rotulo: 'Processo/Procedimento', ordenavel: true },
+    { chave: 'estado', rotulo: 'Estado', ordenavel: true },
     { chave: 'verificar', rotulo: 'Verificação', largura: LARGURA_ACAO },
   ];
+  const opcoesEstado = Object.values(ESTADOS).map((valor) => ({ valor, rotulo: ROTULO_ESTADO[valor] }));
+
+  let rotulo = $state('');
+  let procedimento = $state('');
+  let estado = $state('');
+  let hash = $state('');
+  const filtrado = $derived(Object.keys(lista?.filtros ?? {}).length > 0);
+  const primeiraCarga = $derived(lista?.status === 'carregando' && lista.resposta === null);
+
+  function buscar(evento) {
+    evento.preventDefault();
+    const digitados = { rotulo, procedimento, estado, hash };
+    lista.aplicarFiltros(Object.fromEntries(Object.entries(digitados).filter(([, valor]) => valor.trim() !== '')));
+  }
+
+  function limpar() {
+    rotulo = procedimento = estado = hash = '';
+    lista.aplicarFiltros({});
+  }
 
   const ROTULO_ACAO = { armazenar: 'Armazenar' };
 
-  // Detalhe do vestígio selecionado (reexecuta ao trocar de id).
+  // Detalhe do vestígio selecionado (reexecuta ao trocar de id): só o vestígio, a linha do tempo e a integridade, nunca a lista.
   let detalhe = $state(null);
   async function buscarDetalhe(id) {
-    const [vestigio, eventos, integridade, contexto] = await Promise.all([
-      obterVestigio(id), linhaDoTempo(id), verificarIntegridade(id), carregarVestigiosComContexto(),
-    ]);
-    return { vestigio, eventos, integridade, nomeDe: contexto.nomeDe, pseudonimoDe: contexto.pseudonimoDe };
+    const [vestigio, eventos, integridade] = await Promise.all([obterVestigio(id), linhaDoTempo(id), verificarIntegridade(id)]);
+    return { vestigio, eventos, integridade };
   }
   let status = $state('carregando');
   let erro = $state('');
@@ -120,26 +145,44 @@
 
 {#if !params.id}
   <PageHeader titulo="Verificador" />
-  <Card titulo="Vestígios" semPadding>
-    {#if lista.status === 'carregando'}
-      <div class="p-3"><Skeleton linhas={5} /></div>
-    {:else if lista.status === 'erro'}
-      <div class="p-3"><ErrorState mensagem={lista.erro} ontentar={lista.recarregar} /></div>
-    {:else if lista.dados.vestigios.length === 0}
-      <div class="p-3"><EmptyState titulo="Nenhum vestígio registrado" descricao="Cadastre um vestígio para poder verificá-lo." /></div>
-    {:else}
-      {@const { vestigios, pseudonimoDe } = lista.dados}
-      <DataTable {colunas} linhas={vestigios} rotuloTabela="Vestígios para verificação" moldura={false}>
-        {#snippet celula(v, coluna)}
-          {#if coluna.chave === 'estado'}<StatusBadge estado={v.estado} />
-          {:else if coluna.chave === 'processoId'}{pseudonimoDe(v.processoId)}
-          {:else if coluna.chave === 'verificar'}<Button icone="shield-check" classe="w-full" href={`#/verificador/${v.id}`}>Verificar</Button>
-          {:else if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span>{#if v.simulado}<span class="ml-2"><SimuladoBadge /></span>{:else if v.ancoragem && v.ancoragem !== 'ANCORADO'}<span class="ml-2 text-xs text-warning">{rotuloAncoragem(v.ancoragem)}</span>{/if}
-          {:else}{v[coluna.chave]}{/if}
-        {/snippet}
-      </DataTable>
-    {/if}
-  </Card>
+  <div class="space-y-4">
+    <Card titulo="Buscar vestígios">
+      <form onsubmit={buscar} class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4" novalidate>
+        <Input rotulo="Rótulo (RE)" bind:value={rotulo} placeholder="RE-2026-0016 ou 0016" autocomplete="off" />
+        <Input rotulo="Processo/Procedimento" bind:value={procedimento} autocomplete="off" />
+        <Select rotulo="Estado" opcoes={opcoesEstado} bind:value={estado} placeholder="Todos" />
+        <Input rotulo="Hash (SHA-256)" bind:value={hash} maxlength={64} placeholder="64 caracteres hexadecimais" autocomplete="off" />
+        <div class="flex flex-wrap gap-2 md:col-span-2 xl:col-span-4">
+          <Button tipo="submit" icone="search">Buscar</Button>
+          <Button variante="secundaria" onclick={limpar}>Limpar filtros</Button>
+        </div>
+      </form>
+    </Card>
+
+    <Card titulo="Vestígios" semPadding>
+      {#if primeiraCarga}
+        <div class="p-3"><Skeleton linhas={5} /></div>
+      {:else if lista.status === 'erro'}
+        <div class="p-3"><ErrorState mensagem={lista.erro} ontentar={lista.recarregar} /></div>
+      {:else if lista.itens.length === 0}
+        <div class="p-3"><ListaVaziaComVinculo titulo="Nenhum vestígio encontrado" descricao={filtrado ? 'Ajuste os filtros ou limpe a busca.' : 'Cadastre um vestígio para poder verificá-lo.'} {filtrado} /></div>
+      {:else}
+        <DataTable
+          {colunas} linhas={lista.itens} total={lista.total} pagina={lista.pagina} porPagina={lista.limite}
+          aoMudarPagina={lista.irParaPagina} ordenacao={lista.ordenacao} aoOrdenar={lista.ordenar}
+          rotuloTabela="Vestígios para verificação" moldura={false}
+        >
+          {#snippet celula(v, coluna)}
+            {#if coluna.chave === 'estado'}<StatusBadge estado={v.estado} /><span class="block"><MarcaNaoConformidade vestigio={v} /></span>
+            {:else if coluna.chave === 'procedimento'}<ProcedimentoNaCelula procedimento={procedimentoDoVestigio(v)} />
+            {:else if coluna.chave === 'verificar'}<Button icone="shield-check" classe="w-full" href={`#/verificador/${v.id}`}>Verificar</Button>
+            {:else if coluna.chave === 'rotuloRE'}<RotuloDoVestigio id={v.id} rotulo={v.rotuloRE} simulado={v.simulado} />{#if !v.simulado && v.ancoragem && v.ancoragem !== 'ANCORADO'}<span class="ml-2 text-xs text-warning">{rotuloAncoragem(v.ancoragem)}</span>{/if}
+            {:else}{v[coluna.chave]}{/if}
+          {/snippet}
+        </DataTable>
+      {/if}
+    </Card>
+  </div>
 {:else if status === 'carregando'}
   <PageHeader titulo="Verificador" />
   <div class="space-y-4"><Card><Skeleton linhas={4} /></Card><Card><Skeleton linhas={4} /></Card></div>
@@ -147,12 +190,12 @@
   <PageHeader titulo="Verificador" />
   <Card><ErrorState mensagem={erro} ontentar={() => carregarDetalhe(params.id)} /></Card>
 {:else}
-  {@const { vestigio, eventos, integridade, nomeDe, pseudonimoDe } = detalhe}
+  {@const { vestigio, eventos, integridade } = detalhe}
   <PageHeader
     titulo={vestigio.rotuloRE}
-    descricao={`${vestigio.tipo} · ${pseudonimoDe(vestigio.processoId)}`}
+    descricao={[vestigio.tipo, rotuloDoProcedimento(procedimentoDoVestigio(vestigio)), nomeSecundarioDoProcedimento(vestigio)].filter(Boolean).join(' · ')}
   >
-    {#snippet acoes()}{#if vestigio.simulado}<SimuladoBadge />{/if}<StatusBadge estado={vestigio.estado} />{/snippet}
+    {#snippet acoes()}{#if vestigio.simulado}<SimuladoBadge />{/if}<MarcaNaoConformidade {vestigio} /><StatusBadge estado={vestigio.estado} />{/snippet}
   </PageHeader>
 
   <div class="space-y-4">
@@ -205,7 +248,7 @@
 
       <div class="mt-3 text-sm">
         <p class="font-medium text-text">Dado atual no banco</p>
-        <div class="mt-2"><AtributosDoVestigio tipo={vestigio.tipo} atributos={vestigio.atributos} extras={[{ rotulo: 'Descrição', valor: vestigio.descricao }, { rotulo: 'Lacre', valor: vestigio.lacre }, { rotulo: 'Responsável', valor: nomeDe(vestigio.responsavelId) }]} /></div>
+        <div class="mt-2"><AtributosDoVestigio tipo={vestigio.tipo} atributos={vestigio.atributos} extras={[{ rotulo: 'Descrição', valor: vestigio.descricao }, { rotulo: 'Lacre', valor: vestigio.lacre }, { rotulo: 'Responsável', valor: vestigio.responsavelNome }]} /></div>
       </div>
 
       {#if suportaSimularAdulteracao}

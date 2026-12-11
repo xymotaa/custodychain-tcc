@@ -154,3 +154,40 @@ test('014: fluxo, situações, RN16 da execução, coerência da determinação,
   assert.doesNotMatch(sql, /ON DELETE (CASCADE|SET NULL)/i);
   assert.doesNotMatch(sql, /\bDELETE FROM\b|\bUPDATE descarte\b|\bINSERT INTO\b/i, 'a migration só muda o esquema: nenhuma linha existente é tocada');
 });
+
+// ---------------------------------------------------------------------------------------------- migration 015
+
+test('015: o trigger de UPDATE de vestigio mantém TODAS as proteções da 011 e acrescenta a marca de não conformidade que só acende', () => {
+  const nome = '015_escala_e_nao_conformidade.sql';
+  const anterior = corpoDoTrigger('trg_vestigio_bu', nome);
+  const atual = corpoDoTrigger('trg_vestigio_bu', '999');
+  assert.ok(anterior && atual);
+  assert.match(semComentarios(ler(nome)), /DROP TRIGGER trg_vestigio_bu;\s*\n\s*CREATE TRIGGER trg_vestigio_bu BEFORE UPDATE ON vestigio FOR EACH ROW/);
+  const antes = colunasDoTrigger(anterior);
+  const agora = colunasDoTrigger(atual);
+  for (const coluna of antes) assert.ok(agora.has(coluna), `perdeu a proteção de ${coluna}`);
+  assert.ok(agora.has('custodia_comprometida') && !antes.has('custodia_comprometida'));
+  assert.match(atual, /OLD\.custodia_comprometida = 1 AND NEW\.custodia_comprometida <> 1/, 'de 1 nunca volta a 0');
+  assert.match(atual, /SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RN03: coluna imutável em vestigio'/);
+});
+
+test('015: índices das listagens, coluna gerada evento_nome no índice das remessas e marca preenchida pelo estado ou por remessa aceita com lacre divergente', () => {
+  const sql = semComentarios(ler('015_escala_e_nao_conformidade.sql'));
+  for (const indice of [
+    'ix_vestigio_estado \\(estado, id\\)', 'ix_vestigio_custodiante_estado \\(custodiante_atual_id, estado\\)', 'ix_vestigio_processo_estado \\(processo_id, estado\\)',
+    'ix_vestigio_coleta \\(data_hora_coleta\\)', 'ix_movimentacao_destino_situacao \\(destino_id, situacao\\)', 'ix_descarte_situacao_vestigio \\(situacao, vestigio_id\\)',
+    'ix_registro_ledger_remessas \\(id, evento_nome, estado, vestigio_id\\)',
+  ]) assert.match(sql, new RegExp(`ADD KEY ${indice}`), indice);
+  assert.match(sql, /ADD COLUMN evento_nome VARCHAR\(40\) GENERATED ALWAYS AS \(SUBSTRING_INDEX\(evento, '#', 1\)\) VIRTUAL/);
+  assert.match(sql, /ADD COLUMN custodia_comprometida TINYINT\(1\) NOT NULL DEFAULT 0/);
+  assert.match(sql, /UPDATE vestigio v SET v\.custodia_comprometida = 1\s+WHERE v\.estado = 'CustodiaComprometida'\s+OR EXISTS \(SELECT 1 FROM movimentacao m WHERE m\.vestigio_id = v\.id AND m\.lacre_confere = 0 AND m\.situacao = 'ACEITA'\)/);
+  assert.doesNotMatch(sql, /DROP (TABLE|COLUMN|INDEX)/i, 'a 015 só acrescenta');
+});
+
+test('015: o simular-adulteracao lê a definição do trigger da migration vigente (a 015), com a marca incluída', async () => {
+  const { definicaoDaMigration } = require('../scripts/adulteracao');
+  const definicao = await definicaoDaMigration();
+  assert.match(definicao, /^CREATE TRIGGER trg_vestigio_bu BEFORE UPDATE ON vestigio FOR EACH ROW/);
+  assert.match(definicao, /custodia_comprometida/);
+  assert.match(definicao, /\nEND$/);
+});

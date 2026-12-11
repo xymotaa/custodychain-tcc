@@ -27,9 +27,9 @@ test('sem vínculo: listas vazias, total 0 no arquivo e 404 igual ao inexistente
     const hash = api.banco.vestigios.linhas.find((v) => v.id === armazenado).hashGravado;
     for (const papel of SUJEITOS) {
       const cookie = elenco.cookies[papel];
-      assert.deepEqual((await get(api, cookie, '/api/processos')).corpo, { processos: [] }, papel);
-      assert.deepEqual((await get(api, cookie, '/api/vestigios')).corpo, { vestigios: [] }, papel);
-      for (const consulta of ['', `?hash=${hash}`, '?processo=Ipê', '?categoria=APARELHO_CELULAR']) {
+      assert.deepEqual((await get(api, cookie, '/api/processos')).corpo, { processos: [], total: 0, pagina: 1, limite: 20 }, papel);
+      assert.deepEqual((await get(api, cookie, '/api/vestigios')).corpo, { vestigios: [], total: 0, pagina: 1, limite: 20 }, papel);
+      for (const consulta of ['', `?hash=${hash}`, '?procedimento=Ipê', '?categoria=APARELHO_CELULAR']) {
         const arquivo = (await get(api, cookie, `/api/arquivo${consulta}`)).corpo;
         assert.deepEqual([arquivo.itens, arquivo.total], [[], 0], `${papel} arquivo${consulta}`);
       }
@@ -69,7 +69,7 @@ test('com vínculo a UM procedimento: só ele aparece (listas, arquivo, rotas) e
     }
     // O Delegado só tem o inquérito; o tipo do procedimento acompanha o procedimento e o vestígio.
     const doDelegado = await get(api, elenco.cookies.delegado, '/api/processos');
-    assert.deepEqual(doDelegado.corpo.processos, [{ id: INQUERITO_AROEIRA, pseudonimo: 'Caso Aroeira', tipo: 'INQUERITO' }]);
+    assert.deepEqual(doDelegado.corpo.processos, [{ id: INQUERITO_AROEIRA, numero: 'SINTETICO-IPL-0001', tipo: 'INQUERITO', nomeOperacao: 'Caso Aroeira' }]);
     const vestigioDoDelegado = (await get(api, elenco.cookies.delegado, `/api/vestigios/${noInquerito}`)).corpo.vestigio;
     assert.equal(vestigioDoDelegado.procedimentoTipo, 'INQUERITO');
     assert.equal((await get(api, elenco.cookies.delegado, `/api/vestigios/${noIpe}`)).status, 404);
@@ -103,7 +103,7 @@ test('vínculo vencido e vínculo revogado não dão acesso (404)', async () => 
 
     await vinculos.revogar({ id: revogado, revogadoPorId: api.admin.id, em: new Date(api.relogio.agora) });
     assert.equal((await get(api, elenco.cookies.juiz, `/api/vestigios/${noJatoba}`)).status, 404, 'revogado');
-    assert.deepEqual((await get(api, elenco.cookies.juiz, '/api/vestigios')).corpo, { vestigios: [] });
+    assert.deepEqual((await get(api, elenco.cookies.juiz, '/api/vestigios')).corpo, { vestigios: [], total: 0, pagina: 1, limite: 20 });
   });
 });
 

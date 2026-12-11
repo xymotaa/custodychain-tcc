@@ -20,7 +20,7 @@ function condicaoDeVinculoVigente(colunaDoProcesso, { intervenienteId, agora }) 
 }
 
 const COLUNAS = `
-  vp.id, vp.interveniente_id AS intervenienteId, vp.processo_id AS processoId, pr.nome_operacao AS pseudonimo, pr.tipo AS procedimentoTipo,
+  vp.id, vp.interveniente_id AS intervenienteId, vp.processo_id AS processoId, pr.numero AS procedimentoNumero, pr.nome_operacao AS procedimentoNome, pr.tipo AS procedimentoTipo,
   vp.documento_tipo AS documentoTipo, vp.documento_numero AS documentoNumero, vp.documento_nome AS documentoNome,
   vp.documento_sha256 AS documentoSha256, vp.documento_tamanho AS documentoTamanho, vp.valida_ate AS validaAte,
   vp.concedido_em AS concedidoEm, cp.nome AS concedidoPorNome, vp.vigente, vp.revogado_em AS revogadoEm`;
@@ -33,7 +33,8 @@ const paraVinculo = (linha) => (linha ? {
   id: String(linha.id),
   intervenienteId: String(linha.intervenienteId),
   processoId: String(linha.processoId),
-  pseudonimo: linha.pseudonimo ?? `Processo ${linha.processoId}`,
+  procedimentoNumero: linha.procedimentoNumero,
+  procedimentoNome: linha.procedimentoNome ?? null,
   procedimentoTipo: linha.procedimentoTipo,
   documento: {
     tipo: linha.documentoTipo, numero: linha.documentoNumero ?? null, nome: linha.documentoNome,

@@ -87,7 +87,10 @@ test('simular-adulteracao: confirmação antes do Node, trap que recria a prote�
   assert.ok(funcao.indexOf('read -r confirmacao') < funcao.indexOf('executar_adulteracao simular'), 'a confirmação vem antes da simulação');
   assert.match(funcao, /trap 'executar_adulteracao proteger \|\| true' EXIT INT TERM/);
   assert.doesNotMatch(codigo, /DROP\s+(DATABASE|SCHEMA|TABLE)|TRUNCATE|DELETE\s+FROM|MYSQL_ROOT|mysql\s+-u|mysqladmin/i);
-  assert.doesNotMatch(codigo, /docker\s+exec|docker\s+compose.*\bexec\b/);
+  // O único `docker exec` do script é o dump do `backup` (testado abaixo); nada mais entra no contêiner.
+  const execs = codigo.split('\n').filter((linha) => /docker\s+exec|docker\s+compose.*\bexec\b/.test(linha));
+  assert.equal(execs.length, 1);
+  assert.match(execs[0], /^\s*docker exec "\$CONTEINER_MYSQL" sh -c 'MYSQL_PWD="\$MYSQL_DDL_PASSWORD" exec mysqldump /);
 });
 
 test('adulteracao.js só mexe em vestigio e no trigger trg_vestigio_bu do banco do projeto, sem apagar dado', () => {
@@ -243,6 +246,21 @@ test('valor_do_modelo: segredo aleatório, caminho da CA local ou valor literal 
   assert.equal(valor('GATEWAY_CA_CERT=__caminho_da_ca_local__'), '/pasta/certs/ca.pem');
   assert.match(valor('WALLET_SERVICE_TOKEN=__gerado_por_custody_sh__'), /^[0-9a-f]{48}$/);
   assert.equal(valor('WALLET_PORT=3010'), '3010');
+});
+
+// ------------------------------------------------------------- teste de carga de leitura (R-05)
+
+test('carga-leitura existe, consta no uso e não lê o .env nem aponta para o MySQL do projeto', () => {
+  assert.match(script, /carga-leitura\) shift; cmd_carga_leitura/);
+  assert.match(script, /\|carga-leitura\|/, 'consta no uso');
+  const corpo = corpoDaFuncao('cmd_carga_leitura');
+  assert.match(corpo, /scripts\/carga-leitura\.js/);
+  assert.doesNotMatch(corpo, /ARQUIVO_ENV|--env-file/, 'o teste de carga não carrega backend/.env');
+  const conteiner = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'carga-leitura', 'conteiner.js'), 'utf8')
+    .split('\n').filter((linha) => !linha.trim().startsWith('//')).join('\n');
+  assert.match(conteiner, /NOME_DO_CONTEINER = 'cctcc-carga-mysql'/);
+  assert.match(conteiner, /PORTA = 3309/);
+  assert.doesNotMatch(conteiner, /cctcc-mysql'|3308/, 'nunca cita o contêiner nem a porta do MySQL do projeto');
 });
 
 // ------------------------------------------------------------- F2: verificar-trilha
@@ -408,4 +426,146 @@ test('fabric-reset remove as pastas marcadoras vazias (network.sh só gera o mat
   assert.doesNotMatch(script, /rm -rf[^\n]*organizations\/(peer|orderer)Organizations["' ]/);
   assert.equal((script.match(/^\s+remover_pastas_marcadoras_vazias$/gm) ?? []).length, 2);
   assert.match(script, /fabric-up recusado: organizations\/peerOrganizations existe/);
+});
+
+// ------------------------------------------------------------------------------ backup (revisão do Rodrigo, Fatia 6)
+
+test('backup existe, consta no uso e o dump não expõe senha: lida no contêiner, nunca em argumento, arquivo do host ou tela', () => {
+  assert.match(script, /^ {2}backup\) cmd_backup ;;$/m);
+  assert.match(script, /\|backup\}/, 'consta no uso');
+  const dump = corpoDaFuncao('exportar_mysql');
+  for (const opcao of ['--single-transaction', '--routines', '--triggers', '--no-tablespaces', '--set-gtid-purged=OFF', '--databases "$MYSQL_DATABASE"']) {
+    assert.ok(dump.includes(opcao), opcao);
+  }
+  assert.match(dump, /sh -c 'MYSQL_PWD="\$MYSQL_DDL_PASSWORD" exec mysqldump -u"\$MYSQL_DDL_USER" /, 'a senha vem do ambiente do contêiner');
+  assert.doesNotMatch(dump, /\s-p\S|--password|valor_do_env|MYSQL_ROOT/);
+  const backup = ['cmd_backup', 'caminho_dos_anexos', 'caminho_da_base_da_wallet', 'gravar_manifesto', 'copiar_anexos'].map(corpoDaFuncao).join('\n');
+  assert.doesNotMatch(backup, /valor_do_env [A-Z_]*(PASSWORD|TOKEN)|\brm\s/, 'não lê segredo do .env nem apaga nada');
+  assert.match(corpoDaFuncao('cmd_backup'), /umask 077/);
+});
+
+const FUNCOES_DO_BACKUP = ['falhar_backup', 'caminho_do_servico', 'caminho_da_base_da_wallet', 'caminho_dos_anexos',
+  'exigir_mysql_em_execucao', 'avisar_servicos_em_execucao', 'exportar_mysql', 'dump_completo', 'copiar_base_da_wallet', 'copiar_anexos',
+  'restringir_permissoes', 'gravar_manifesto', 'cmd_backup'];
+const SEGREDO_FALSO = 'segredo-falso-que-nao-pode-vazar-0123456789';
+const DUMP_FALSO = '-- MySQL dump 10.13\nCREATE DATABASE custodychain;\n-- Dump completed on 2026-12-09 12:00:00\n';
+
+/**
+ * Instalação falsa num diretório descartável (wallet SQLite de verdade, anexos com subpasta, .env só com chaves sem segredo útil) e
+ * um `docker` falso que registra as chamadas, diz que o MySQL está de pé e devolve `DUMP_FALSO` (ou `$DUMP_DO_TESTE`) no `exec`.
+ * Executa SÓ as funções do backup, extraídas do custody.sh; o MySQL e o Docker reais nunca são tocados.
+ */
+function prepararInstalacaoFalsa({ comWallet = true, comAnexos = true, dump = DUMP_FALSO, statusDoExec = 0 } = {}) {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'cctcc-backup-'));
+  const backend = path.join(base, 'backend');
+  fs.mkdirSync(path.join(backend, 'wallet', 'data'), { recursive: true });
+  fs.mkdirSync(path.join(backend, 'api'), { recursive: true });
+  if (comWallet) {
+    const { DatabaseSync } = require('node:sqlite');
+    const banco = new DatabaseSync(path.join(backend, 'wallet', 'data', 'wallet.db'));
+    banco.exec("CREATE TABLE identity_keys (did TEXT PRIMARY KEY); INSERT INTO identity_keys VALUES ('did:legal:teste');");
+    banco.close();
+  }
+  if (comAnexos) {
+    fs.mkdirSync(path.join(backend, 'api', 'data', 'anexos', 'ab'), { recursive: true });
+    fs.writeFileSync(path.join(backend, 'api', 'data', 'anexos', 'ab', 'abc123'), 'conteúdo do anexo');
+    fs.writeFileSync(path.join(backend, 'api', 'data', 'anexos', 'raiz.bin'), Buffer.from([0, 1, 2]));
+  }
+  const arquivoEnv = path.join(backend, '.env');
+  fs.writeFileSync(arquivoEnv, `MYSQL_DATABASE=custodychain\nMYSQL_DDL_PASSWORD=${SEGREDO_FALSO}\n`, { mode: 0o600 });
+  const bin = path.join(base, 'bin');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'docker'), [
+    '#!/usr/bin/env bash',
+    'printf "%s\\n" "$*" >>"$REGISTRO_DOCKER"',
+    'case "$1" in',
+    '  container) echo true ;;',
+    '  exec) printf "%s" "$DUMP_DO_TESTE"; exit "$STATUS_DO_EXEC" ;;',
+    'esac',
+    'exit 0',
+  ].join('\n'), { mode: 0o755 });
+  const registro = path.join(base, 'docker.log');
+  const pastaDosBackups = path.join(base, 'backups-custodychain');
+  const rodarBackup = () => spawnSync('bash', ['-c', `
+    set -euo pipefail
+    BACKEND="$2"; ARQUIVO_ENV="$3"; PASTA_BACKUPS="$4"; CONTEINER_MYSQL=cctcc-mysql
+    exigir_docker() { :; }
+    pid_do_servico() { return 1; }
+    source <(sed -n '/^valor_do_env() {/p' "$1"; for f in ${FUNCOES_DO_BACKUP.join(' ')}; do sed -n "/^$f() {/,/^}/p" "$1"; done)
+    cmd_backup`, '_', path.join(RAIZ, 'custody.sh'), backend, arquivoEnv, pastaDosBackups],
+  { encoding: 'utf8', timeout: 60_000, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, REGISTRO_DOCKER: registro,
+    DUMP_DO_TESTE: dump, STATUS_DO_EXEC: String(statusDoExec), WALLET_DB_PATH: '', ANEXOS_DIR: '' } });
+  const chamadasDoDocker = () => (fs.existsSync(registro) ? fs.readFileSync(registro, 'utf8').split('\n').filter(Boolean) : []);
+  const backups = () => (fs.existsSync(pastaDosBackups) ? fs.readdirSync(pastaDosBackups) : []);
+  return { backend, pastaDosBackups, rodarBackup, chamadasDoDocker, backups, limpar: () => fs.rmSync(base, { recursive: true, force: true }) };
+}
+
+const listarArquivos = (pasta, relativo = '') => fs.readdirSync(path.join(pasta, relativo), { withFileTypes: true }).flatMap((item) => {
+  const caminho = path.join(relativo, item.name);
+  return item.isDirectory() ? [{ caminho, pasta: true }, ...listarArquivos(pasta, caminho)] : [{ caminho, pasta: false }];
+});
+
+test('backup (executado de verdade com docker falso): dump, wallet e anexos em pasta 0700, arquivos 0600 e manifesto que confere', () => {
+  const instalacao = prepararInstalacaoFalsa();
+  try {
+    const resultado = instalacao.rodarBackup();
+    assert.equal(resultado.status, 0, resultado.stderr);
+    const [pasta, ...outras] = instalacao.backups();
+    assert.deepEqual(outras, []);
+    assert.match(pasta, /^\d{8}-\d{6}$/);
+    const destino = path.join(instalacao.pastaDosBackups, pasta);
+    const modo = (caminho) => (fs.statSync(caminho).mode & 0o777).toString(8);
+    assert.equal(modo(instalacao.pastaDosBackups), '700');
+    assert.equal(modo(destino), '700');
+    for (const item of listarArquivos(destino)) assert.equal(modo(path.join(destino, item.caminho)), item.pasta ? '700' : '600', item.caminho);
+
+    assert.equal(fs.readFileSync(path.join(destino, 'mysql.sql'), 'utf8'), DUMP_FALSO);
+    const { DatabaseSync } = require('node:sqlite');
+    const copia = new DatabaseSync(path.join(destino, 'wallet.db'), { readOnly: true });
+    assert.deepEqual(copia.prepare('SELECT did FROM identity_keys').all().map((l) => l.did), ['did:legal:teste']);
+    copia.close();
+    assert.equal(fs.readFileSync(path.join(destino, 'anexos', 'ab', 'abc123'), 'utf8'), 'conteúdo do anexo');
+
+    const manifesto = fs.readFileSync(path.join(destino, 'MANIFESTO.sha256'), 'utf8').trim().split('\n');
+    const esperado = listarArquivos(destino).filter((item) => !item.pasta && item.caminho !== 'MANIFESTO.sha256')
+      .map((item) => `${sha(path.join(destino, item.caminho))}  ./${item.caminho}`).sort();
+    assert.deepEqual([...manifesto].sort(), esperado);
+    assert.equal(manifesto.length, 4, 'mysql.sql, wallet.db e os dois anexos');
+    assert.equal(spawnSync('sha256sum', ['-c', '--quiet', 'MANIFESTO.sha256'], { cwd: destino }).status, 0);
+
+    assert.match(resultado.stdout, /Dump completed/);
+    const saidas = resultado.stdout + resultado.stderr + instalacao.chamadasDoDocker().join('\n');
+    assert.ok(!saidas.includes(SEGREDO_FALSO), 'a senha do .env nunca aparece na tela nem nos argumentos do docker');
+    const exec = instalacao.chamadasDoDocker().filter((c) => c.startsWith('exec '));
+    assert.equal(exec.length, 1);
+    assert.match(exec[0], /^exec cctcc-mysql sh -c MYSQL_PWD="\$MYSQL_DDL_PASSWORD" exec mysqldump /, 'a senha só é expandida dentro do contêiner');
+  } finally { instalacao.limpar(); }
+});
+
+test('backup falha alto e não promove a pasta quando o dump não termina com "Dump completed" ou o mysqldump falha', () => {
+  for (const opcoes of [{ dump: '-- MySQL dump 10.13\nCREATE TABLE x (\n' }, { statusDoExec: 2 }]) {
+    const instalacao = prepararInstalacaoFalsa(opcoes);
+    try {
+      const resultado = instalacao.rodarBackup();
+      assert.equal(resultado.status, 1, JSON.stringify(opcoes));
+      assert.match(resultado.stderr, /BACKUP INCOMPLETO/);
+      const [pasta, ...outras] = instalacao.backups();
+      assert.deepEqual(outras, []);
+      assert.match(pasta, /^\d{8}-\d{6}\.incompleto$/, 'só a pasta parcial, marcada; nada com o nome de backup completo');
+      assert.ok(!fs.existsSync(path.join(instalacao.pastaDosBackups, pasta, 'MANIFESTO.sha256')));
+    } finally { instalacao.limpar(); }
+  }
+});
+
+test('backup recusa antes de copiar qualquer coisa quando falta a base da wallet ou a pasta de anexos', () => {
+  for (const [opcoes, mensagem] of [[{ comWallet: false }, /Base da wallet não encontrada/], [{ comAnexos: false }, /Pasta de anexos não encontrada/]]) {
+    const instalacao = prepararInstalacaoFalsa(opcoes);
+    try {
+      const resultado = instalacao.rodarBackup();
+      assert.equal(resultado.status, 1);
+      assert.match(resultado.stderr, mensagem);
+      assert.deepEqual(instalacao.backups(), []);
+      assert.deepEqual(instalacao.chamadasDoDocker(), [], 'nem o docker é chamado');
+    } finally { instalacao.limpar(); }
+  }
 });

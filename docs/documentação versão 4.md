@@ -194,7 +194,7 @@
 \end{tabular}
 
 \vfill
-{\large 27 de novembro de 2026\par}
+{\large 9 de dezembro de 2026\par}
 \end{titlepage}
 
 % =====================================================================
@@ -216,7 +216,7 @@
 \textbf{Versão} & \textbf{Data} & \textbf{Alterações} \\ \hline
 3.0 & 23/09/2026 & Documento de projeto consolidado: decisões D-01 a D-18, requisitos, modelo de dados, telas e plano, sobre a arquitetura ASP.NET Core MVC. \\ \hline
 4.0 & 08/11/2026 & Atualização para o sistema como implementado: SPA Svelte e API Node.js no lugar do ASP.NET; identidade custodiada com login e senha; \textit{chaincode} \texttt{custodychain} com operações assinadas; \textit{gateway} v2 sobre HTTPS; fila assíncrona idempotente; perícia com reselagem; verificador externo; rede Fabric 3.1.5 fixada; quadro de situação de validação; fora do MVP: fracionamento e unificação, XML, alertas de prazo, \textit{backup}, nuvem. Trabalho passa a ser um artigo. \\ \hline
-4.1 & 27/11/2026 & Ajustes da entrega do protótipo e alinhamento com a Resolução 478/2024 (CONSEP) e com a dissertação de qualificação. (a) O administrador deixa de autorizar destinação final (D-28); cargo do perfil externo (migração 009); dados de transporte e \textit{hash} opcional de transporte no ledger (migração 010); conferência prévia do lacre antes do recebimento; ferramenta de medição de latência; terminologia \textquotedblleft vestígios\textquotedblright; correção de RF13 e RF51 (D-21). (b) Atributos específicos por tipo de vestígio, com \textit{hash} opcional no ledger (D-37, migração 011). (c) Papéis jurídicos (Delegado, Magistrado, Ministério Público e Defesa), vínculo do usuário ao procedimento, consulta registrada na trilha, tipo do procedimento e recusa de remessa com motivos enumerados (D-31 a D-34 e D-36; migrações 012 e 013). (d) Destinação final em três atos --- determinar, executar e revogar --- com \textit{hash} do encerramento no ledger, que substitui a D-27 (D-35; migração 014 e \textit{chaincode} em sequência 3); o Ministério Público passa a cadastrar a FAV (D-38); lacre divergente é recusa na chegada inicial e não conformidade depois (D-39). (e) Laudo por arquivo PDF no lugar do texto (D-43). (f) \textit{Chaincode} com cargo na credencial de permissão, fechamento do fluxo antigo de destinação, guarda para depósito e contraprova e destino único das remessas do Delegado e do Ministério Público (D-40 a D-42 e D-44), implementado e validado em processo, ainda não implantado. (g) Ferramenta de medição com Hyperledger Caliper, implementada e não executada. Itens (b) a (g) com a suíte automatizada aprovada; validação ao vivo pendente (Quadro~\ref{qua:validacao}). \\ \hline
+4.1 & 27/11/2026 e 09/12/2026 & Ajustes da entrega do protótipo e alinhamento com a Resolução 478/2024 (CONSEP) e com a dissertação de qualificação. (a) O administrador deixa de autorizar destinação final (D-28); cargo do perfil externo (migração 009); dados de transporte e \textit{hash} opcional de transporte no ledger (migração 010); conferência prévia do lacre antes do recebimento; ferramenta de medição de latência; terminologia \textquotedblleft vestígios\textquotedblright; correção de RF13 e RF51 (D-21). (b) Atributos específicos por tipo de vestígio, com \textit{hash} opcional no ledger (D-37, migração 011). (c) Papéis jurídicos (Delegado, Magistrado, Ministério Público e Defesa), vínculo do usuário ao procedimento, consulta registrada na trilha, tipo do procedimento e recusa de remessa com motivos enumerados (D-31 a D-34 e D-36; migrações 012 e 013). (d) Destinação final em três atos --- determinar, executar e revogar --- com \textit{hash} do encerramento no ledger, que substitui a D-27 (D-35; migração 014 e \textit{chaincode} em sequência 3); o Ministério Público passa a cadastrar a FAV (D-38); lacre divergente é recusa na chegada inicial e não conformidade depois (D-39). (e) Laudo por arquivo PDF no lugar do texto (D-43). (f) \textit{Chaincode} com cargo na credencial de permissão, fechamento do fluxo antigo de destinação, guarda para depósito e contraprova e destino único das remessas do Delegado e do Ministério Público (D-40 a D-42 e D-44), implementado e validado em processo, ainda não implantado. (g) Ferramenta de medição com Hyperledger Caliper, implementada e não executada. Itens (b) a (g) com a suíte automatizada aprovada; validação ao vivo pendente (Quadro~\ref{qua:validacao}). (h) Em 09/12/2026, revisão do protótipo pelo coorientador (R-01 a R-07): busca, paginação e ordenação no servidor em todas as listas, com meta de 50 mil vestígios medida em teste de carga; procedimento identificado pelo número; rótulo do vestígio como atalho ao verificador; perícia a partir da custódia comprometida, com marca persistente de não conformidade; quadro \textquotedblleft Seus vínculos\textquotedblright; cópia de segurança (D-45 a D-50; migração 015; \textit{chaincode} alterado, ainda não implantado). \\ \hline
 \end{tabularx}
 \end{quadroabnt}
 
@@ -406,6 +406,12 @@ D-41 & As operações \texttt{DESTINACAO\_SOLICITAR}, \texttt{DESTINACAO\_APROVA
 D-42 & Depósito e guarda para contraprova no \textit{chaincode}: tipos \texttt{DEPOSITO} e \texttt{GUARDA\_CONTRAPROVA}, determinados só pelo Juiz; a execução mantém o vestígio Armazenado e grava a guarda vigente & Resposta do orientador em 26/11/2026 (P-06): o depósito é distinto da devolução, e o vestígio fica guardado na Central. Implementado só no ledger; a API continua recusando os tipos (400) e a T-07 ainda não os oferece, o que é a fase 2, sem novo \textit{deploy}. A saída de Armazenado para nova perícia continua fechada, à espera da decisão do orientador (P-08). Desvio da v3 \\ \hline
 D-43 & O laudo é emitido por envio de um arquivo PDF, e o \textit{hash} do laudo é o SHA-256 dos bytes do arquivo & Pedido do usuário em 27/11/2026. O arquivo e o nome ficam só no servidor e ao ledger vai só o \textit{hash}, como na decisão da determinação (RN15, RNF17), de modo que qualquer pessoa confere o arquivo contra o ledger com um cálculo de SHA-256 e a assinatura do Perito passa a cobrir os bytes exatos. O servidor recalcula o \textit{hash} e confere o prefixo \texttt{\%PDF-} no início do arquivo, sem confiar no tipo informado pelo cliente; o limite é o dos anexos (25 MB). A emissão por texto deixa de existir; os laudos antigos em texto continuam legíveis e verificáveis. O download do laudo vigente, na T-09 e na T-08, é permitido a quem verifica e é registrado na trilha (\texttt{LAUDO\_BAIXADO}). Sem migração e sem alteração do \textit{chaincode}. Desvio da v3 \\ \hline
 D-44 & O Delegado e o Ministério Público só enviam vestígios à Central de Custódia, nunca ao Perito & Regra do coorientador em 27/11/2026 (Delegado $\rightarrow$ Transporte $\rightarrow$ Custódia). Aplicada pela API, pelo \textit{mock} e pela interface e, no \textit{chaincode} do próximo \textit{deploy}, pelo ledger, que confere o perfil do destino na credencial vigente do destinatário. O Agente coletor sem cargo mantém Central e Perito, à espera da confirmação do coorientador (P-09). Desvio da v3 \\ \hline
+D-45 & Toda lista do sistema é paginada, filtrada e ordenada no servidor (padrão de 20 itens, máximo de 100 por página); o Painel recebe da API só os agregados; as movimentações têm consulta própria; listas de seleção grandes viram campo com busca & Revisão do coorientador em 09/12/2026 (R-05): o sistema deve receber \textquotedblleft milhares\textquotedblright{} de vestígios, e as telas baixavam a lista inteira. Meta adotada: 50 mil vestígios, com p95 de até 150~ms (10 mil) e 300~ms (50 mil) por listagem e até 1~s com 10 clientes simultâneos. Os parâmetros, limites e ordenações estão congelados em \texttt{backend/contracts/consultas.json}, conferido contra a API e o frontend por testes de paridade. Índices na migração 015. Medido em 09/12/2026 (Quadro~\ref{qua:validacao}). Desvio da v3 \\ \hline
+D-46 & Busca nas telas de Arquivo, Verificador e Usuários: rótulo (RE ou RC completo ou trecho, sem diferenciar maiúsculas; o formato completo usa o índice único), número ou nome do procedimento, \textit{hash} do vestígio ou de anexo, responsável, categoria, lacre (exato) e período da coleta; usuários por nome ou login, perfil, cargo, instituição e situação & Revisão do coorientador em 09/12/2026 (R-01, R-03 e R-05). A busca roda ao confirmar. O escopo de vínculo (RN22) vale na contagem e na página; quem é sujeito a vínculo tem cada busca registrada na trilha (RN23) \\ \hline
+D-47 & O procedimento é identificado por \textquotedblleft número $\cdot$ tipo\textquotedblright, com o nome da operação como informação secundária; o rótulo das telas passa a \textquotedblleft Processo/Procedimento\textquotedblright{} & Revisão do coorientador em 09/12/2026 (R-02): o identificador é o número do processo judicial ou do procedimento policial, não o nome da operação. Revoga a regra anterior de nunca exibir o número real: ele só aparece a quem já vê o procedimento (visão global, ou procedimentos vinculados, RN22). O pseudônimo sai dos contratos da API. Os procedimentos sintéticos antigos sem vestígio e sem vínculo vigente são encerrados por um \textit{script} idempotente, com registro na trilha. O boletim de ocorrência como tipo próprio depende do coorientador (P-10) \\ \hline
+D-48 & O rótulo do vestígio (RE) é um atalho para o Verificador em todas as telas, para quem pode verificar; para quem não pode, é texto & Revisão do coorientador em 09/12/2026 (R-04). Os botões \textquotedblleft Verificar\textquotedblright{} continuam; os contadores do Painel não são clicáveis \\ \hline
+D-49 & A perícia pode partir da custódia comprometida, e o vestígio ganha uma marca persistente de não conformidade de lacre, que nunca é removida & Revisão do coorientador em 09/12/2026 (R-06): a regra anterior impedia periciar um item com histórico de divergência de lacre. A transição \textbf{CustodiaComprometida $\rightarrow$ EmPericia} entra no \textit{chaincode}, na API, no frontend e no \textit{mock}. No ledger o ativo ganha \texttt{custodiaComprometida: true}, ausente quando não há não conformidade (os ativos antigos ficam íntegros); no MySQL, a coluna \texttt{vestigio.custodia\_comprometida}, que um gatilho impede de voltar a zero (migração 015); o verificador acusa \texttt{NAO\_CONFORMIDADE\_OMITIDA} se o banco omitir a marca registrada no ledger. Item com a marca, ao ser recebido de novo, volta a CustodiaComprometida (extensão da D-23). A nova perícia a partir de Armazenado ou Periciado continua fechada (P-08). \textit{Chaincode} alterado, não implantado; entra no próximo \textit{deploy} (R-19). Desvio da v3 \\ \hline
+D-50 & Quadro \textquotedblleft Seus vínculos\textquotedblright{} para quem é sujeito a vínculo, e cópia de segurança pelo comando \texttt{./custody.sh backup} & Revisão do coorientador em 09/12/2026 (R-07): um membro da Defensoria não via dados depois de vinculado. O teste do fluxo completo da Defensoria não achou defeito no código; a causa provável é de dado (vínculo vencido ou concedido a outro usuário). O quadro lista os vínculos vigentes e vencidos do próprio usuário, com validade e a quantidade de vestígios dos vigentes, e as listas vazias explicam o motivo. A cópia de segurança grava o banco, a \textit{wallet} e os anexos com permissão restrita e manifesto de \textit{hashes}, sem imprimir senha \\ \hline
 \end{tabularx}
 \endgroup
 \fonte{Elaborado pelo autor.}
@@ -427,6 +433,7 @@ P-06 & \textquotedblleft Depósito\textquotedblright{} (art.~14 da Resolução 4
 P-07 & Incluir um motivo de recusa de lacre ou embalagem divergente entre os oito motivos enumerados (D-39). Muda o rol e o \textit{hash} da justificativa. & A confirmar com o orientador \\ \hline
 P-08 & A contraprova precisa sair de Armazenado para uma nova perícia? Hoje a transição \textbf{Armazenado $\rightarrow$ EmTransporte} está fechada, e a guarda mantém o vestígio Armazenado. Abri-la altera a máquina de estados no \textit{chaincode}, na API e na interface, e a RN19; só cabe no mesmo \textit{deploy} se decidida antes dele. & Aberta: pergunta ao orientador \\ \hline
 P-09 & O Agente coletor sem cargo também só envia à Central, como o Delegado e o Ministério Público (D-44)? Hoje mantém Central e Perito. & Aberta: pergunta ao coorientador \\ \hline
+P-10 & O boletim de ocorrência vira um tipo próprio de procedimento ou um campo do procedimento (D-47)? A meta de 50 mil vestígios e os tempos da D-45 bastam? O item com a marca de não conformidade deve voltar a Recebido depois da perícia, em vez de CustodiaComprometida (D-49)? & Aberta: perguntas ao coorientador (09/12/2026) \\ \hline
 \end{tabularx}
 \endgroup
 \fonte{Elaborado pelo autor.}
@@ -1004,7 +1011,7 @@ RN17 & Credencial de permissão expirada ou revogada bloqueia a ação, ainda qu
 RN18 & O fracionamento preserva o rótulo de conjunto de origem; a unificação exige que todos os itens compartilhem o mesmo rótulo de conjunto (fora do MVP, junto com RF54 a RF56) & N \\ \hline
 RN19 & A recusa de um vestígio reverte o registro ao estado anterior e remove o solicitante, sem deixar o item em estado indefinido & N \\ \hline
 RN20 & A destinação final exige decisão anexada, determinada por ator com cargo competente (Magistrado em qualquer tipo; Delegado só a devolução ao interessado e só em inquérito), e só se consuma quando a Central a executa; quem determina não executa (D-35) & N \\ \hline
-RN21 & Divergência na conferência do lacre depois que a Central iniciou a cadeia é não conformidade: leva o vestígio ao estado de custódia comprometida, que é registrado, persiste em qualquer recebimento posterior (D-23) e não pode ser revertido silenciosamente. Na chegada inicial à Central (vestígio ainda em Coletado) a divergência é recusa: a API não permite prosseguir (409 \texttt{LACRE\_DIVERGENTE\_NA\_ENTRADA}) e a remessa só pode ser recusada, com termo e motivo (D-39); o \textit{chaincode} do próximo \textit{deploy} impõe a mesma recusa (D-40) & N \\ \hline
+RN21 & Divergência na conferência do lacre depois que a Central iniciou a cadeia é não conformidade: leva o vestígio ao estado de custódia comprometida, que é registrado, persiste em qualquer recebimento posterior (D-23) e não pode ser revertido silenciosamente. O vestígio ganha uma marca permanente de não conformidade, no ledger e no banco, que sobrevive a qualquer mudança de estado, inclusive à perícia que parte da custódia comprometida (D-49). Na chegada inicial à Central (vestígio ainda em Coletado) a divergência é recusa: a API não permite prosseguir (409 \texttt{LACRE\_DIVERGENTE\_NA\_ENTRADA}) e a remessa só pode ser recusada, com termo e motivo (D-39); o \textit{chaincode} do próximo \textit{deploy} impõe a mesma recusa (D-40) & N \\ \hline
 RN22 & Externo e Delegado só acessam o procedimento para o qual têm vínculo vigente, concedido pelo administrador com documento e validade opcional; fora do vínculo o recurso é indistinguível de um inexistente (D-32) & N \\ \hline
 RN23 & Toda leitura feita por quem está sujeito a vínculo, permitida ou negada, é gravada na trilha encadeada; se o registro falhar, a leitura falha (D-33) & N \\ \hline
 \end{tabularx}
@@ -1041,7 +1048,7 @@ Transversal & --- & RF15, RF23--RF25, RF42, RF48, RF52, RF53 & consulta, sem esc
 
 O modelo do DES v1.0 tinha treze entidades e um dicionário de dados marcado
 como pendente. Esta seção o completa e o revisa sob a arquitetura de ledger. Na v4,
-o esquema é o das migrações 001 a 014 em \texttt{backend/api/migrations}.
+o esquema é o das migrações 001 a 015 em \texttt{backend/api/migrations}.
 
 \subsection{Entidades}
 
@@ -1139,8 +1146,8 @@ A mesma senha deriva a chave que cifra a chave Ed25519 do usuário na \textit{wa
 \begin{tabularx}{\textwidth}{|L{0.335\textwidth}|L{0.185\textwidth}|X|}
 \hline
 \texttt{id} & BIGINT & PK \\ \hline
-\texttt{numero} & VARCHAR(40) & UNIQUE, NOT NULL \\ \hline
-\texttt{nome\_operacao} & VARCHAR(120) & \\ \hline
+\texttt{numero} & VARCHAR(40) & UNIQUE, NOT NULL, imutável. Número do processo judicial (CNJ), do inquérito, do PIC ou da notícia de fato; é o identificador exibido, com o tipo (D-47) \\ \hline
+\texttt{nome\_operacao} & VARCHAR(120) & Informação secundária; também usado na busca (D-46) \\ \hline
 \texttt{orgao\_origem} & VARCHAR(80) & \\ \hline
 \texttt{data\_abertura} & DATE & \\ \hline
 \texttt{situacao} & ENUM & ATIVO, SUSPENSO, ENCERRADO \\ \hline
@@ -1208,6 +1215,7 @@ A mesma senha deriva a chave que cifra a chave Ed25519 do usuário na \textit{wa
 \texttt{etapa\_atual} & TINYINT & 1 a 10, conforme art. 158-B \\ \hline
 \texttt{fase\_atual} & ENUM & EXTERNA, INTERNA \\ \hline
 \texttt{estado} & ENUM & Os nove estados da Figura~\ref{fig:estados} \\ \hline
+\texttt{custodia\_comprometida} & BOOLEAN & NOT NULL, padrão 0. Marca de não conformidade de lacre; um gatilho impede que volte de 1 a 0 (migração 015; D-49) \\ \hline
 \texttt{criado\_em} & DATETIME(6) & NOT NULL \\ \hline
 \texttt{atualizado\_em} & DATETIME(6) & \\ \hline
 \end{tabularx}
@@ -1414,6 +1422,7 @@ o mesmo fato, exatamente o que a arquitetura quer evitar.}
 \texttt{agregado\_id} & VARCHAR(200) & Ativo a que a operação pertence; define a ordem de publicação \\ \hline
 \texttt{entidade\_origem}, \texttt{registro\_origem\_id} & VARCHAR(30), BIGINT & Registro de domínio de origem (chave polimórfica) \\ \hline
 \texttt{evento} & VARCHAR(40) & Evento de domínio \\ \hline
+\texttt{evento\_nome} & VARCHAR, gerada & Nome do evento sem o sufixo; coluna virtual indexada para a consulta de movimentações (migração 015; D-45) \\ \hline
 \texttt{vestigio\_id} & BIGINT & Desnormalizado para a linha do tempo \\ \hline
 \texttt{estado} & VARCHAR(20) & PENDENTE, PROCESSANDO, PUBLICADO, FALHA, EXPIRADA \\ \hline
 \texttt{tentativas}, \texttt{lease\_ate}, \texttt{lease\_token}, \texttt{proxima\_tentativa\_em}, \texttt{expires\_at} & vários & Controle de reivindicação, retentativa e validade (10 min) \\ \hline
@@ -1559,7 +1568,7 @@ INTERVENIENTE, e as duas últimas não mantêm chave estrangeira para o domínio
 \subsection{Notas de implementação}
 
 \begin{itemize}[leftmargin=1.4em,itemsep=2pt]
-  \item Acesso por SQL puro (\texttt{mysql2}), sem ORM; as migrações são arquivos \texttt{.sql} numerados (001 a 014), aplicados por \texttt{backend/api/scripts/migrate.js}.
+  \item Acesso por SQL puro (\texttt{mysql2}), sem ORM; as migrações são arquivos \texttt{.sql} numerados (001 a 015), aplicados por \texttt{backend/api/scripts/migrate.js}.
   \item Charset \texttt{utf8mb4} em todo o esquema, para aceitar acentuação e caracteres fora do plano básico.
   \item \texttt{DATETIME(6)} em vez de \texttt{TIMESTAMP}: a faixa de \texttt{TIMESTAMP} termina em 2038 e o registro digital é perpétuo (RN11).
   \item Colunas de hash como \texttt{CHAR(64)}, não \texttt{VARCHAR}: o comprimento de um SHA-256 em hexadecimal é fixo.
@@ -1611,26 +1620,28 @@ consta da v3.
 \textbf{\#} & \textbf{Tela} & \textbf{Conteúdo} \\ \hline
 \multicolumn{3}{|l|}{\textit{Bloco comum}} \\ \hline
 T-01 & Login & Usuário e senha. A pessoa entra direto no painel do seu perfil; a identidade e a chave ficam por trás (D-20). \\ \hline
-T-02 & Dashboard & Barra lateral retrátil, barra de navegação superior e área central. Conteúdo varia por perfil. \\ \hline
+T-02 & Dashboard & Barra lateral retrátil, barra de navegação superior e área central. Conteúdo varia por perfil. Contadores e pendências calculados na API (D-45), inclusive \textquotedblleft Com não conformidade de lacre\textquotedblright{} (D-49); para quem é sujeito a vínculo, o quadro \textquotedblleft Seus vínculos\textquotedblright{} (D-50). \\ \hline
 \multicolumn{3}{|l|}{\textit{Central de Custódia}} \\ \hline
-T-03 & Cadastro de vestígio (FAV) & Formulário com local e instante da coleta e os atributos próprios do tipo de vestígio (D-37). Calcula o SHA-256 do vestígio e submete \texttt{COLETA\_REGISTRAR}. Disponível também ao Ministério Público (D-38). \\ \hline
-T-04 & Recebimento & Lista de itens em trânsito, com tipo e descrição do vestígio. Antes de registrar, o sistema confere o lacre e, se não conferir, pergunta se o usuário quer corrigir ou prosseguir mesmo assim (a custódia passa a comprometida). Registra a chegada, as condições e a intercorrência do transporte. Recusar com justificativa. \\ \hline
-T-05 & Movimentações & Remessa para perícia ou arquivamento, com origem, destino e assinatura da transferência, e os dados de transporte: saída, motorista, placa e código de rastreamento. \\ \hline
-T-06 & Arquivo & Inventário do que está guardado. Busca por hash, processo, responsável ou categoria. Sem alerta de prazo de guarda (RF40 fora do MVP). \\ \hline
+T-03 & Cadastro de vestígio (FAV) & Formulário com local e instante da coleta e os atributos próprios do tipo de vestígio (D-37). Calcula o SHA-256 do vestígio e submete \texttt{COLETA\_REGISTRAR}. Disponível também ao Ministério Público (D-38). O procedimento é escolhido num campo com busca pelo número ou pelo nome (D-45, D-47). \\ \hline
+T-04 & Recebimento & Lista de itens em trânsito, com tipo e descrição do vestígio. Antes de registrar, o sistema confere o lacre e, se não conferir, pergunta se o usuário quer corrigir ou prosseguir mesmo assim (a custódia passa a comprometida). Registra a chegada, as condições e a intercorrência do transporte. Recusar com justificativa. Lista paginada no servidor (D-45). \\ \hline
+T-05 & Movimentações & Remessa para perícia ou arquivamento, com origem, destino e assinatura da transferência, e os dados de transporte: saída, motorista, placa e código de rastreamento. O vestígio é escolhido num campo com busca; o histórico de movimentações vem de consulta própria, paginada (D-45). \\ \hline
+T-06 & Arquivo & Inventário do que está guardado, paginado e ordenado no servidor. Busca por rótulo, Processo/Procedimento, \textit{hash}, responsável, categoria, lacre e período da coleta (D-46). Sem alerta de prazo de guarda (RF40 fora do MVP). \\ \hline
 T-07 & Destinação final & Três blocos (D-35). \textit{Determinar}: o Magistrado ou o Delegado escolhe o vestígio visível e o tipo permitido ao seu cargo e anexa a decisão. \textit{Autorizadas aguardando execução}: a Central executa informando documento e local, com recibo opcional; responsável e matrícula vêm da sessão; o Magistrado revoga qualquer determinação e o Delegado só a que ele mesmo determinou. \textit{Concluídas}: quem decidiu, quem executou, matrícula, documento, local, data e hora e recibo. Encerra a cadeia. \\ \hline
-T-08 & Relatórios & Relatório por processo e comprovante por vestígio (\textit{hash}, carimbo UTC, transação e bloco de cada evento). Download do laudo vigente em PDF (D-43). PDF do relatório pela impressão do navegador; XML fora do MVP. \\ \hline
+T-08 & Relatórios & Relatório por procedimento, escolhido num campo com busca (D-47), e comprovante por vestígio (\textit{hash}, carimbo UTC, transação e bloco de cada evento). Download do laudo vigente em PDF (D-43). PDF do relatório pela impressão do navegador; XML fora do MVP. \\ \hline
 \multicolumn{3}{|l|}{\textit{Perito}} \\ \hline
-T-09 & Perícia & Passo a passo em quatro etapas: iniciar a perícia (rompe o lacre, com justificativa), emitir laudo enviando um arquivo PDF (e novas versões, com download), resselar e devolver à Central. \\ \hline
+T-09 & Perícia & Passo a passo em quatro etapas: iniciar a perícia (rompe o lacre, com justificativa), emitir laudo enviando um arquivo PDF (e novas versões, com download), resselar e devolver à Central. A perícia pode partir também da custódia comprometida (D-49). \\ \hline
 \multicolumn{3}{|l|}{\textit{Administração}} \\ \hline
-T-10 & Gestão de usuários & Criar usuário (DID gerado e ativado internamente; cargo obrigatório para o perfil externo e opcional para o Coletor, que pode ser Delegado; instituição OAB ou DPE para o Advogado), redefinir senha, emitir e revogar credencial de permissão e gerir os vínculos do usuário aos procedimentos (botão \textquotedblleft Vínculos\textquotedblright: conceder com documento e validade opcional, revogar). \\ \hline
-T-11 & Auditoria e verificador & Linha do tempo por vestígio e verificação que recalcula o \textit{hash} e compara com o ledger (resultado Íntegro ou Divergente), mais a conferência de um arquivo contra o anexo registrado. O verificador independente é a ferramenta de linha de comando da Seção~\ref{sec:componentes}. \\ \hline
+T-10 & Gestão de usuários & Criar usuário (DID gerado e ativado internamente; cargo obrigatório para o perfil externo e opcional para o Coletor, que pode ser Delegado; instituição OAB ou DPE para o Advogado), redefinir senha, emitir e revogar credencial de permissão e gerir os vínculos do usuário aos procedimentos (botão \textquotedblleft Vínculos\textquotedblright: conceder com documento e validade opcional, revogar). Busca no servidor por nome ou login, perfil, cargo, instituição e situação (D-46). \\ \hline
+T-11 & Auditoria e verificador & Linha do tempo por vestígio e verificação que recalcula o \textit{hash} e compara com o ledger (resultado Íntegro ou Divergente), mais a conferência de um arquivo contra o anexo registrado. Lista de vestígios com a mesma busca do Arquivo (D-46), sem restringir o estado. O verificador independente é a ferramenta de linha de comando da Seção~\ref{sec:componentes}. \\ \hline
 \end{tabularx}
 \endgroup
 \fonte{Elaborado pelo autor.}
 
 \medskip
-A busca da tela T-06 usa os filtros por categoria previstos nos mockups:
-balístico, veículos, material genérico e anexo digital.
+A busca da tela T-06 usa os filtros por categoria previstos nos mockups
+(balístico, veículos, material genérico e anexo digital), mais os campos da D-46.
+Em todas as telas o rótulo do vestígio leva ao Verificador de quem pode verificar
+(D-48), e o procedimento aparece como \textquotedblleft número $\cdot$ tipo\textquotedblright{} (D-47).
 
 % =====================================================================
 \section{Campos da Ficha de Acompanhamento de Vestígio}
@@ -1800,7 +1811,10 @@ Periciado e CustodiaComprometida o vestígio pode voltar a EmTransporte, e a rec
 de uma remessa o devolve ao estado anterior (RN19). A divergência de lacre é
 detectada na conferência do recebimento, a partir de EmTransporte, e o estado
 CustodiaComprometida persiste em qualquer recebimento posterior (D-23); suas
-únicas saídas são Armazenado e EmTransporte. A perícia só parte de Recebido.
+saídas são Armazenado, EmTransporte e, desde a D-49, EmPericia. A perícia parte de
+Recebido ou de CustodiaComprometida; no segundo caso o vestígio conserva a marca de
+não conformidade e, se recebido de novo, volta a CustodiaComprometida. A figura ainda
+não desenha a transição CustodiaComprometida $\rightarrow$ EmPericia.
 
 % =====================================================================
 \section{Escopo do MVP}
@@ -2030,7 +2044,7 @@ registra o estado na data de emissão deste documento.
 CT-01 & Cadastrar vestígio & Rótulos de evidência e de conjunto gerados e únicos & RF07, RN01 & Aprovado (e2e) \\ \hline
 CT-02 & Anexar arquivo digital & Resumo SHA-256 do anexo calculado e conferido & RF36, RN09 & Automatizado \\ \hline
 CT-03 & Alterar dado fora do sistema e reconferir & Divergência de integridade apontada & RF37 & Parcial \\ \hline
-CT-04 & Receber vestígio com lacre divergente & Estado alterado para custódia comprometida; o número digitado não é guardado & RN21 & Aprovado (e2e) \\ \hline
+CT-04 & Receber vestígio com lacre divergente & Estado alterado para custódia comprometida e marca de não conformidade gravada no ledger e no banco (D-49); o número digitado não é guardado & RN21 & Aprovado (e2e); marca automatizada \\ \hline
 CT-05 & Recusar remessa & Registro revertido ao estado anterior, sem item em situação indefinida & RN19 & Aprovado (e2e) \\ \hline
 CT-06 & Iniciar perícia com perfil não autorizado & Operação negada & RN10 & Automatizado \\ \hline
 CT-07 & Devolver vestígio com lacre rompido sem reselar & Remessa e guarda recusadas (\texttt{CC\_LACRE\_ROMPIDO}); reselagem vincula o lacre novo ao anterior & RF35, RN10 & Aprovado (e2e) \\ \hline
@@ -2044,6 +2058,10 @@ CT-22 & Ministério Público cadastra e encaminha uma FAV; Juiz e Advogado tenta
 CT-23 & Perito emite o laudo enviando um PDF e depois uma nova versão com outro PDF; tenta um arquivo que não é PDF e o mesmo PDF duas vezes & Laudo ancorado com o \textit{hash} dos bytes; versão anterior preservada; arquivo não PDF e laudo repetido recusados (422 \texttt{LAUDO\_NAO\_E\_PDF}, 409 \texttt{LAUDO\_REPETIDO}); verificador Íntegro e vestígio sem alteração de \textit{hash} & RF19, RN05, D-43 & Automatizado; ao vivo pendente \\ \hline
 CT-24 & Baixar o laudo vigente com e sem vínculo, com o arquivo alterado no disco & Download com vínculo e registro de \texttt{LAUDO\_BAIXADO}; 404 idêntico ao inexistente e consulta negada registrada sem vínculo; 409 se o arquivo foi alterado; Coletor sem acesso & RF19, RN22, RN23, D-43 & Automatizado; ao vivo pendente \\ \hline
 CT-25 & Delegado ou Ministério Público tenta enviar o vestígio ao Perito & Recusado (422 \texttt{DESTINO\_INVALIDO} na API; \texttt{CC\_CARGO\_SEM\_PERMISSAO} no \textit{chaincode} do próximo \textit{deploy}); à Central, aceito & D-44 & Automatizado; ao vivo pendente \\ \hline
+CT-27 & Pesquisar no Arquivo por \texttt{RE-2026-0016}, \texttt{re-2026-0016} e \texttt{0016}, e por parte do número do procedimento & O mesmo item é encontrado nos três casos; a busca por número acha o procedimento; sujeito a vínculo só vê os vinculados & D-46, RN22 & Automatizado; conferência manual pendente \\ \hline
+CT-28 & Listar vestígios e movimentações com 10 mil e 50 mil vestígios & p95 dentro das metas da D-45; nenhuma página com mais itens que o limite & D-45 & Medido em 09/12/2026 (Quadro~\ref{qua:validacao}) \\ \hline
+CT-29 & Iniciar a perícia de vestígio em custódia comprometida e depois recebê-lo de volta & Perícia aceita; a marca de não conformidade persiste e o recebimento volta a custódia comprometida; banco sem a marca acusado pelo verificador (\texttt{NAO\_CONFORMIDADE\_OMITIDA}) & D-49, RN21 & Automatizado (\textit{chaincode} em processo); ao vivo pendente \\ \hline
+CT-30 & Membro da Defensoria vinculado a um procedimento abre o Painel, o Arquivo e o Verificador & Vê só os vestígios do procedimento vinculado; o quadro \textquotedblleft Seus vínculos\textquotedblright{} mostra o vínculo e a validade; vínculo vencido explica a lista vazia & D-50, RN22 & Automatizado \\ \hline
 CT-26 & Enviar direto ao \textit{gateway}, sem passar pela API, operação que o cargo não permite, recebimento com lacre divergente vindo de Coletado e operação antiga de destinação & \texttt{CC\_CARGO\_SEM\_PERMISSAO}, \texttt{CC\_LACRE\_DIVERGENTE\_NA\_ENTRADA} e \texttt{CC\_OPERACAO\_DESCONHECIDA} & D-40, D-41 & Automatizado em processo; ao vivo pendente (ambiente novo) \\ \hline
 CT-11 & Aprovar ato que o próprio ator criou & Operação negada & RN16 & Automatizado \\ \hline
 CT-12 & Agir com credencial expirada ou revogada & Ação bloqueada mesmo com sessão autenticada & RN17 & Automatizado \\ \hline
@@ -2090,7 +2108,7 @@ rede não foi testada.}
 Esta seção separa o que foi exercitado de verdade do que apenas existe no código.
 Nenhum número de desempenho é apresentado: a ferramenta de medição não foi construída.
 
-\begin{quadroabnt}{qua:validacao}{Situação de validação por funcionalidade, em 08/11/2026, 25/11/2026, 26/11/2026 e 27/11/2026}
+\begin{quadroabnt}{qua:validacao}{Situação de validação por funcionalidade, em 08/11/2026, 25/11/2026, 26/11/2026, 27/11/2026 e 09/12/2026}
 \begin{tabularx}{\textwidth}{|L{0.30\textwidth}|X|L{0.22\textwidth}|}
 \hline
 \textbf{Funcionalidade} & \textbf{Evidência} & \textbf{Situação} \\ \hline
@@ -2109,6 +2127,7 @@ Destinação final em três atos, vínculo ao procedimento, papéis jurídicos, 
 Cargo do externo, conferência prévia do lacre e dados de transporte & Roteiro pelas telas em 25/11/2026 sobre a rede e o banco recriados (migrações 001 a 010), com a outbox sem falha e a trilha local íntegra & Validado ao vivo \\ \hline
 Arquivo (T-06) & Coberto por testes automatizados & Não percorrido no ledger real \\ \hline
 Suítes automatizadas em 27/11/2026 & API 364 testes (362 passam, 2 ignorados sem MySQL), \textit{chaincode} 121, frontend 164, \textit{gateway} 28, \textit{wallet} 28, verificador externo 17, módulo compartilhado 15 e ferramenta de medição 24; \textit{build} do frontend. Com o banco MySQL descartável, a API passou 426 testes (424 passam, 2 ignorados). A suíte da API teve uma falha intermitente em uma de quatro execuções, sem causa identificada & Validado \\ \hline
+Revisão do coorientador de 09/12/2026 (D-45 a D-50) & API 435 testes (433 passam, 2 ignorados), frontend 219, \textit{chaincode} 130; com MySQL 8.4 descartável, 508 testes da API (506 passam, 2 ignorados), com a migração 015 aplicada inclusive sobre banco povoado. Teste de carga de leitura com 10 mil e 50 mil vestígios: todos os cenários dentro da meta; pior p95 com um cliente de 57,6~ms (10 mil) e 202,6~ms (50 mil), nas movimentações; com 10 clientes, 572~ms (50 mil). Dados em memória (tmpfs), num notebook; a repetir no servidor & Validado em processo e em banco descartável; telas sem conferência ao vivo; \textit{chaincode} não implantado \\ \hline
 Laudo por arquivo PDF (D-43) & Emissão, versões, recusas, verificador, download e regressão do anexo do cadastro cobertos por testes, inclusive o contrato SQL em banco descartável & Validado em processo; telas T-08 e T-09 sem conferência ao vivo \\ \hline
 \textit{Chaincode} com cargo, fluxo antigo fechado, guarda e destino único (D-40 a D-42 e D-44) & 121 testes do \textit{chaincode} em processo, com 19 casos das regras de cargo e os espelhos conferidos contra o contrato \texttt{regras-de-cargo.json} & Validado só em processo; \textbf{não implantado} \\ \hline
 Ferramenta de medição com Caliper & 24 testes offline, contra o \textit{chaincode} em processo; nenhuma medição executada & Implementada; \textbf{não executada} \\ \hline
@@ -2142,6 +2161,7 @@ Ajustes de 25/11 & Entrega do protótipo & Administrador sem autorizar destinaç
 Etapa 1 & Perfis jurídicos e vínculo & Delegado, Magistrado, Ministério Público e Defesa; vínculo ao procedimento com documento; consulta registrada; tipo do procedimento; recusa com motivos; atributos por tipo (D-31 a D-34, D-36, D-37; migrações 011 a 013) & Implantada; validação ao vivo pendente \\ \hline
 Etapa 2 & Destinação em três atos e MP & Determinar, executar e revogar; \textit{hash} do encerramento; Ministério Público cadastrando FAV; PIC e notícia de fato (D-35, D-38; migração 014; \textit{chaincode} sequência 3) & Implantada; validação ao vivo pendente \\ \hline
 Etapa 3 & Laudo em PDF, cargo no ledger e medição & Laudo por arquivo PDF; \textit{chaincode} com cargo na credencial, fluxo antigo fechado, guarda e destino único; ferramenta de medição com Caliper (D-40 a D-44) & Código pronto e revisado; \textit{chaincode} e medição ainda não implantados nem executados \\ \hline
+Revisão de 09/12 & Escala e revisão do coorientador & Busca, paginação e ordenação no servidor; procedimento pelo número; rótulo como atalho ao Verificador; perícia a partir da custódia comprometida com marca de não conformidade; \textquotedblleft Seus vínculos\textquotedblright; cópia de segurança (D-45 a D-50; migração 015) & Código pronto e revisado; teste de carga executado; não implantado \\ \hline
 --- & Medição & Vazão, latência, conflitos, detecção de adulteração, crescimento do \textit{ledger} & Pendente \\ \hline
 --- & Armazenamento em nuvem & Proposta documentada; não implementada & Evolução \\ \hline
 \end{tabularx}
@@ -2203,11 +2223,13 @@ R-17 & \textbf{Parcialmente mitigado no código} (D-40): o \textit{chaincode} do
 A API é a única porta de escrita da aplicação e o \textit{gateway} só escuta em \textit{loopback}. Declarar como limitação; evolução: credencial de permissão por cargo (subgrupo \texttt{did:legal} correspondente) \\ \hline
 R-18 & A revogação de uma determinação de destinação ainda não executada segue a hierarquia decidida em 26/11/2026 (P-05, D-35): o Magistrado revoga qualquer determinação e o Delegado só a que ele mesmo determinou. \textbf{Mitigado no ledger no código do próximo \textit{deploy}} (D-40): a regra é aplicada pela API e, depois, também pelo \textit{chaincode}; na sequência 3 o ledger não a conhece, no mesmo limite do R-17 &
 Cada revogação é assinada, vai ao ledger e exige vínculo vigente e justificativa. Declarar como limitação; evolução: levar a regra do cargo ao \textit{chaincode} junto com a credencial por cargo \\ \hline
-R-19 & O \textit{chaincode} não tem \textit{rollback}: a sequência 3 já está implantada e só pode ser corrigida por nova sequência. O código novo (D-40 a D-42, D-44) deve ir em um único \textit{deploy}, em ambiente novo e descartável (sequência 1), e não na rede da demonstração (D-2 de 27/11/2026) & Roteiro ao vivo antes da demonstração; mudanças de \textit{chaincode} previstas (guarda para contraprova, devolução à autoridade requisitante) agrupadas em um único novo \textit{deploy} \\ \hline
+R-19 & O \textit{chaincode} não tem \textit{rollback}: a sequência 3 já está implantada e só pode ser corrigida por nova sequência. O código novo (D-40 a D-42, D-44 e D-49) deve ir em um único \textit{deploy}, em ambiente novo e descartável (sequência 1), e não na rede da demonstração (D-2 de 27/11/2026) & Roteiro ao vivo antes da demonstração; mudanças de \textit{chaincode} previstas (guarda para contraprova, devolução à autoridade requisitante) agrupadas em um único novo \textit{deploy} \\ \hline
 R-20 & O arquivo PDF do laudo não é saneado nem tem a assinatura digital (PAdES, ICP-Brasil) validada: a conferência é só do prefixo \texttt{\%PDF-} e do \textit{hash}; um PDF malicioso ou malformado é aceito e a leitura do arquivo no download usa a memória do servidor (até 25 MB) &
 O arquivo é servido só como anexo, com tipo \texttt{application/pdf}, \texttt{nosniff} e política \texttt{sandbox}, e só depois de recalcular o \textit{hash}; declarar como limitação; evolução: validação de assinatura PAdES e entrega em fluxo contínuo \\ \hline
 R-21 & Credenciais emitidas antes da D-40 não têm a \textit{claim} \texttt{cargo}: numa atualização do \textit{chaincode} sobre a rede existente, a credencial de Externo nega tudo que depende de cargo, e a do Delegado fica indistinguível da do Agente coletor; uma solicitação pendente do fluxo antigo (D-41) ficaria presa &
 Fazer o \textit{deploy} em ambiente novo, onde os usuários são criados já com o cargo (sem reemissão); só atualizar a rede da demonstração depois da defesa, com reemissão das credenciais e a conferência de que não há solicitação pendente \\ \hline
+R-22 & A paginação por deslocamento (OFFSET) cresce com o tamanho da lista: com 50 mil vestígios a última página das movimentações já leva cerca de 200~ms, e acima da meta da D-45 seria preciso paginação por cursor; a medição foi feita em memória, e o disco do servidor pode aumentar os tempos &
+Repetir a medição no servidor depois da implantação; paginação por cursor como evolução \\ \hline
 \end{tabularx}
 \endgroup
 \fonte{Elaborado pelo autor.}

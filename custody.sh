@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Autoria: Lucas Barros Mota (2026)
 # Orquestração local do CustodyChain: up | stop | status | seed | deploy-cc | bench-preparar | fabric-up | fabric-reset |
-# simular-adulteracao | restaurar-adulteracao | verificar-trilha.
+# simular-adulteracao | restaurar-adulteracao | verificar-trilha | carga-leitura | backup.
 #
 # Regras de segurança (não negociáveis):
 #   - só opera no projeto compose "cctcc" e nos três processos Node próprios (wallet, gateway, API),
@@ -25,6 +25,8 @@ PASTA_CERTIFICADOS="$BACKEND/certs"
 COMPOSE=(docker compose -p cctcc -f "$BACKEND/compose.yaml" --env-file "$ARQUIVO_ENV")
 CONTEINER_MYSQL="cctcc-mysql"
 SERVICOS=(wallet gateway api)
+# Pasta-mãe dos backups (`backup`); CUSTODY_BACKUP_DIR troca o local (ex.: outro disco).
+PASTA_BACKUPS="${CUSTODY_BACKUP_DIR:-$HOME/backups-custodychain}"
 
 # Rede Fabric de teste. Por padrão, a deste repositório; defina FABRIC_NETWORK_DIR para usar outra já em
 # execução (o diretório precisa ter organizations/peerOrganizations com o material criptográfico).
@@ -478,6 +480,13 @@ cmd_restaurar_adulteracao() {
   executar_adulteracao restaurar "$re"
 }
 
+# Teste de carga de LEITURA (R-05): sobe um MySQL DESCARTÁVEL (cctcc-carga-mysql, 127.0.0.1:3309, tmpfs), mede a API em processo e remove o
+# contêiner. Não lê backend/.env nem toca no MySQL do projeto, na rede Fabric ou na VPS. Opções: ver backend/api/scripts/carga-leitura.js.
+cmd_carga_leitura() {
+  exigir_docker
+  (cd "$BACKEND/api" && node scripts/carga-leitura.js "$@")
+}
+
 # Confere o encadeamento por hash da trilha de auditoria (RN14). SOMENTE LEITURA, com o papel da aplicação do .env
 # (lido pelo Node, nunca impresso). Saída: 0 íntegra; 1 ruptura (com id e tipo); 2 não foi possível verificar.
 cmd_verificar_trilha() {
@@ -730,9 +739,136 @@ cmd_bench_preparar() {
   echo "Próximo passo: cd backend/benchmark && npm install && npm run preparar"
 }
 
-nao_implementado() { echo "'$1' não implementado nesta fatia." >&2; exit 2; }
+# ----------------------------------------------------------------------------------------------- backup
 
-uso() { echo "Uso: ./custody.sh {up|stop|status|seed|fabric-up|fabric-reset|deploy-cc|bench-preparar|simular-adulteracao <RE>|restaurar-adulteracao <RE>|verificar-trilha|backup}" >&2; exit 1; }
+# Cópia de segurança de tudo o que não está no ledger nem no git: o banco MySQL do projeto (dump lógico), a base SQLite da
+# wallet (chaves cifradas) e o volume de anexos (binários por sha256). Grava em $PASTA_BACKUPS/<AAAAMMDD-HHMMSS>/, pasta 0700 e
+# arquivos 0600, com MANIFESTO.sha256. Enquanto copia, a pasta se chama <carimbo>.incompleto; só um backup completo e conferido
+# ganha o nome final. Nada é apagado: numa falha a pasta parcial fica, com o aviso. Senha nenhuma passa pelo host (ver exportar_mysql).
+
+falhar_backup() { # $1 = motivo; $2 = pasta parcial
+  echo "BACKUP INCOMPLETO: $1" >&2
+  echo "Nada foi apagado; a pasta parcial ficou em $2 (não serve para restaurar)." >&2
+  exit 1
+}
+
+# Caminho como o serviço o resolve: absoluto como está; relativo a partir do diretório do serviço (cwd do processo Node).
+caminho_do_servico() { # $1 = diretório do serviço; $2 = caminho configurado
+  if [[ "$2" == /* ]]; then
+    echo "$2"
+  else
+    echo "$1/$2"
+  fi
+}
+
+# A wallet recebe só o ambiente do shell (iniciar_servico não passa o .env a ela); padrão de backend/wallet/src/main.js.
+caminho_da_base_da_wallet() {
+  caminho_do_servico "$BACKEND/wallet" "${WALLET_DB_PATH:-data/wallet.db}"
+}
+
+# A API lê ANEXOS_DIR do ambiente ou do .env (--env-file; o ambiente prevalece); padrão de backend/api/src/infra/config.js.
+caminho_dos_anexos() {
+  local configurado="${ANEXOS_DIR:-}"
+  [[ -n "$configurado" ]] || configurado="$(valor_do_env ANEXOS_DIR || true)"
+  caminho_do_servico "$BACKEND/api" "${configurado:-data/anexos}"
+}
+
+exigir_mysql_em_execucao() {
+  [[ "$(docker container inspect -f '{{.State.Running}}' "$CONTEINER_MYSQL" 2>/dev/null || true)" == true ]] && return 0
+  echo "O contêiner $CONTEINER_MYSQL não está em execução; suba-o antes (docker start $CONTEINER_MYSQL ou ./custody.sh up)." >&2
+  exit 1
+}
+
+avisar_servicos_em_execucao() {
+  local servico
+  for servico in api wallet; do
+    if pid_do_servico "$servico" >/dev/null; then
+      echo "AVISO: $servico em execução. O dump é consistente em si, mas MySQL, wallet e anexos só formam um retrato único com os" >&2
+      echo "serviços parados: ./custody.sh stop e depois docker start $CONTEINER_MYSQL." >&2
+      return 0
+    fi
+  done
+}
+
+# O dump roda DENTRO do contêiner, com o papel de DDL (dono do esquema; lê rotinas e triggers). O `sh` de dentro lê usuário,
+# senha e banco do ambiente DO CONTÊINER (definido pelo compose a partir do .env) e entrega a senha ao mysqldump por MYSQL_PWD,
+# como o healthcheck do compose: a senha não aparece em argumento (nem no host nem no contêiner), em arquivo nem na tela.
+# --no-tablespaces e --set-gtid-purged=OFF evitam privilégios globais (PROCESS, RELOAD) que o papel de DDL não tem.
+exportar_mysql() { # $1 = arquivo de destino
+  # shellcheck disable=SC2016 # as variáveis são do contêiner: as aspas simples são de propósito
+  docker exec "$CONTEINER_MYSQL" sh -c 'MYSQL_PWD="$MYSQL_DDL_PASSWORD" exec mysqldump -u"$MYSQL_DDL_USER" --single-transaction --routines --triggers --no-tablespaces --set-gtid-purged=OFF --hex-blob --databases "$MYSQL_DATABASE"' >"$1"
+}
+
+dump_completo() { # $1 = arquivo do dump
+  grep -q '^-- Dump completed' < <(tail -n 3 "$1")
+}
+
+# Cópia online e consistente da base SQLite (API de backup do node:sqlite), aberta só para leitura; confere a cópia com quick_check.
+copiar_base_da_wallet() { # $1 = origem; $2 = destino
+  node -e '
+    const { DatabaseSync, backup } = require("node:sqlite");
+    const [origem, destino] = process.argv.slice(1);
+    const fonte = new DatabaseSync(origem, { readOnly: true });
+    backup(fonte, destino).then(() => {
+      fonte.close();
+      const copia = new DatabaseSync(destino, { readOnly: true });
+      const resultado = copia.prepare("PRAGMA quick_check").get();
+      copia.close();
+      if (Object.values(resultado)[0] !== "ok") throw new Error("quick_check da cópia falhou");
+    }).catch((erro) => { console.error(erro.message); process.exit(1); });' "$1" "$2"
+}
+
+copiar_anexos() { # $1 = origem; $2 = destino
+  mkdir -- "$2" && cp -a -- "$1/." "$2/"
+}
+
+restringir_permissoes() { # $1 = pasta do backup
+  find "$1" -type d -exec chmod 700 {} + && find "$1" -type f -exec chmod 600 {} +
+}
+
+gravar_manifesto() { # $1 = pasta do backup
+  (
+    cd "$1"
+    find . -type f ! -name MANIFESTO.sha256 -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum >MANIFESTO.sha256
+    chmod 600 MANIFESTO.sha256
+    sha256sum --check --quiet --strict MANIFESTO.sha256
+  )
+}
+
+cmd_backup() {
+  umask 077
+  exigir_docker
+  [[ -r "$ARQUIVO_ENV" ]] || { echo "backend/.env não encontrado: não há instalação para copiar." >&2; exit 1; }
+  local base_da_wallet anexos carimbo destino parcial
+  base_da_wallet="$(caminho_da_base_da_wallet)"
+  anexos="$(caminho_dos_anexos)"
+  [[ -s "$base_da_wallet" ]] || { echo "Base da wallet não encontrada ou vazia: $base_da_wallet. Nada foi copiado." >&2; exit 1; }
+  [[ -d "$anexos" ]] || { echo "Pasta de anexos não encontrada: $anexos. Nada foi copiado." >&2; exit 1; }
+  exigir_mysql_em_execucao
+  avisar_servicos_em_execucao
+
+  carimbo="$(date +%Y%m%d-%H%M%S)"
+  destino="$PASTA_BACKUPS/$carimbo"
+  parcial="$destino.incompleto"
+  [[ ! -e "$destino" && ! -e "$parcial" ]] || { echo "Já existe $destino; rode de novo daqui a um segundo." >&2; exit 1; }
+  mkdir -p -- "$PASTA_BACKUPS"
+  chmod 700 "$PASTA_BACKUPS"
+  mkdir -- "$parcial"
+
+  exportar_mysql "$parcial/mysql.sql" || falhar_backup "o mysqldump falhou (mensagem acima)." "$parcial"
+  dump_completo "$parcial/mysql.sql" || falhar_backup "o dump do MySQL não terminou com \"Dump completed\"." "$parcial"
+  echo "MySQL: Dump completed ($(du -h "$parcial/mysql.sql" | cut -f1))."
+  copiar_base_da_wallet "$base_da_wallet" "$parcial/wallet.db" || falhar_backup "não foi possível copiar a base da wallet." "$parcial"
+  echo "Wallet: $base_da_wallet copiada e conferida (quick_check)."
+  copiar_anexos "$anexos" "$parcial/anexos" || falhar_backup "não foi possível copiar os anexos." "$parcial"
+  echo "Anexos: $(find "$parcial/anexos" -type f | wc -l) arquivo(s) copiado(s) de $anexos."
+  restringir_permissoes "$parcial" || falhar_backup "não foi possível restringir as permissões." "$parcial"
+  gravar_manifesto "$parcial" || falhar_backup "o MANIFESTO.sha256 não confere com os arquivos." "$parcial"
+  mv -- "$parcial" "$destino"
+  echo "Backup completo em $destino (pasta 0700, arquivos 0600). Confira: cd $destino && sha256sum -c MANIFESTO.sha256"
+}
+
+uso() { echo "Uso: ./custody.sh {up|stop|status|seed|fabric-up|fabric-reset|deploy-cc|bench-preparar|simular-adulteracao <RE>|restaurar-adulteracao <RE>|verificar-trilha|carga-leitura|backup}" >&2; exit 1; }
 
 case "${1:-}" in
   up) cmd_up ;;
@@ -746,6 +882,7 @@ case "${1:-}" in
   simular-adulteracao) cmd_simular_adulteracao "${2:-}" ;;
   restaurar-adulteracao) cmd_restaurar_adulteracao "${2:-}" ;;
   verificar-trilha) cmd_verificar_trilha ;;
-  backup) nao_implementado "$1" ;;
+  carga-leitura) shift; cmd_carga_leitura "$@" ;;
+  backup) cmd_backup ;;
   *) uso ;;
 esac

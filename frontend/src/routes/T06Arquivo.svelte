@@ -1,6 +1,7 @@
 <!-- Autoria: Lucas Barros Mota (2026) -->
-<!-- T-06 Arquivo (RF26 a RF28): inventário do que está Armazenado, com busca por hash (do vestígio ou do anexo), processo,
-     responsável e categoria. Somente leitura. O alerta de prazo de guarda é evolução (fora do escopo). -->
+<!-- T-06 Arquivo (RF26 a RF28, R-01): inventário do que está Armazenado, com busca por rótulo (RE completo ou trecho), processo/procedimento
+     (número ou nome), hash (do vestígio ou do anexo), responsável, categoria, lacre (número exato) e período da coleta. Filtros, ordenação
+     e página no servidor; a busca roda ao confirmar. Somente leitura. O alerta de prazo de guarda é evolução (fora do escopo). -->
 <script>
   import PageHeader from '../lib/ui/PageHeader.svelte';
   import Card from '../lib/ui/Card.svelte';
@@ -9,14 +10,16 @@
   import Button from '../lib/ui/Button.svelte';
   import Skeleton from '../lib/ui/Skeleton.svelte';
   import ErrorState from '../lib/ui/ErrorState.svelte';
-  import EmptyState from '../lib/ui/EmptyState.svelte';
+  import ListaVaziaComVinculo from '../lib/ui/ListaVaziaComVinculo.svelte';
   import DataTable from '../lib/ui/DataTable.svelte';
+  import ProcedimentoNaCelula from '../lib/ui/ProcedimentoNaCelula.svelte';
+  import RotuloDoVestigio from '../lib/ui/RotuloDoVestigio.svelte';
   import { listarAtributos } from '../lib/domain/atributos.js';
   import { LARGURA_ACAO } from '../lib/ui/tabela.js';
   import HashDisplay from '../lib/ui/HashDisplay.svelte';
-  import SimuladoBadge from '../lib/ui/SimuladoBadge.svelte';
-  import { criarCarga } from '../lib/ui/carga.svelte.js';
+  import { criarConsultaPaginada } from '../lib/ui/consultaPaginada.svelte.js';
   import { consultarArquivo } from '../lib/data/index.js';
+  import { procedimentoDoVestigio, paraIsoUtc } from '../lib/format.js';
   import { navegar } from '../lib/router.js';
 
   // Na listagem só o tipo específico (o primeiro campo do catálogo: tipo de arma, de mídia, de aparelho...); o conjunto completo
@@ -24,48 +27,49 @@
   const tipoEspecifico = (v) => listarAtributos(v.tipo, v.atributos)[0] ?? null;
 
   const colunas = [
-    { chave: 'rotuloRE', rotulo: 'Rótulo (RE)' },
-    { chave: 'tipo', rotulo: 'Tipo' },
+    { chave: 'rotuloRE', rotulo: 'Rótulo (RE)', ordenavel: true, ordenarPor: 'rotulo' },
+    { chave: 'tipo', rotulo: 'Tipo', ordenavel: true },
     { chave: 'atributos', rotulo: 'Características' },
-    { chave: 'pseudonimo', rotulo: 'Processo' },
+    { chave: 'procedimento', rotulo: 'Processo/Procedimento', ordenavel: true },
     { chave: 'responsavelNome', rotulo: 'Responsável' },
     { chave: 'hashVestigio', rotulo: 'Hash do vestígio' },
     { chave: 'anexo', rotulo: 'Anexo' },
     { chave: 'verificar', rotulo: 'Verificação', largura: LARGURA_ACAO },
   ];
 
+  let rotulo = $state('');
+  let procedimento = $state('');
   let hash = $state('');
-  let processo = $state('');
   let responsavel = $state('');
   let categoria = $state('');
-  let pagina = $state(1);
-  // Filtros aplicados na última busca: digitar não dispara consulta, só "Buscar".
-  let aplicados = $state({});
+  let lacre = $state('');
+  let coletaDe = $state('');
+  let coletaAte = $state('');
 
-  const carga = criarCarga(() => consultarArquivo({ ...aplicados, pagina }));
+  // O Arquivo lista do mais recente para o mais antigo (padrão do contrato).
+  const consulta = criarConsultaPaginada({ buscar: consultarArquivo, chave: 'itens', ordenacao: { ordenarPor: 'cadastro', direcao: 'desc' } });
 
-  const opcoesCategoria = $derived((carga.dados?.categorias ?? []).map((c) => ({ valor: c.codigo, rotulo: c.rotulo })));
-  const total = $derived(carga.dados?.total ?? 0);
-  const limite = $derived(carga.dados?.limite ?? 20);
-  const ultimaPagina = $derived(Math.max(1, Math.ceil(total / limite)));
+  const opcoesCategoria = $derived((consulta.resposta?.categorias ?? []).map((c) => ({ valor: c.codigo, rotulo: c.rotulo })));
+  const filtrado = $derived(Object.keys(consulta.filtros).length > 0);
+  const primeiraCarga = $derived(consulta.status === 'carregando' && consulta.resposta === null);
+
+  // Só preenchidos entram: o que está em branco não vira parâmetro. A data vai do começo ao fim do dia no fuso do navegador.
+  function filtrosDigitados() {
+    const digitados = {
+      rotulo, procedimento, hash, responsavel, categoria, lacre,
+      coletaDe: coletaDe && paraIsoUtc(`${coletaDe}T00:00:00`), coletaAte: coletaAte && paraIsoUtc(`${coletaAte}T23:59:59.999`),
+    };
+    return Object.fromEntries(Object.entries(digitados).filter(([, valor]) => String(valor).trim() !== ''));
+  }
 
   function buscar(evento) {
     evento.preventDefault();
-    aplicados = { hash, processo, responsavel, categoria };
-    pagina = 1;
-    carga.recarregar();
+    consulta.aplicarFiltros(filtrosDigitados());
   }
 
   function limpar() {
-    hash = processo = responsavel = categoria = '';
-    aplicados = {};
-    pagina = 1;
-    carga.recarregar();
-  }
-
-  function irParaPagina(nova) {
-    pagina = nova;
-    carga.recarregar();
+    rotulo = procedimento = hash = responsavel = categoria = lacre = coletaDe = coletaAte = '';
+    consulta.aplicarFiltros({});
   }
 </script>
 
@@ -73,12 +77,16 @@
 
 <div class="space-y-4">
   <Card titulo="Buscar no arquivo">
-    <form onsubmit={buscar} class="grid grid-cols-1 gap-4 md:grid-cols-2" novalidate>
-      <Input rotulo="Hash (SHA-256)" bind:value={hash} placeholder="64 caracteres hexadecimais" autocomplete="off" />
-      <Input rotulo="Processo" bind:value={processo} autocomplete="off" />
+    <form onsubmit={buscar} class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4" novalidate>
+      <Input rotulo="Rótulo (RE)" bind:value={rotulo} placeholder="RE-2026-0016 ou 0016" autocomplete="off" />
+      <Input rotulo="Processo/Procedimento" bind:value={procedimento} autocomplete="off" />
+      <Input rotulo="Hash (SHA-256)" bind:value={hash} maxlength={64} placeholder="64 caracteres hexadecimais" autocomplete="off" />
       <Input rotulo="Responsável" bind:value={responsavel} autocomplete="off" />
       <Select rotulo="Categoria" opcoes={opcoesCategoria} bind:value={categoria} placeholder="Todas" />
-      <div class="flex flex-wrap gap-2 md:col-span-2">
+      <Input rotulo="Lacre (número exato)" bind:value={lacre} autocomplete="off" />
+      <Input rotulo="Coleta de" type="date" bind:value={coletaDe} />
+      <Input rotulo="Coleta até" type="date" bind:value={coletaAte} />
+      <div class="flex flex-wrap gap-2 md:col-span-2 xl:col-span-4">
         <Button tipo="submit" icone="search">Buscar</Button>
         <Button variante="secundaria" onclick={limpar}>Limpar filtros</Button>
       </div>
@@ -86,18 +94,25 @@
   </Card>
 
   <Card titulo="Inventário armazenado" semPadding>
-    {#if carga.status === 'carregando'}
+    {#if primeiraCarga}
       <div class="p-3"><Skeleton linhas={5} /></div>
-    {:else if carga.status === 'erro'}
-      <div class="p-3"><ErrorState mensagem={carga.erro} ontentar={carga.recarregar} /></div>
-    {:else if carga.dados.itens.length === 0}
-      <div class="p-3"><EmptyState icone="archive" titulo="Nenhum vestígio armazenado encontrado" descricao="Ajuste os filtros ou limpe a busca." /></div>
+    {:else if consulta.status === 'erro'}
+      <div class="p-3"><ErrorState mensagem={consulta.erro} ontentar={consulta.recarregar} /></div>
+    {:else if consulta.itens.length === 0}
+      <div class="p-3">
+        <ListaVaziaComVinculo icone="archive" titulo="Nenhum vestígio armazenado encontrado" descricao="Ajuste os filtros ou limpe a busca." objeto="vestígios armazenados" {filtrado} />
+      </div>
     {:else}
-      <DataTable {colunas} linhas={carga.dados.itens} porPagina={Math.max(carga.dados.itens.length, 1)} alturaDaJanela={false} rotuloTabela="Vestígios armazenados" moldura={false}>
+      <DataTable
+        {colunas} linhas={consulta.itens} total={consulta.total} pagina={consulta.pagina} porPagina={consulta.limite}
+        aoMudarPagina={consulta.irParaPagina} ordenacao={consulta.ordenacao} aoOrdenar={consulta.ordenar}
+        rotuloTabela="Vestígios armazenados" moldura={false}
+      >
         {#snippet celula(v, coluna)}
-          {#if coluna.chave === 'rotuloRE'}<span class="font-mono text-xs">{v.rotuloRE}</span>{#if v.simulado}<span class="ml-2"><SimuladoBadge /></span>{/if}
+          {#if coluna.chave === 'rotuloRE'}<RotuloDoVestigio id={v.id} rotulo={v.rotuloRE} simulado={v.simulado} />
           {:else if coluna.chave === 'atributos'}
             {#if tipoEspecifico(v)}<span class="text-muted">{tipoEspecifico(v).rotulo}:</span> <span class="font-medium">{tipoEspecifico(v).valor}</span>{:else}<span class="text-muted">Nenhuma</span>{/if}
+          {:else if coluna.chave === 'procedimento'}<ProcedimentoNaCelula procedimento={procedimentoDoVestigio(v)} />
           {:else if coluna.chave === 'verificar'}<Button icone="shield-check" classe="w-full whitespace-nowrap" onclick={() => navegar(`/verificador/${v.id}`)}>Verificar</Button>
           {:else if coluna.chave === 'hashVestigio'}<HashDisplay hash={v.hashVestigio} />
           {:else if coluna.chave === 'anexo'}
@@ -105,13 +120,6 @@
           {:else}{v[coluna.chave]}{/if}
         {/snippet}
       </DataTable>
-      <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2 text-xs text-muted">
-        <span>Página {pagina} de {ultimaPagina}</span>
-        <div class="flex gap-2">
-          <Button tamanho="sm" variante="secundaria" desabilitado={pagina <= 1} onclick={() => irParaPagina(pagina - 1)}>Anterior</Button>
-          <Button tamanho="sm" variante="secundaria" desabilitado={pagina >= ultimaPagina} onclick={() => irParaPagina(pagina + 1)}>Próxima</Button>
-        </div>
-      </div>
     {/if}
   </Card>
 </div>

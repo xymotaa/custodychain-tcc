@@ -24,14 +24,18 @@ const TRANSICOES = Object.freeze({
   [E.RECEBIDO]: [E.EM_PERICIA, E.ARMAZENADO, E.EM_TRANSPORTE],
   [E.EM_PERICIA]: [E.PERICIADO],
   [E.PERICIADO]: [E.ARMAZENADO, E.EM_TRANSPORTE],
-  [E.CUSTODIA_COMPROMETIDA]: [E.ARMAZENADO, E.EM_TRANSPORTE],
+  // R-06: a perícia também começa em CustodiaComprometida (a marca `custodiaComprometida` permanece).
+  [E.CUSTODIA_COMPROMETIDA]: [E.ARMAZENADO, E.EM_TRANSPORTE, E.EM_PERICIA],
   [E.ARMAZENADO]: [E.DESCARTADO],
   [E.DESCARTADO]: [],
 });
 
-/** RN21 + S1: espelho de estadoAposRecebimento do chaincode (um teste de paridade compara as três implementações). */
-const estadoAposRecebimento = (estadoAnterior, lacreConfere) => (
-  estadoAnterior === E.CUSTODIA_COMPROMETIDA || !lacreConfere ? E.CUSTODIA_COMPROMETIDA : E.RECEBIDO
+/**
+ * RN21 + S1 + R-06: espelho de estadoAposRecebimento do chaincode (um teste de paridade compara as três implementações). Quem já tem a
+ * marca de não conformidade (`jaComprometida`) volta a CustodiaComprometida mesmo com o lacre conferido.
+ */
+const estadoAposRecebimento = (estadoAnterior, lacreConfere, jaComprometida = false) => (
+  jaComprometida || estadoAnterior === E.CUSTODIA_COMPROMETIDA || !lacreConfere ? E.CUSTODIA_COMPROMETIDA : E.RECEBIDO
 );
 
 /**

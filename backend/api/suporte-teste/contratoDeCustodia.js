@@ -7,6 +7,7 @@
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { anoUnico } = require('./anoUnico');
+const { listarProcessosPorId } = require('./processosDeTeste');
 
 const HASH = 'a'.repeat(64);
 const AGORA = new Date('2027-01-15T08:00:00.000Z');
@@ -32,7 +33,7 @@ function definirContratoDeCustodia({ test, criarAmbiente }) {
   };
 
   async function criarVestigio(unidade, criadorId) {
-    const [processo] = await unidade.vestigios.listarProcessos();
+    const [processo] = await listarProcessosPorId(unidade);
     const tipo = await unidade.vestigios.buscarTipoPorDescricao('Aparelho celular');
     const id = await unidade.vestigios.inserir({
       processoId: processo.id, tipoId: tipo.id, rotuloRE: `RE-${anoUnico()}-0001`, rotuloRC: 'RC-2027-001', descricao: 'Smartphone preto.',

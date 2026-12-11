@@ -1,0 +1,292 @@
+{
+  "_comentario": "Contrato único das consultas paginadas (SPEC docs/spec-revisao-rodrigo-09-12-2026.md, seção B). A API e o frontend comparam suas constantes com este arquivo em testes de paridade. Autoria: Lucas Barros Mota (2026).",
+  "versao": 1,
+  "paginacao": {
+    "paginaMinima": 1,
+    "paginaMaxima": 100000,
+    "limitePadrao": 20,
+    "limiteMinimo": 1,
+    "limiteMaximo": 100
+  },
+  "textoMaximo": 80,
+  "estados": [
+    "Reconhecido",
+    "Coletado",
+    "EmTransporte",
+    "Recebido",
+    "EmPericia",
+    "Periciado",
+    "Armazenado",
+    "CustodiaComprometida",
+    "Descartado"
+  ],
+  "rotulo": {
+    "padraoExato": "^RE-\\d{4}-\\d{4,}$",
+    "semDiferenciarMaiusculas": true
+  },
+  "vestigios": {
+    "ordenarPor": [
+      "cadastro",
+      "rotulo",
+      "estado",
+      "tipo",
+      "procedimento",
+      "coleta"
+    ],
+    "ordenarPorPadrao": "cadastro",
+    "direcao": [
+      "asc",
+      "desc"
+    ],
+    "direcaoPadrao": "asc",
+    "desempate": "v.id",
+    "parametros": [
+      "pagina",
+      "limite",
+      "ordenarPor",
+      "direcao",
+      "rotulo",
+      "procedimento",
+      "processoId",
+      "estado",
+      "categoria",
+      "hash",
+      "responsavel",
+      "lacre",
+      "coletaDe",
+      "coletaAte",
+      "custodiante",
+      "transitoPara",
+      "destinacao",
+      "comprometida"
+    ],
+    "custodiante": [
+      "eu"
+    ],
+    "transitoPara": [
+      "eu"
+    ],
+    "destinacao": [
+      "DETERMINADA",
+      "NENHUMA"
+    ],
+    "comprometida": [
+      "1"
+    ]
+  },
+  "arquivo": {
+    "ordenarPor": [
+      "cadastro",
+      "rotulo",
+      "tipo",
+      "procedimento",
+      "coleta"
+    ],
+    "parametros": [
+      "pagina",
+      "limite",
+      "ordenarPor",
+      "direcao",
+      "rotulo",
+      "procedimento",
+      "hash",
+      "responsavel",
+      "categoria",
+      "lacre",
+      "coletaDe",
+      "coletaAte"
+    ],
+    "ordenarPorPadrao": "cadastro",
+    "direcaoPadrao": "desc",
+    "estadoFixo": "Armazenado"
+  },
+  "movimentacoes": {
+    "parametros": [
+      "pagina",
+      "limite",
+      "rotulo"
+    ],
+    "tipos": [
+      "transferir",
+      "receber",
+      "recusar"
+    ],
+    "eventos": [
+      "REMESSA_CRIAR",
+      "REMESSA_RECEBER",
+      "REMESSA_RECUSAR"
+    ]
+  },
+  "processos": {
+    "parametros": [
+      "pagina",
+      "limite",
+      "texto",
+      "tipo"
+    ],
+    "tipos": [
+      "INQUERITO",
+      "PROCESSO",
+      "PIC",
+      "NOTICIA_DE_FATO"
+    ]
+  },
+  "usuarios": {
+    "parametros": [
+      "pagina",
+      "limite",
+      "texto",
+      "perfil",
+      "cargo",
+      "instituicao",
+      "situacao"
+    ],
+    "situacoes": [
+      "GERADO",
+      "ATIVO",
+      "REVOGADO"
+    ],
+    "cargos": [
+      "JUIZ",
+      "MINISTERIO_PUBLICO",
+      "ADVOGADO",
+      "DELEGADO"
+    ],
+    "instituicoes": [
+      "OAB",
+      "DPE"
+    ]
+  },
+  "meusVinculos": {
+    "situacoes": [
+      "VIGENTE",
+      "VENCIDO"
+    ]
+  },
+  "painel": {
+    "entidadeDeAuditoria": "painel",
+    "chaves": [
+      "porEstado",
+      "comprometidos",
+      "pendencias",
+      "procedimentosVisiveis"
+    ],
+    "pendencias": [
+      {
+        "perfil": "COLETOR",
+        "codigo": "COLETADOS_PARA_TRANSFERIR",
+        "rotulo": "Coletados para transferir",
+        "caminho": "/movimentacoes",
+        "filtros": {
+          "custodiante": "eu",
+          "estado": "Coletado"
+        }
+      },
+      {
+        "perfil": "CUSTODIA",
+        "codigo": "EM_TRANSITO_PARA_MIM",
+        "rotulo": "Em trânsito para você",
+        "caminho": "/recebimento",
+        "filtros": {
+          "transitoPara": "eu",
+          "estado": "EmTransporte"
+        }
+      },
+      {
+        "perfil": "CUSTODIA",
+        "codigo": "PRONTOS_PARA_ARMAZENAR",
+        "rotulo": "Prontos para armazenar",
+        "caminho": "/verificador",
+        "filtros": {
+          "custodiante": "eu",
+          "estado": "Recebido,Periciado"
+        }
+      },
+      {
+        "perfil": "CUSTODIA",
+        "codigo": "DESTINACOES_PARA_EXECUTAR",
+        "rotulo": "Destinações autorizadas para executar",
+        "caminho": "/destinacao",
+        "filtros": {
+          "custodiante": "eu",
+          "estado": "Armazenado",
+          "destinacao": "DETERMINADA"
+        }
+      },
+      {
+        "perfil": "CUSTODIA",
+        "codigo": "COLETADOS_PARA_TRANSFERIR",
+        "rotulo": "Coletados para transferir",
+        "caminho": "/movimentacoes",
+        "filtros": {
+          "custodiante": "eu",
+          "estado": "Coletado"
+        }
+      },
+      {
+        "perfil": "PERITO",
+        "codigo": "EM_TRANSITO_PARA_MIM",
+        "rotulo": "Em trânsito para você",
+        "caminho": "/recebimento",
+        "filtros": {
+          "transitoPara": "eu",
+          "estado": "EmTransporte"
+        }
+      },
+      {
+        "perfil": "PERITO",
+        "codigo": "AGUARDANDO_PERICIA",
+        "rotulo": "Aguardando perícia",
+        "caminho": "/pericia",
+        "filtros": {
+          "custodiante": "eu",
+          "estado": "Recebido,EmPericia,CustodiaComprometida"
+        }
+      },
+      {
+        "perfil": "PERITO",
+        "codigo": "PERICIADOS_PARA_DEVOLVER",
+        "rotulo": "Periciados para devolver",
+        "caminho": "/pericia",
+        "filtros": {
+          "custodiante": "eu",
+          "estado": "Periciado"
+        }
+      },
+      {
+        "perfil": "ADMIN",
+        "codigo": "CUSTODIA_COMPROMETIDA",
+        "rotulo": "Custódia comprometida",
+        "caminho": "/verificador",
+        "filtros": {
+          "estado": "CustodiaComprometida"
+        }
+      },
+      {
+        "perfil": "EXTERNO",
+        "codigo": "CUSTODIA_COMPROMETIDA",
+        "rotulo": "Custódia comprometida",
+        "caminho": "/verificador",
+        "filtros": {
+          "estado": "CustodiaComprometida"
+        }
+      },
+      {
+        "perfil": "EXTERNO_MP",
+        "codigo": "COLETADOS_PARA_TRANSFERIR",
+        "rotulo": "Coletados para transferir",
+        "caminho": "/movimentacoes",
+        "filtros": {
+          "custodiante": "eu",
+          "estado": "Coletado"
+        }
+      }
+    ]
+  },
+  "procedimento": {
+    "formato": "numero · tipo",
+    "separador": " · "
+  },
+  "notaDeImplementacao": "As pendências acima refletem as regras de hoje (T-02) e devem ser conferidas contra backend/api/src (pendenciasDoUsuario) e frontend/src/lib/policy.js antes de fixar; se houver diferença, a regra vigente no código vence e este arquivo é corrigido junto com os testes de paridade.",
+  "_notaMovimentacoes": "Em registro_ledger.evento a outbox grava VESTIGIO_REMESSA_CRIAR, VESTIGIO_REMESSA_RECEBER e VESTIGIO_REMESSA_RECUSAR (domain/tiposDeOperacao.js). Os nomes em movimentacoes.eventos são os da operação, sem o prefixo VESTIGIO_; quem consultar o ledger deve acrescentá-lo."
+}

@@ -6,14 +6,17 @@
 'use strict';
 
 const { prefixoDoRE } = require('../domain/rotulos');
-const { ETAPA_E_FASE_POR_ESTADO } = require('../domain/estadosDoVestigio');
+const { ETAPA_E_FASE_POR_ESTADO, ESTADOS_DO_VESTIGIO } = require('../domain/estadosDoVestigio');
 const { lerInstante, formatarInstante } = require('./instantes');
 const { condicaoDeVinculoVigente } = require('./repositorioDeVinculos');
 const { perfilParaFrontend } = require('../domain/perfis');
+const { montarContagem, montarPaginaDeIds } = require('./filtrosDeVestigio');
+const { contem } = require('./padraoLike');
 
 const COLUNAS_DO_VESTIGIO = `
   SELECT v.id, v.rotulo_evidencia AS rotuloRE, v.rotulo_conjunto AS rotuloRC, v.processo_id AS processoId,
-         t.descricao AS tipo, t.categoria, pr.nome_operacao AS pseudonimo, pr.tipo AS procedimentoTipo, v.descricao, l.numero AS lacre, l.situacao AS lacreSituacao,
+         t.descricao AS tipo, t.categoria, pr.numero AS procedimentoNumero, pr.nome_operacao AS procedimentoNome, pr.tipo AS procedimentoTipo,
+         v.custodia_comprometida AS custodiaComprometida, v.descricao, l.numero AS lacre, l.situacao AS lacreSituacao,
          lv.id AS lacreVigenteId, lv.numero AS lacreVigente, lv.situacao AS lacreVigenteSituacao,
          la.numero AS lacreAnteriorNumero, la.justificativa_rompimento AS lacreAnteriorJustificativa,
          lv.justificativa_rompimento AS lacreVigenteJustificativa, v.local_coleta AS localColeta, v.data_hora_coleta AS dataHoraColeta, v.estado, v.etapa_atual AS etapa, v.fase_atual AS fase,
@@ -23,7 +26,7 @@ const COLUNAS_DO_VESTIGIO = `
          a.nome_arquivo AS anexoNome, a.tamanho_bytes AS anexoTamanho, a.hash_sha256 AS anexoSha256,
          m.id AS remessaId, m.origem_id AS remessaOrigemId, m.destino_id AS remessaDestinoId,
          m.data_hora_saida AS remessaEm, m.estado_anterior AS remessaEstadoAnterior,
-         m.remessa_operation_id AS remessaOperationId, destino.did AS remessaDestinoDid,
+         m.remessa_operation_id AS remessaOperationId, destino.did AS remessaDestinoDid, destino.nome AS remessaDestinoNome, origem.nome AS remessaOrigemNome,
          d.id AS destinacaoId, d.tipo AS destinacaoTipo, d.situacao AS destinacaoSituacao, d.observacao AS destinacaoObservacao,
          d.solicitacao_operation_id AS destinacaoOperationId, d.solicitado_por_id AS destinacaoSolicitanteId,
          d.executado_em AS destinacaoExecutadaEm, ds.did AS destinacaoSolicitanteDid, da.did AS destinacaoAprovadorDid,
@@ -39,7 +42,7 @@ const COLUNAS_DO_VESTIGIO = `
          dx.nome AS destinacaoExecutorNome, dx.did AS destinacaoExecutorDid, dxp.codigo AS destinacaoExecutorPerfil,
          ar.nome_arquivo AS destinacaoReciboNome, ar.tamanho_bytes AS destinacaoReciboTamanho, ar.hash_sha256 AS destinacaoReciboSha256`;
 
-// FROM comum à listagem e à busca do arquivo (mesmas junções, para a contagem e a página não divergirem).
+// FROM das colunas completas do vestígio (SELECIONAR_VESTIGIO): usado só para as linhas já escolhidas pela página de ids (filtrosDeVestigio.js).
 // O anexo do CADASTRO ignora os de AUTORIZACAO (decisão da destinação) e os de RECIBO (encerramento), que entram em `destinacao`, e os de LAUDO (PDF do laudo).
 const JUNCOES_DO_VESTIGIO = `
     FROM vestigio v
@@ -52,6 +55,7 @@ const JUNCOES_DO_VESTIGIO = `
     LEFT JOIN interveniente resp ON resp.id = COALESCE(v.custodiante_atual_id, v.criador_id)
     LEFT JOIN movimentacao m ON m.id = (SELECT MAX(id) FROM movimentacao WHERE vestigio_id = v.id AND situacao = 'PENDENTE')
     LEFT JOIN interveniente destino ON destino.id = m.destino_id
+    LEFT JOIN interveniente origem ON origem.id = m.origem_id
     LEFT JOIN descarte d ON d.id = (SELECT MAX(id) FROM descarte WHERE vestigio_id = v.id AND situacao IN ('SOLICITADA','APROVADA','DETERMINADA','EXECUTADA'))
     LEFT JOIN anexo aa ON aa.id = d.autorizacao_anexo_id
     LEFT JOIN interveniente ds ON ds.id = d.solicitado_por_id
@@ -62,9 +66,6 @@ const JUNCOES_DO_VESTIGIO = `
     LEFT JOIN perfil dxp ON dxp.id = dx.perfil_id
     LEFT JOIN anexo ar ON ar.id = d.recibo_anexo_id`;
 const SELECIONAR_VESTIGIO = `${COLUNAS_DO_VESTIGIO}${JUNCOES_DO_VESTIGIO}`;
-
-/** Padrão LIKE "contém" com os curingas do texto digitado neutralizados ('|' é o caractere de escape). */
-const contem = (texto) => `%${texto.replace(/[|%_]/g, (c) => `|${c}`)}%`;
 
 const textoOuNulo = (valor) => (valor === null || valor === undefined ? null : String(valor));
 
@@ -108,8 +109,11 @@ const paraVestigio = (linha) => (linha ? {
     ? { nome: linha.anexoNome, tamanho: Number(linha.anexoTamanho), sha256: linha.anexoSha256 }
     : null,
   categoria: linha.categoria,
-  pseudonimo: linha.pseudonimo ?? null,
+  procedimentoNumero: linha.procedimentoNumero,
+  procedimentoNome: linha.procedimentoNome ?? null,
   procedimentoTipo: linha.procedimentoTipo,
+  // R-06: a marca "já teve não conformidade de lacre" nunca é removida (de 1 não volta a 0).
+  custodiaComprometida: Boolean(linha.custodiaComprometida),
   // Destinação já confirmada pelo ledger. Fluxo atual (DETERMINACAO): DETERMINADA (aguarda a Central) ou EXECUTADA. Fluxo antigo
   // (SOLICITACAO): SOLICITADA ou APROVADA. As linhas antigas seguem legíveis; os campos de cada fluxo que não se aplicam são null.
   destinacao: linha.destinacaoId === null || linha.destinacaoId === undefined ? null : {
@@ -152,23 +156,55 @@ const paraVestigio = (linha) => (linha ? {
     origemId: String(linha.remessaOrigemId),
     destinoId: String(linha.remessaDestinoId),
     destinoDid: linha.remessaDestinoDid,
+    origemNome: linha.remessaOrigemNome ?? null,
+    destinoNome: linha.remessaDestinoNome ?? null,
     em: lerInstante(linha.remessaEm),
     estadoAnterior: linha.remessaEstadoAnterior,
     remessaOperationId: linha.remessaOperationId,
   },
 } : null);
 
+const ORDENACAO_PADRAO = Object.freeze({ campo: 'cadastro', direcao: 'asc' });
+
+/** WHERE dos procedimentos: só os ATIVOS, por número ou nome da operação, tipo e vínculo vigente. */
+function condicoesDeProcessos({ texto, tipo, escopo }) {
+  const condicoes = ["situacao = 'ATIVO'"];
+  const valores = [];
+  if (texto) {
+    condicoes.push("(numero LIKE ? ESCAPE '|' OR nome_operacao LIKE ? ESCAPE '|')");
+    valores.push(contem(texto), contem(texto));
+  }
+  if (tipo) {
+    condicoes.push('tipo = ?');
+    valores.push(tipo);
+  }
+  if (escopo) {
+    const vinculo = condicaoDeVinculoVigente('processo.id', escopo);
+    condicoes.push(vinculo.sql);
+    valores.push(...vinculo.valores);
+  }
+  return { onde: ` WHERE ${condicoes.join(' AND ')}`, valores };
+}
+
 function criarRepositorioDeVestigios(executor) {
   return {
-    /** Procedimentos ativos; com `escopo` ({ intervenienteId, agora }), só os que o usuário tem vínculo vigente. */
-    async listarProcessos({ escopo } = {}) {
-      const vinculo = escopo ? condicaoDeVinculoVigente('processo.id', escopo) : null;
+    /**
+     * Procedimentos ativos, por número ou nome da operação (contém, sem diferenciar maiúsculas) e tipo, ordenados por número; com `escopo`
+     * ({ intervenienteId, agora }), só os que o usuário tem vínculo vigente. A contagem usa as mesmas condições da página.
+     */
+    async pesquisarProcessos({ texto = null, tipo = null, limite, deslocamento, escopo }) {
+      const { onde, valores } = condicoesDeProcessos({ texto, tipo, escopo });
       const [linhas] = await executor.query(
-        `SELECT id, COALESCE(nome_operacao, CONCAT('Processo ', id)) AS pseudonimo, tipo FROM processo
-          WHERE situacao = 'ATIVO'${vinculo ? ` AND ${vinculo.sql}` : ''} ORDER BY id`,
-        vinculo ? vinculo.valores : [],
+        `SELECT id, numero, nome_operacao AS nomeOperacao, tipo FROM processo${onde} ORDER BY numero, id LIMIT ? OFFSET ?`,
+        [...valores, limite, deslocamento],
       );
-      return linhas.map((linha) => ({ id: String(linha.id), pseudonimo: linha.pseudonimo, tipo: linha.tipo }));
+      return linhas.map((linha) => ({ id: String(linha.id), numero: linha.numero, tipo: linha.tipo, nomeOperacao: linha.nomeOperacao ?? null }));
+    },
+
+    async contarProcessos({ texto = null, tipo = null, escopo }) {
+      const { onde, valores } = condicoesDeProcessos({ texto, tipo, escopo });
+      const [[{ total }]] = await executor.query(`SELECT COUNT(*) AS total FROM processo${onde}`, valores);
+      return Number(total);
     },
 
     async buscarProcessoPorId(id) {
@@ -262,9 +298,12 @@ function criarRepositorioDeVestigios(executor) {
      */
     async projetarEstado({ id, estado, custodianteId, em }) {
       const { etapa, fase } = ETAPA_E_FASE_POR_ESTADO[estado];
+      // R-06: entrar em CustodiaComprometida acende a marca, e GREATEST impede que qualquer outro estado a apague (o trigger também impede).
       await executor.query(
-        'UPDATE vestigio SET estado = ?, etapa_atual = ?, fase_atual = ?, custodiante_atual_id = ?, atualizado_em = ? WHERE id = ?',
-        [estado, etapa, fase, custodianteId, em, id],
+        `UPDATE vestigio SET estado = ?, etapa_atual = ?, fase_atual = ?, custodiante_atual_id = ?, atualizado_em = ?,
+                custodia_comprometida = GREATEST(custodia_comprometida, ?)
+          WHERE id = ?`,
+        [estado, etapa, fase, custodianteId, em, estado === ESTADOS_DO_VESTIGIO.CUSTODIA_COMPROMETIDA ? 1 : 0, id],
       );
     },
 
@@ -291,57 +330,48 @@ function criarRepositorioDeVestigios(executor) {
       await executor.query("UPDATE vestigio SET ancoragem = 'FALHA' WHERE id = ? AND ancoragem = 'PENDENTE'", [id]);
     },
 
-    /** Todos os vestígios; com `escopo` ({ intervenienteId, agora }), só os de procedimentos com vínculo vigente do usuário. */
-    async listar({ escopo } = {}) {
+    /**
+     * Página de vestígios, em DUAS consultas: (1) os ids da página, só com as junções que filtros e ordenação exigem; (2) as colunas completas
+     * só desses ids, reordenadas aqui. `filtros` e `ordenacao` já vêm validados (ver filtrosDeVestigio.js); `escopo` ({ intervenienteId,
+     * agora }) limita aos procedimentos com vínculo vigente (RN22), dentro da página e da contagem.
+     */
+    async pesquisar({ filtros = {}, ordenacao = ORDENACAO_PADRAO, limite, deslocamento, escopo }) {
+      const pagina = montarPaginaDeIds(filtros, escopo, ordenacao);
+      const [idsDaPagina] = await executor.query(pagina.sql, [...pagina.valores, limite, deslocamento]);
+      if (idsDaPagina.length === 0) return [];
+      const [linhas] = await executor.query(`${SELECIONAR_VESTIGIO} WHERE v.id IN (?)`, [idsDaPagina.map((linha) => linha.id)]);
+      const porId = new Map(linhas.map((linha) => [String(linha.id), paraVestigio(linha)]));
+      // As colunas completas exigem o lacre do cadastro (JOIN): um vestígio sem lacre (só existe em dado montado fora do cadastro, como nos
+      // testes com MySQL real) fica fora da página em vez de virar `undefined` e derrubar a resposta com 500.
+      return idsDaPagina.map((linha) => porId.get(String(linha.id))).filter(Boolean);
+    },
+
+    /** Total de vestígios que os filtros (e o escopo) alcançam: as mesmas condições da página, com junções enxutas. */
+    async contar({ filtros = {}, escopo }) {
+      const contagem = montarContagem(filtros, escopo);
+      const [[{ total }]] = await executor.query(`SELECT COUNT(*) AS total ${contagem.sql}`, contagem.valores);
+      return Number(total);
+    },
+
+    /** `{ <estado>: n }` só dos estados presentes (o Painel preenche os ausentes com 0). */
+    async contarPorEstado({ escopo } = {}) {
       const vinculo = escopo ? condicaoDeVinculoVigente('v.processo_id', escopo) : null;
       const [linhas] = await executor.query(
-        `${SELECIONAR_VESTIGIO}${vinculo ? ` WHERE ${vinculo.sql}` : ''} ORDER BY v.id`, vinculo ? vinculo.valores : [],
+        `SELECT v.estado, COUNT(*) AS total FROM vestigio v${vinculo ? ` WHERE ${vinculo.sql}` : ''} GROUP BY v.estado`, vinculo ? vinculo.valores : [],
       );
-      return linhas.map(paraVestigio);
+      return Object.fromEntries(linhas.map((linha) => [linha.estado, Number(linha.total)]));
+    },
+
+    /** Quantos vestígios cada procedimento tem: `{ <processoId>: n }` (só os com ao menos um). */
+    async contarPorProcesso({ processoIds }) {
+      if (processoIds.length === 0) return {};
+      const [linhas] = await executor.query('SELECT processo_id AS processoId, COUNT(*) AS total FROM vestigio WHERE processo_id IN (?) GROUP BY processo_id', [processoIds]);
+      return Object.fromEntries(linhas.map((linha) => [String(linha.processoId), Number(linha.total)]));
     },
 
     async buscarPorId(id) {
       const [linhas] = await executor.query(`${SELECIONAR_VESTIGIO} WHERE v.id = ? LIMIT 1`, [id]);
       return paraVestigio(linhas[0]);
-    },
-
-    /**
-     * Inventário do que está ARMAZENADO (T-06). Filtros combináveis, todos com parâmetros ligados (nada concatenado):
-     * hash exato do vestígio ou de QUALQUER anexo dele (a busca por hash também respeita o escopo de vínculo); pseudônimo do processo e nome do responsável (contém,
-     * sem diferenciar caixa); categoria do tipo. Devolve a página e o total.
-     */
-    async buscarNoArquivo({ hash, processo, responsavel, categoria, limite, deslocamento, escopo }) {
-      const condicoes = ["v.estado = 'Armazenado'"];
-      const valores = [];
-      if (hash) {
-        condicoes.push('(v.hash_sha256 = ? OR EXISTS (SELECT 1 FROM anexo ax WHERE ax.vestigio_id = v.id AND ax.hash_sha256 = ?))');
-        valores.push(hash, hash);
-      }
-      if (processo) {
-        // Só o PSEUDÔNIMO: o número real do processo não sai por nenhuma tela e a busca por ele viraria um oráculo.
-        condicoes.push("pr.nome_operacao LIKE ? ESCAPE '|'");
-        valores.push(contem(processo));
-      }
-      if (responsavel) {
-        condicoes.push("resp.nome LIKE ? ESCAPE '|'");
-        valores.push(contem(responsavel));
-      }
-      if (categoria) {
-        condicoes.push('t.categoria = ?');
-        valores.push(categoria);
-      }
-      if (escopo) {
-        // Quem é sujeito a vínculo só vê o arquivo dos procedimentos vinculados: o filtro entra na contagem e na página.
-        const vinculo = condicaoDeVinculoVigente('v.processo_id', escopo);
-        condicoes.push(vinculo.sql);
-        valores.push(...vinculo.valores);
-      }
-      const onde = ` WHERE ${condicoes.join(' AND ')}`;
-      const [[{ total }]] = await executor.query(`SELECT COUNT(*) AS total${JUNCOES_DO_VESTIGIO}${onde}`, valores);
-      const [linhas] = await executor.query(
-        `${SELECIONAR_VESTIGIO}${onde} ORDER BY v.id DESC LIMIT ? OFFSET ?`, [...valores, limite, deslocamento],
-      );
-      return { total: Number(total), itens: linhas.map(paraVestigio) };
     },
 
     /** Categorias de tipo de vestígio (filtro do arquivo): código estável e rótulo da tela. */

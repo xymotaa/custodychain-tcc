@@ -5,7 +5,7 @@
 // Sem DOM, armazenamento ou sessão: quem chama fornece ator e instante.
 import { ESTADOS, transitar, estadoAposRecusa, estadoAposRecebimento, ehEntradaInicial } from '../domain/estados.js';
 import {
-  dadosAncoraveis, gerarRotulos, exigirAprovadorDistinto, lacresConferem, TIPOS_DE_DESTINACAO, CATEGORIA_DO_TIPO, MOTIVOS_DE_RECUSA,
+  dadosAncoraveis, gerarRotulos, exigirAprovadorDistinto, lacresConferem, TIPOS_DE_DESTINACAO, MOTIVOS_DE_RECUSA,
   TIPO_DE_DESTINACAO_QUE_EXIGE_OBSERVACAO, ROTULO_DO_MOTIVO_DE_RECUSA, LIMITE_DO_DETALHAMENTO_DA_RECUSA,
 } from '../domain/vestigio.js';
 import { sha256DeObjeto, sha256Hex } from '../crypto/hash.js';
@@ -77,8 +77,26 @@ export const processoVisivel = (base, ator, processoId, em) => !sujeitoAVinculo(
 
 export const tipoDoProcedimento = (base, processoId) => base.db.processos.find((p) => p.id === processoId)?.tipo ?? null;
 
-/** O vestígio com `procedimentoTipo`, como a API o devolve. */
-export const comProcedimento = (base, vestigio) => ({ ...vestigio, procedimentoTipo: tipoDoProcedimento(base, vestigio.processoId) });
+const nomeDoUsuario = (base, id) => base.db.usuarios.find((u) => u.id === id)?.nome ?? null;
+
+/**
+ * O vestígio como a API o devolve: com o procedimento (número, nome e tipo), o nome do responsável, a marca persistente de
+ * não conformidade e os nomes da remessa em trânsito (os nomes vêm do servidor; a tela não resolve ids).
+ */
+export function paraRespostaDoVestigio(base, vestigio) {
+  const procedimento = base.db.processos.find((p) => p.id === vestigio.processoId);
+  return {
+    ...vestigio,
+    procedimentoNumero: procedimento?.numero ?? null,
+    procedimentoNome: procedimento?.nomeOperacao ?? null,
+    procedimentoTipo: procedimento?.tipo ?? null,
+    responsavelNome: nomeDoUsuario(base, vestigio.responsavelId),
+    custodiaComprometida: vestigio.custodiaComprometida === true,
+    transferencia: vestigio.transferencia
+      ? { ...vestigio.transferencia, origemNome: nomeDoUsuario(base, vestigio.transferencia.origemId), destinoNome: nomeDoUsuario(base, vestigio.transferencia.destinoId) }
+      : null,
+  };
+}
 
 /** Vestígio visível ao ator; fora do vínculo a resposta é a mesma do inexistente (como a API). */
 export function obterVisivel(base, vestigioId, ator, em) {
@@ -150,7 +168,7 @@ export async function criarVestigio(base, entrada, ator, em) {
     id: `v-${String(base.db.vestigios.length + 1).padStart(3, '0')}`,
     ...rotulos, processoId, tipo: tipo.trim(), descricao: descricao.trim(), lacre: lacre.trim().toUpperCase(), lacreVigente: lacre.trim().toUpperCase(), lacreRompido: false, anexo, atributos,
     localColeta: localColeta.trim(), dataHoraColeta: new Date(dataHoraColeta).toISOString(),
-    estado: ESTADOS.RECONHECIDO, responsavelId: ator.id, transferencia: null,
+    estado: ESTADOS.RECONHECIDO, responsavelId: ator.id, transferencia: null, custodiaComprometida: false,
     criadoPor: ator.id, criadoEm: em, simulado: true,
   };
   const hashCalculado = await hashDoVestigio(vestigio);
@@ -192,7 +210,7 @@ const comandos = {
     const lacreConfere = lacresConferem(lacreVigenteDe(vestigio), lacreInformado);
     exigir(lacreConfere || !ehEntradaInicial(transferencia.estadoAnterior),
       'O lacre não confere com o registrado. Na chegada inicial o recebimento não pode prosseguir: recuse a remessa.');
-    const novoEstado = transitar(vestigio.estado, estadoAposRecebimento(transferencia.estadoAnterior, lacreConfere));
+    const novoEstado = transitar(vestigio.estado, estadoAposRecebimento(transferencia.estadoAnterior, lacreConfere, vestigio.custodiaComprometida === true));
     const detalhes = { origemId: transferencia.origemId, lacreConferido: lacreConfere, ...(transporte ? { transporte: chegadaNormalizada(transporte) } : {}) };
     // RN21: divergência fica registrada e não é revertida silenciosamente.
     if (!lacreConfere) Object.assign(detalhes, { lacreEsperado: lacreVigenteDe(vestigio), lacreInformado: lacreInformado.trim() });
@@ -350,6 +368,8 @@ export async function aplicarEvento(base, { vestigioId, tipo, ...parametros }, a
   const de = vestigio.estado;
   const resultado = await comando(base, vestigio, ator, parametros, em);
 
+  // R-06: a marca de não conformidade nunca é removida (mesma regra do chaincode).
+  if (de === ESTADOS.CUSTODIA_COMPROMETIDA || resultado.novoEstado === ESTADOS.CUSTODIA_COMPROMETIDA) vestigio.custodiaComprometida = true;
   vestigio.estado = resultado.novoEstado;
   if ('responsavelId' in resultado) vestigio.responsavelId = resultado.responsavelId;
   if ('transferencia' in resultado) vestigio.transferencia = resultado.transferencia;
@@ -386,39 +406,6 @@ export async function verificar(base, vestigioId) {
     hashRegistrado: ancorado.hashVestigio, hashRecalculado, eventos: resultadoEventos,
     ancoradoEm: ancorado.ancoradoEm, txId: ancorado.txId,
   };
-}
-
-const incluiTexto = (texto, trecho) => String(texto ?? '').toLowerCase().includes(trecho.trim().toLowerCase());
-
-/**
- * T-06 simulada: inventário do que está Armazenado, com os mesmos filtros e o mesmo formato da API (hash do vestígio ou
- * do anexo exato; processo e responsável "contém"; categoria). Cada item é rotulado como simulado.
- */
-export async function consultarArquivo(base, filtros, ator) {
-  exigirAcao(ator, 'consultarArquivo');
-  const { hash = '', processo = '', responsavel = '', categoria = '', pagina = 1, limite = 20 } = filtros ?? {};
-  const armazenados = base.db.vestigios.filter((v) => v.estado === ESTADOS.ARMAZENADO && processoVisivel(base, ator, v.processoId, new Date().toISOString()));
-  const itens = [];
-  for (const v of armazenados) {
-    const nomeDoProcesso = base.db.processos.find((p) => p.id === v.processoId)?.pseudonimo ?? '';
-    const nomeDoResponsavel = base.db.usuarios.find((u) => u.id === v.responsavelId)?.nome ?? '';
-    const hashDoVestigioAtual = hash ? await hashDoVestigio(v) : null;
-    const casa = (!hash || hash === hashDoVestigioAtual || hash === v.anexo?.sha256)
-      && (!processo || incluiTexto(nomeDoProcesso, processo))
-      && (!responsavel || incluiTexto(nomeDoResponsavel, responsavel))
-      && (!categoria || CATEGORIA_DO_TIPO[v.tipo] === categoria);
-    if (casa) {
-      itens.push({
-        id: v.id, rotuloRE: v.rotuloRE, rotuloRC: v.rotuloRC, tipo: v.tipo, categoria: CATEGORIA_DO_TIPO[v.tipo] ?? null,
-        processoId: v.processoId, pseudonimo: nomeDoProcesso, descricao: v.descricao, atributos: v.atributos ?? null, estado: v.estado,
-        responsavelId: v.responsavelId, responsavelNome: nomeDoResponsavel, hashVestigio: base.ledger[v.id].hashVestigio,
-        anexo: v.anexo, simulado: true,
-      });
-    }
-  }
-  itens.reverse();
-  const categorias = Object.entries(CATEGORIA_DO_TIPO).map(([rotulo, codigo]) => ({ codigo, rotulo })).sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR'));
-  return { itens: itens.slice((pagina - 1) * limite, pagina * limite), total: itens.length, pagina, limite, categorias };
 }
 
 /** DP-7: versões do laudo (a mais nova é a vigente). Só quem verifica lê; o mock guarda só os metadados do PDF (`arquivo`), como a API. */

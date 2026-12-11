@@ -10,7 +10,6 @@
   import { USUARIOS_SEED, SENHA_DEMO } from '../lib/data/seeds.js';
   import { ROTULO_PERFIL } from '../lib/policy.js';
   import { navegar } from '../lib/router.js';
-  import ilustracao from '../assets/login-ilustracao.svg';
 
   let usuario = $state('');
   let senha = $state('');
@@ -38,22 +37,17 @@
   }
 </script>
 
-<div class="flex min-h-screen flex-col">
+<div class="flex min-h-screen flex-col bg-bg">
   {#if ehSimulado}<SimulatedBanner />{/if}
 
-  <div class="grid flex-1 md:grid-cols-2">
-    <aside class="hidden items-center justify-center bg-primary p-10 md:flex">
-      <img src={ilustracao} alt="" class="h-auto max-h-[60vh] w-full max-w-md" />
-    </aside>
+  <div class="flex justify-end px-3 py-1"><ThemeToggle /></div>
 
-    <section class="flex flex-col">
-      <div class="flex justify-end px-3 py-1"><ThemeToggle /></div>
-      <div class="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-5 px-5 pb-10">
-        <div>
-          <h2 class="text-xl font-semibold text-text">Entrar</h2>
-        </div>
+  <main class="flex flex-1 items-center justify-center px-5 pb-10">
+    <div class="flex w-full max-w-2xl flex-col gap-5">
+      <section class="rounded border border-border bg-surface flex min-h-[30rem] flex-col justify-center px-6 py-16">
+        <h2 class="mb-8 text-2xl font-semibold text-text">Entrar</h2>
 
-        <form onsubmit={entrar} class="space-y-4">
+        <form onsubmit={entrar} class="space-y-6">
           <Input rotulo="Usuário" bind:value={usuario} autocomplete="username" obrigatorio />
           <Input rotulo="Senha" type="password" bind:value={senha} autocomplete="current-password" obrigatorio />
           {#if erro}
@@ -61,6 +55,7 @@
           {/if}
           <Button tipo="submit" {carregando} classe="w-full">Entrar</Button>
         </form>
+      </section>
 
     {#if ehSimulado}
       <Card titulo="Contas de demonstração">
@@ -80,7 +75,6 @@
         </ul>
       </Card>
     {/if}
-      </div>
-    </section>
-  </div>
+    </div>
+  </main>
 </div>

@@ -7,6 +7,8 @@
   import ConfirmDialog from './ConfirmDialog.svelte';
   import Button from './Button.svelte';
   import Select from './Select.svelte';
+  import SeletorDeProcedimento from './SeletorDeProcedimento.svelte';
+  import ProcedimentoNaCelula from './ProcedimentoNaCelula.svelte';
   import Input from './Input.svelte';
   import FileInput from './FileInput.svelte';
   import HashDisplay from './HashDisplay.svelte';
@@ -15,10 +17,9 @@
   import EmptyState from './EmptyState.svelte';
   import SimuladoBadge from './SimuladoBadge.svelte';
   import { avisar } from './toast.js';
-  import { listarVinculos, concederVinculo, revogarVinculo, listarProcessos, ehSimulado } from '../data/index.js';
+  import { listarVinculos, concederVinculo, revogarVinculo, ehSimulado } from '../data/index.js';
   import { sha256DeArquivo } from '../crypto/hash.js';
-  import { ROTULO_PROCEDIMENTO } from '../policy.js';
-  import { formatarDataHora, instanteLocalAgora, paraIsoUtc } from '../format.js';
+  import { formatarDataHora, instanteLocalAgora, paraIsoUtc, rotuloDoProcedimento } from '../format.js';
   import { TIPOS_DE_DOCUMENTO_DO_VINCULO, ROTULO_DO_DOCUMENTO_DO_VINCULO, ROTULO_DA_SITUACAO_DO_VINCULO } from '../domain/vinculo.js';
 
   let { aberto = $bindable(false), usuario } = $props();
@@ -28,7 +29,6 @@
   let status = $state('carregando'); // 'carregando' | 'pronto' | 'erro'
   let erroDaLista = $state('');
   let vinculos = $state([]);
-  let processos = $state([]);
 
   let processoId = $state('');
   let tipoDocumento = $state('');
@@ -44,15 +44,13 @@
   let revogarAberto = $state(false);
   let revogando = $state(false);
 
-  // Só os procedimentos ainda sem vínculo não revogado aparecem para conceder (o vencido pode ser renovado).
-  const opcoesProcesso = $derived(processos
-    .filter((p) => !vinculos.some((v) => v.processoId === p.id && v.situacao === 'VIGENTE'))
-    .map((p) => ({ valor: p.id, rotulo: p.tipo ? `${p.pseudonimo} (${ROTULO_PROCEDIMENTO[p.tipo]})` : p.pseudonimo })));
+  // Já há vínculo vigente: não se concede de novo (o vencido pode ser renovado).
+  const jaVinculado = (procedimentoId) => vinculos.some((v) => v.processoId === procedimentoId && v.situacao === 'VIGENTE');
 
   async function carregar() {
     status = 'carregando';
     try {
-      [vinculos, processos] = await Promise.all([listarVinculos(usuario.id), listarProcessos()]);
+      vinculos = await listarVinculos(usuario.id);
       status = 'pronto';
     } catch (e) {
       erroDaLista = e.message;
@@ -85,6 +83,7 @@
     evento.preventDefault();
     const validade = validaAte ? paraIsoUtc(validaAte) : '';
     if (!processoId) erro = 'Selecione o procedimento.';
+    else if (jaVinculado(processoId)) erro = 'O usuário já tem vínculo vigente com este procedimento.';
     else if (!tipoDocumento) erro = 'Selecione o tipo do documento.';
     else if (!documento) erro = 'Anexe o documento que justifica o vínculo.';
     else if (validaAte && (!validade || new Date(validade).getTime() <= Date.now())) erro = 'A validade deve estar no futuro.';
@@ -137,7 +136,7 @@
         {#each vinculos as vinculo (vinculo.id)}
           <li class="flex flex-wrap items-start justify-between gap-3 px-3 py-2 text-sm">
             <div class="min-w-0">
-              <p class="font-medium text-text">{vinculo.pseudonimo} <span class="text-muted">({ROTULO_PROCEDIMENTO[vinculo.procedimentoTipo]})</span></p>
+              <p class="font-medium text-text"><ProcedimentoNaCelula procedimento={{ numero: vinculo.procedimentoNumero, tipo: vinculo.procedimentoTipo, nomeOperacao: vinculo.procedimentoNome }} /></p>
               <p class="break-words text-xs text-muted">
                 {ROTULO_DO_DOCUMENTO_DO_VINCULO[vinculo.documento.tipo]}{#if vinculo.documento.numero} nº {vinculo.documento.numero}{/if} · {vinculo.documento.nome}
               </p>
@@ -158,7 +157,7 @@
     {#if status === 'pronto'}
       <form id="form-vinculo" onsubmit={conceder} class="space-y-3 border-t border-border pt-3" novalidate>
         <h3 class="text-sm font-semibold text-text">Conceder vínculo</h3>
-        <Select rotulo="Procedimento" opcoes={opcoesProcesso} bind:value={processoId} obrigatorio />
+        <SeletorDeProcedimento rotulo="Processo/Procedimento" bind:value={processoId} obrigatorio />
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Select rotulo="Tipo do documento" opcoes={opcoesDocumento} bind:value={tipoDocumento} obrigatorio />
           <Input rotulo="Número do documento (opcional)" bind:value={numeroDocumento} maxlength={60} autocomplete="off" />
@@ -180,7 +179,7 @@
 <ConfirmDialog
   bind:aberto={revogarAberto}
   titulo="Revogar vínculo"
-  mensagem={`${usuario?.nome ?? 'O usuário'} deixará de ver ${alvoDaRevogacao?.pseudonimo ?? 'o procedimento'} e os vestígios dele. Nada é apagado: a revogação fica registrada na trilha de auditoria.`}
+  mensagem={`${usuario?.nome ?? 'O usuário'} deixará de ver ${alvoDaRevogacao ? rotuloDoProcedimento({ numero: alvoDaRevogacao.procedimentoNumero, tipo: alvoDaRevogacao.procedimentoTipo }) : 'o procedimento'} e os vestígios dele. Nada é apagado: a revogação fica registrada na trilha de auditoria.`}
   rotuloConfirmar="Revogar"
   perigo
   carregando={revogando}
