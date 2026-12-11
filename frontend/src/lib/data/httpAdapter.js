@@ -185,6 +185,14 @@ const doVestigio = (id) => `/vestigios/${encodeURIComponent(id)}`;
 /** Procedimentos no escopo do usuário, por número ou nome da operação. -> { processos: [{ id, numero, tipo, nomeOperacao }], total, pagina, limite } */
 export const pesquisarProcessos = (filtros) => consultar('/processos', CONSULTAS.processos.parametros, filtros);
 
+/**
+ * R-08: cria ou reaproveita o procedimento pelo número (só no envio da T-03). 201 criado, 200 reaproveitado; os erros (403
+ * PROCEDIMENTO_SEM_VINCULO, 409 PROCEDIMENTO_TIPO_DIVERGENTE/PROCEDIMENTO_INATIVO) chegam com o código. -> { processo, criado, avisos }
+ */
+export const garantirProcedimento = ({ numero, tipo, nomeOperacao }) => chamar('POST', '/processos', {
+  numero, tipo, ...(nomeOperacao?.trim() ? { nomeOperacao: nomeOperacao.trim() } : {}),
+});
+
 /** Página de vestígios (filtros e ordenação no servidor). -> { vestigios, total, pagina, limite } */
 export const pesquisarVestigios = (filtros) => consultar('/vestigios', CONSULTAS.vestigios.parametros, filtros);
 

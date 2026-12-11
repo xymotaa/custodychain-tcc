@@ -59,6 +59,9 @@ Contrato único: `backend/contracts/regras-de-cargo.json` (`cargosPorPerfil`, `c
 | Recusa com ao menos 1 dos 8 motivos; justificativas com tamanho mínimo | o ledger só recebe o **hash**; o texto fica no banco |
 | `lacreConfere` calculado corretamente | a API calcula (D8) e o ledger confia no booleano |
 | Instituição (OAB ou DPE) | não muda nenhuma regra do ledger |
+| **R-08 (11/12/2026): criação do procedimento pelo número** no cadastro do vestígio (`POST /api/processos`, cria ou reaproveita), com a normalização do número (NFC, maiúsculas, espaços; forma canônica CNJ com 20 dígitos; dígito verificador CNJ só como aviso; número livre de 3 a 40 caracteres) e o tipo imutável | o procedimento existe só no MySQL (RN15): o ativo não tem processo no ledger; o `hashVestigio` continua usando o id do procedimento, sem mudança no recorte do hash |
+| **R-08: vínculo de criação** (quem é sujeito a vínculo e cria um procedimento ganha, na mesma transação, o vínculo vigente com o termo `TERMO_DE_REGISTRO_DE_PROCEDIMENTO` gravado no armazém por sha256; `concedido_por_id = interveniente_id`, `documento_tipo = 'OUTRO'`) | vínculo e termo são dados só do MySQL e do armazém, como os demais vínculos (RN22) |
+| **R-08: recusa sem vínculo** (número já registrado e o sujeito a vínculo sem vínculo vigente: 403 `PROCEDIMENTO_SEM_VINCULO`, sem revelar tipo, nome nem id, com `CONSULTA_EXTERNA_NEGADA` na trilha; nunca vínculo automático sobre procedimento existente) | depende do vínculo, que só existe no MySQL |
 
 ## C. Candidatos a entrar no mesmo deploy (precisam de decisão ou de hash novo)
 

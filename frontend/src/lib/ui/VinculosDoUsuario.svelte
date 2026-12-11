@@ -137,6 +137,9 @@
           <li class="flex flex-wrap items-start justify-between gap-3 px-3 py-2 text-sm">
             <div class="min-w-0">
               <p class="font-medium text-text"><ProcedimentoNaCelula procedimento={{ numero: vinculo.procedimentoNumero, tipo: vinculo.procedimentoTipo, nomeOperacao: vinculo.procedimentoNome }} /></p>
+              {#if vinculo.criadoPeloTitular}
+                <p class="text-xs font-medium text-text">Vínculo de criação (registrado pelo próprio usuário)</p>
+              {/if}
               <p class="break-words text-xs text-muted">
                 {ROTULO_DO_DOCUMENTO_DO_VINCULO[vinculo.documento.tipo]}{#if vinculo.documento.numero} nº {vinculo.documento.numero}{/if} · {vinculo.documento.nome}
               </p>

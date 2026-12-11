@@ -5,7 +5,7 @@ import { ler, gravar } from './armazenamento.js';
 import { construirSeeds } from './seeds.js';
 import {
   aplicarEvento, conferirLacreDaRemessa, criarVestigio, verificar, adulterarNoBanco, listarLaudosDoVestigio, reunirPartesDoComprovante,
-  processoVisivel, obterVisivel, paraRespostaDoVestigio,
+  processoVisivel, obterVisivel, paraRespostaDoVestigio, garantirProcedimento as garantirProcedimentoNaBase,
 } from './mockCore.js';
 import {
   pesquisarVestigiosDaBase, consultarArquivoDaBase, obterPainelDaBase, pesquisarProcessosDaBase, pesquisarUsuariosDaBase, listarMovimentacoesDaBase,
@@ -74,6 +74,9 @@ export const pesquisarUsuarios = (filtros) => comBase((b) => pesquisarUsuariosDa
 export const listarMeusVinculos = () => comBase((b) => listarMeusVinculosDaBase(b, usuarioLogado(), agora()));
 
 export const obterVestigio = (id) => comBase((b) => paraRespostaDoVestigio(b, obterVisivel(b, id, usuarioLogado(), agora())));
+
+/** R-08: cria ou reaproveita o procedimento pelo número (mesma semântica de POST /api/processos). */
+export const garantirProcedimento = (entrada) => comBase((b) => garantirProcedimentoNaBase(b, viaRede(entrada ?? {}), usuarioLogado(), agora()));
 
 export const cadastrarVestigio = (entrada) => comBase((b) => criarVestigio(b, viaRede(entrada), usuarioLogado(), agora()));
 
@@ -174,6 +177,7 @@ const paraVinculoDaTela = (b, vinculo, instante) => {
     id: vinculo.id, processoId: vinculo.processoId, procedimentoNumero: processo.numero, procedimentoNome: processo.nomeOperacao, procedimentoTipo: processo.tipo, documento: vinculo.documento,
     validaAte: vinculo.validaAte, situacao: vinculo.validaAte && Date.parse(vinculo.validaAte) <= Date.parse(instante) ? 'VENCIDO' : 'VIGENTE',
     concedidoEm: vinculo.concedidoEm, concedidoPorNome: b.db.usuarios.find((u) => u.id === vinculo.concedidoPorId)?.nome ?? null,
+    criadoPeloTitular: vinculo.concedidoPorId === vinculo.usuarioId,
   };
 };
 

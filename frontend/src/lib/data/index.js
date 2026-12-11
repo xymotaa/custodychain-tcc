@@ -11,6 +11,9 @@
 //   obterPainel()                      -> { porEstado, comprometidos, pendencias: [{ codigo, rotulo, quantidade, caminho }], procedimentosVisiveis }
 //   listarMovimentacoes({ pagina, limite, rotulo }) -> { movimentacoes, total, pagina, limite }: remessas (transferir | receber | recusar) com nomes resolvidos
 //   pesquisarProcessos({ texto, tipo, pagina, limite }) -> { processos: [{ id, numero, tipo, nomeOperacao }], total, pagina, limite }
+//   garantirProcedimento({ numero, tipo, nomeOperacao }) -> { processo: { id, numero, tipo, nomeOperacao }, criado, avisos } (R-08): cria ou
+//                                      reaproveita pelo número (T-03, só no envio); quem é sujeito a vínculo e cria ganha o vínculo de criação;
+//                                      erros com `codigo` (PROCEDIMENTO_SEM_VINCULO, PROCEDIMENTO_TIPO_DIVERGENTE, PROCEDIMENTO_INATIVO)
 //   pesquisarUsuarios({ texto, perfil, cargo, instituicao, situacao, pagina, limite }) -> { usuarios, total, pagina, limite } (só o administrador)
 //   listarMeusVinculos()               -> { sujeitoAVinculo, vinculos: [{ processo, validaAte, situacao: VIGENTE | VENCIDO, vestigios }] } (R-07)
 //   cadastrarVestigio({ processoId, tipo, descricao, lacre, anexo, arquivoAnexo, hashVestigio, atributos })
@@ -36,7 +39,7 @@
 //   criarUsuario({ nome, login, senha, perfil, cargo, instituicao, matricula })
 //                                      `cargo`: Órgão externo = JUIZ | MINISTERIO_PUBLICO | ADVOGADO (obrigatório); Agente coletor = DELEGADO (opcional);
 //                                      `instituicao` (OAB | DPE) só para ADVOGADO; `matricula` opcional
-//   listarVinculos(usuarioId) / concederVinculo({ usuarioId, processoId, documento, arquivoDocumento, validaAte }) /
+//   listarVinculos(usuarioId) (cada vínculo traz `criadoPeloTitular`: o de criação, R-08) / concederVinculo({ usuarioId, processoId, documento, arquivoDocumento, validaAte }) /
 //   revogarVinculo({ usuarioId, vinculoId })   (só o administrador; quem é sujeito a vínculo só vê os procedimentos vinculados)
 //   (procedimento: tipo INQUERITO | PROCESSO | PIC | NOTICIA_DE_FATO; identificado por "número · tipo", ver rotuloDoProcedimento em lib/format.js)
 //   recusar (T-04)                     { motivos: [...], detalhamento? }; a execução da destinação (T-07) leva o encerramento (documento, local, data e hora, recibo)
@@ -50,7 +53,7 @@ import * as http from './httpAdapter.js';
 
 export const MODO_DADOS = import.meta.env?.VITE_DATA_MODE === 'api' ? 'api' : 'mock';
 
-const CONTRATO = ['login', 'logout', 'pesquisarVestigios', 'obterPainel', 'listarMovimentacoes', 'pesquisarProcessos', 'pesquisarUsuarios',
+const CONTRATO = ['login', 'logout', 'pesquisarVestigios', 'obterPainel', 'listarMovimentacoes', 'pesquisarProcessos', 'garantirProcedimento', 'pesquisarUsuarios',
   'listarMeusVinculos', 'obterVestigio', 'cadastrarVestigio',
   'registrarEvento', 'listarDestinatarios', 'consultarArquivo', 'linhaDoTempo', 'verificarIntegridade', 'criarUsuario',
   'listarLaudos', 'relatorioDoProcesso', 'comprovanteDoVestigio', 'conferirLacre', 'listarVinculos', 'concederVinculo', 'revogarVinculo'];
@@ -66,7 +69,7 @@ for (const operacao of CONTRATO) {
 export const ehSimulado = MODO_DADOS === 'mock';
 
 export const {
-  login, logout, pesquisarVestigios, obterPainel, listarMovimentacoes, pesquisarProcessos, pesquisarUsuarios, listarMeusVinculos, obterVestigio, cadastrarVestigio,
+  login, logout, pesquisarVestigios, obterPainel, listarMovimentacoes, pesquisarProcessos, garantirProcedimento, pesquisarUsuarios, listarMeusVinculos, obterVestigio, cadastrarVestigio,
   registrarEvento, listarDestinatarios, consultarArquivo, linhaDoTempo, verificarIntegridade, criarUsuario, listarLaudos,
   relatorioDoProcesso, comprovanteDoVestigio, conferirLacre, listarVinculos, concederVinculo, revogarVinculo,
 } = adaptador;

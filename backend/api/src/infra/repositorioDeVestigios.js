@@ -212,6 +212,29 @@ function criarRepositorioDeVestigios(executor) {
       return linhas.length > 0 ? { id: String(linhas[0].id) } : null;
     },
 
+    /**
+     * R-08: o procedimento (de qualquer situação) cujo número é um dos informados (formas básica e canônica CNJ), ou null. A comparação
+     * segue a collation da coluna (sem diferenciar maiúsculas), como o UNIQUE uq_processo_numero.
+     */
+    async buscarProcessoPorNumeros(numeros) {
+      if (numeros.length === 0) return null;
+      const [linhas] = await executor.query(
+        'SELECT id, numero, tipo, nome_operacao AS nomeOperacao, situacao FROM processo WHERE numero IN (?) ORDER BY id LIMIT 1', [numeros],
+      );
+      const [linha] = linhas;
+      return linha
+        ? { id: String(linha.id), numero: linha.numero, tipo: linha.tipo, nomeOperacao: linha.nomeOperacao ?? null, situacao: linha.situacao }
+        : null;
+    },
+
+    /** R-08: grava o procedimento ATIVO. Lança ER_DUP_ENTRY (uq_processo_numero) se o número já existe. Devolve o id. */
+    async inserirProcesso({ numero, tipo, nomeOperacao = null }) {
+      const [resultado] = await executor.query(
+        "INSERT INTO processo (numero, tipo, nome_operacao, situacao) VALUES (?, ?, ?, 'ATIVO')", [numero, tipo, nomeOperacao],
+      );
+      return String(resultado.insertId);
+    },
+
     async buscarTipoPorDescricao(descricao) {
       const [linhas] = await executor.query('SELECT id, descricao, categoria FROM tipo_vestigio WHERE descricao = ? LIMIT 1', [descricao]);
       return linhas[0] ? { id: String(linhas[0].id), descricao: linhas[0].descricao, categoria: linhas[0].categoria } : null;

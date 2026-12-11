@@ -30,6 +30,8 @@ const paraVinculoDaApi = (vinculo, agora) => ({
   situacao: estaVencido(vinculo, agora) ? 'VENCIDO' : 'VIGENTE',
   concedidoEm: vinculo.concedidoEm.toISOString(),
   concedidoPorNome: vinculo.concedidoPorNome,
+  // R-08: vínculo de criação, que o próprio titular ganhou ao registrar o procedimento (não há coluna própria: quem concedeu é ele mesmo).
+  criadoPeloTitular: vinculo.concedidoPorId === vinculo.intervenienteId,
 });
 
 /** `validaAte` opcional: ISO 8601 em UTC (sufixo Z), data real e FUTURA. Devolve a Date ou null. */

@@ -80,7 +80,7 @@ function comporAplicacao({ config, pool, registrarErro = (linha) => console.erro
     casosDeUsoDeAnexos: criarCasosDeUsoDeAnexos({ armazem }),
     casosDoVerificador: criarCasosDoVerificador({ unidade, gateway, armazem }),
     casosDeUsoDeVinculos: criarCasosDeVinculos({ unidade, armazem }),
-    casosDeProcessos: criarCasosDeProcessos({ unidade }),
+    casosDeProcessos: criarCasosDeProcessos({ unidade, armazem }),
     casosDoPainel: criarCasosDoPainel({ unidade }),
     casosDeMovimentacoes: criarCasosDeMovimentacoes({ unidade }),
     casosDeMeusVinculos: criarCasosDeMeusVinculos({ unidade }),

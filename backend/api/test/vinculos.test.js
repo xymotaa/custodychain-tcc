@@ -36,7 +36,7 @@ test('o admin concede o vínculo com o documento; o usuário passa a ver o proce
       { ...vinculo, id: undefined, concedidoEm: undefined },
       {
         id: undefined, processoId: PROCESSO_IPE, procedimentoNumero: 'SINTETICO-0001', procedimentoNome: 'Caso Ipê', procedimentoTipo: 'PROCESSO', documento: { ...DOCUMENTO, nome: 'portaria_1-2026.pdf' },
-        validaAte: null, situacao: 'VIGENTE', concedidoEm: undefined, concedidoPorNome: 'Ana Administradora',
+        validaAte: null, situacao: 'VIGENTE', concedidoEm: undefined, concedidoPorNome: 'Ana Administradora', criadoPeloTitular: false,
       },
     );
     assert.equal((await get(api, elenco.cookies.juiz, `/api/vestigios/${noIpe}`)).status, 200);

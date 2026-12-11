@@ -1,0 +1,285 @@
+{
+  "descricao": "Vetores do número do procedimento (R-08, 11/12/2026). interpretarNumeroDoProcedimento(entrada) -> { numero, chavesDeBusca, formatoValido, avisos }. Forma básica: NFC, aparada, espaços internos juntados, maiúsculas. Só dígitos, pontos, hífens e espaços com exatamente 20 dígitos viram a forma canônica CNJ NNNNNNN-DD.AAAA.J.TR.OOOO (em qualquer tipo); o dígito verificador CNJ que não confere gera só o aviso CNJ_DIGITO_VERIFICADOR. Formato aceito para criar: regex do campo formato, de tamanhoMinimo a tamanhoMaximo caracteres, com ao menos um dígito. A API (backend/api/src/domain/procedimento.js) e o frontend (frontend/src/lib/domain/procedimento.js) precisam produzir exatamente estes valores.",
+  "formato": "^[A-Z0-9][A-Z0-9 ./-]*$",
+  "tamanhoMinimo": 3,
+  "tamanhoMaximo": 40,
+  "limiteDoNomeDaOperacao": 120,
+  "tipos": [
+    "INQUERITO",
+    "PROCESSO",
+    "PIC",
+    "NOTICIA_DE_FATO"
+  ],
+  "avisos": [
+    "CNJ_DIGITO_VERIFICADOR"
+  ],
+  "casos": [
+    {
+      "nome": "cnj-canonico-valido",
+      "entrada": "9000001-51.2026.8.14.0001",
+      "esperado": {
+        "numero": "9000001-51.2026.8.14.0001",
+        "chavesDeBusca": [
+          "9000001-51.2026.8.14.0001"
+        ],
+        "formatoValido": true,
+        "avisos": []
+      }
+    },
+    {
+      "nome": "cnj-so-digitos",
+      "entrada": "90000015120268140001",
+      "esperado": {
+        "numero": "9000001-51.2026.8.14.0001",
+        "chavesDeBusca": [
+          "90000015120268140001",
+          "9000001-51.2026.8.14.0001"
+        ],
+        "formatoValido": true,
+        "avisos": []
+      }
+    },
+    {
+      "nome": "cnj-com-espacos-e-pontos-soltos",
+      "entrada": " 0000812 48 2025 8 14 0051 ",
+      "esperado": {
+        "numero": "0000812-48.2025.8.14.0051",
+        "chavesDeBusca": [
+          "0000812 48 2025 8 14 0051",
+          "0000812-48.2025.8.14.0051"
+        ],
+        "formatoValido": true,
+        "avisos": []
+      }
+    },
+    {
+      "nome": "cnj-digito-verificador-invalido",
+      "entrada": "9000001-52.2026.8.14.0001",
+      "esperado": {
+        "numero": "9000001-52.2026.8.14.0001",
+        "chavesDeBusca": [
+          "9000001-52.2026.8.14.0001"
+        ],
+        "formatoValido": true,
+        "avisos": [
+          "CNJ_DIGITO_VERIFICADOR"
+        ]
+      }
+    },
+    {
+      "nome": "cnj-so-digitos-dv-invalido",
+      "entrada": "00008124920258140051",
+      "esperado": {
+        "numero": "0000812-49.2025.8.14.0051",
+        "chavesDeBusca": [
+          "00008124920258140051",
+          "0000812-49.2025.8.14.0051"
+        ],
+        "formatoValido": true,
+        "avisos": [
+          "CNJ_DIGITO_VERIFICADOR"
+        ]
+      }
+    },
+    {
+      "nome": "ipl-livre-minusculas-e-espacos",
+      "entrada": "  ipl   90001/2026.000123 ",
+      "esperado": {
+        "numero": "IPL 90001/2026.000123",
+        "chavesDeBusca": [
+          "IPL 90001/2026.000123"
+        ],
+        "formatoValido": true,
+        "avisos": []
+      }
+    },
+    {
+      "nome": "espacos-internos-variados",
+      "entrada": "IPL\t123\n/2026",
+      "esperado": {
+        "numero": "IPL 123 /2026",
+        "chavesDeBusca": [
+          "IPL 123 /2026"
+        ],
+        "formatoValido": true,
+        "avisos": []
+      }
+    },
+    {
+      "nome": "legado-sintetico",
+      "entrada": "SINTETICO-0001",
+      "esperado": {
+        "numero": "SINTETICO-0001",
+        "chavesDeBusca": [
+          "SINTETICO-0001"
+        ],
+        "formatoValido": true,
+        "avisos": []
+      }
+    },
+    {
+      "nome": "pic-livre",
+      "entrada": "pic 12/2026",
+      "esperado": {
+        "numero": "PIC 12/2026",
+        "chavesDeBusca": [
+          "PIC 12/2026"
+        ],
+        "formatoValido": true,
+        "avisos": []
+      }
+    },
+    {
+      "nome": "noticia-de-fato-livre",
+      "entrada": "NF 2026.0045-7",
+      "esperado": {
+        "numero": "NF 2026.0045-7",
+        "chavesDeBusca": [
+          "NF 2026.0045-7"
+        ],
+        "formatoValido": true,
+        "avisos": []
+      }
+    },
+    {
+      "nome": "dezenove-digitos-nao-e-cnj",
+      "entrada": "1234567-89.2026.8.14.001",
+      "esperado": {
+        "numero": "1234567-89.2026.8.14.001",
+        "chavesDeBusca": [
+          "1234567-89.2026.8.14.001"
+        ],
+        "formatoValido": true,
+        "avisos": []
+      }
+    },
+    {
+      "nome": "vinte-e-um-digitos-nao-e-cnj",
+      "entrada": "123456789012345678901",
+      "esperado": {
+        "numero": "123456789012345678901",
+        "chavesDeBusca": [
+          "123456789012345678901"
+        ],
+        "formatoValido": true,
+        "avisos": []
+      }
+    },
+    {
+      "nome": "vinte-digitos-com-letra-nao-e-cnj",
+      "entrada": "IPL 12345678901234567890",
+      "esperado": {
+        "numero": "IPL 12345678901234567890",
+        "chavesDeBusca": [
+          "IPL 12345678901234567890"
+        ],
+        "formatoValido": true,
+        "avisos": []
+      }
+    },
+    {
+      "nome": "nfc-compoe-acento",
+      "entrada": "inquérito 12",
+      "esperado": {
+        "numero": "INQUÉRITO 12",
+        "chavesDeBusca": [
+          "INQUÉRITO 12"
+        ],
+        "formatoValido": false,
+        "avisos": []
+      }
+    },
+    {
+      "nome": "vazio",
+      "entrada": "",
+      "esperado": {
+        "numero": "",
+        "chavesDeBusca": [],
+        "formatoValido": false,
+        "avisos": []
+      }
+    },
+    {
+      "nome": "so-espacos",
+      "entrada": "   ",
+      "esperado": {
+        "numero": "",
+        "chavesDeBusca": [],
+        "formatoValido": false,
+        "avisos": []
+      }
+    },
+    {
+      "nome": "curto-demais",
+      "entrada": "12",
+      "esperado": {
+        "numero": "12",
+        "chavesDeBusca": [
+          "12"
+        ],
+        "formatoValido": false,
+        "avisos": []
+      }
+    },
+    {
+      "nome": "sem-digito",
+      "entrada": "BO-ABC",
+      "esperado": {
+        "numero": "BO-ABC",
+        "chavesDeBusca": [
+          "BO-ABC"
+        ],
+        "formatoValido": false,
+        "avisos": []
+      }
+    },
+    {
+      "nome": "comeca-com-hifen",
+      "entrada": "-123",
+      "esperado": {
+        "numero": "-123",
+        "chavesDeBusca": [
+          "-123"
+        ],
+        "formatoValido": false,
+        "avisos": []
+      }
+    },
+    {
+      "nome": "caractere-invalido",
+      "entrada": "123#45",
+      "esperado": {
+        "numero": "123#45",
+        "chavesDeBusca": [
+          "123#45"
+        ],
+        "formatoValido": false,
+        "avisos": []
+      }
+    },
+    {
+      "nome": "quarenta-caracteres",
+      "entrada": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA1",
+      "esperado": {
+        "numero": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA1",
+        "chavesDeBusca": [
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA1"
+        ],
+        "formatoValido": true,
+        "avisos": []
+      }
+    },
+    {
+      "nome": "quarenta-e-um-caracteres",
+      "entrada": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA1",
+      "esperado": {
+        "numero": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA1",
+        "chavesDeBusca": [
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA1"
+        ],
+        "formatoValido": false,
+        "avisos": []
+      }
+    }
+  ]
+}

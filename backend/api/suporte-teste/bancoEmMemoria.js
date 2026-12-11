@@ -62,10 +62,10 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
   const laudos = [];
   const armazenamentos = [];
   const descartes = [];
-  const processos = PROCESSOS_SINTETICOS.map((processo, i) => ({ id: String(i + 1), ...processo }));
+  const processos = PROCESSOS_SINTETICOS.map((processo, i) => ({ id: String(i + 1), situacao: 'ATIVO', ...processo }));
   const vinculos = [];
   const tipos = TIPOS_DE_VESTIGIO.map(([descricao, categoria], i) => ({ id: String(i + 1), descricao, categoria }));
-  const proximo = { vinculo: 1, usuario: 2, ledger: 1, vestigio: 1, movimentacao: 1, pericia: 1, laudo: 1, armazenamento: 1, anexo: 1, descarte: 1, lacre: 1 };
+  const proximo = { vinculo: 1, usuario: 2, ledger: 1, vestigio: 1, movimentacao: 1, pericia: 1, laudo: 1, armazenamento: 1, anexo: 1, descarte: 1, lacre: 1, processo: PROCESSOS_SINTETICOS.length + 1 };
   const falhas = { auditoria: null, rotuloDuplicado: 0 };
 
   const correspondentesAoFiltroDeUsuarios = ({ texto, perfilCodigo, cargo, instituicao, situacao }) => [...usuarios.values()]
@@ -232,7 +232,7 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
     procedimentoNumero: processos.find((p) => p.id === v.processoId).numero, procedimentoNome: processos.find((p) => p.id === v.processoId).nomeOperacao ?? null,
     procedimentoTipo: processos.find((p) => p.id === v.processoId).tipo,
     documento: { ...v.documento, numero: v.documento.numero ?? null }, validaAte: v.validaAte, concedidoEm: v.concedidoEm,
-    concedidoPorNome: usuarios.get(v.concedidoPorId)?.nome ?? null, revogado: !v.vigente,
+    concedidoPorId: v.concedidoPorId, concedidoPorNome: usuarios.get(v.concedidoPorId)?.nome ?? null, revogado: !v.vigente,
   } : null);
 
   const vinculosRepositorio = {
@@ -268,7 +268,7 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
   };
 
   const correspondentesAoFiltroDeProcessos = ({ texto, tipo, escopo }) => processos
-    .filter((p) => (!texto || normalizar(p.numero).includes(normalizar(texto)) || normalizar(p.nomeOperacao).includes(normalizar(texto)))
+    .filter((p) => p.situacao === 'ATIVO' && (!texto || normalizar(p.numero).includes(normalizar(texto)) || normalizar(p.nomeOperacao).includes(normalizar(texto)))
       && (!tipo || p.tipo === tipo) && (!escopo || temVinculoVigente(escopo.intervenienteId, p.id, escopo.agora)))
     .sort((a, b) => comparar(normalizar(a.numero), normalizar(b.numero)) || Number(a.id) - Number(b.id));
 
@@ -325,7 +325,21 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
         .map(({ id, numero, tipo: tipoDoProcesso, nomeOperacao }) => ({ id, numero, tipo: tipoDoProcesso, nomeOperacao: nomeOperacao ?? null }));
     },
     async contarProcessos({ texto = null, tipo = null, escopo }) { return correspondentesAoFiltroDeProcessos({ texto, tipo, escopo }).length; },
-    async buscarProcessoPorId(id) { return processos.some((p) => p.id === String(id)) ? { id: String(id) } : null; },
+    async buscarProcessoPorId(id) { return processos.some((p) => p.id === String(id) && p.situacao === 'ATIVO') ? { id: String(id) } : null; },
+    /** Mesma semântica de repositorioDeVestigios: qualquer situação, sem diferenciar maiúsculas (collation da coluna), o de menor id. */
+    async buscarProcessoPorNumeros(numeros) {
+      const chaves = numeros.map((numero) => numero.toUpperCase());
+      const processo = processos.find((p) => chaves.includes(p.numero.toUpperCase()));
+      return processo
+        ? { id: processo.id, numero: processo.numero, tipo: processo.tipo, nomeOperacao: processo.nomeOperacao ?? null, situacao: processo.situacao }
+        : null;
+    },
+    async inserirProcesso({ numero, tipo, nomeOperacao = null }) {
+      if (processos.some((p) => p.numero.toUpperCase() === numero.toUpperCase())) throw duplicado("Duplicate entry for key 'processo.uq_processo_numero'");
+      const id = String(proximo.processo++);
+      processos.push({ id, numero, tipo, nomeOperacao, situacao: 'ATIVO' });
+      return id;
+    },
     async buscarTipoPorDescricao(descricao) {
       const tipo = tipos.find((t) => t.descricao === descricao);
       return tipo ? copiaDaLinha(tipo) : null;
@@ -683,6 +697,7 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
     armazenamentos: structuredClone(armazenamentos),
     descartes: structuredClone(descartes),
     vinculos: structuredClone(vinculos),
+    processos: structuredClone(processos),
     proximo: { ...proximo },
   });
   function restaurar(foto) {
@@ -698,6 +713,7 @@ function criarBancoEmMemoria({ agora = () => new Date() } = {}) {
     armazenamentos.splice(0, armazenamentos.length, ...structuredClone(foto.armazenamentos));
     descartes.splice(0, descartes.length, ...structuredClone(foto.descartes));
     vinculos.splice(0, vinculos.length, ...structuredClone(foto.vinculos));
+    processos.splice(0, processos.length, ...structuredClone(foto.processos));
     Object.assign(proximo, foto.proximo);
   }
 

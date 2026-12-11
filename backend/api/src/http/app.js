@@ -221,6 +221,12 @@ function criarApp({
       const { ator, origem } = req.contexto;
       res.json(await casosDeProcessos.pesquisar({ ator, consulta: req.query, origem }));
     }));
+    // R-08: cria ou reaproveita o procedimento pelo número, chamado pela T-03 só no envio do cadastro (201 criado, 200 reaproveitado).
+    app.post('/api/processos', autenticada(), rota(async (req, res) => {
+      const { ator, origem } = req.contexto;
+      const resultado = await casosDeProcessos.garantir({ ator, entrada: corpoDaRequisicao(req), origem });
+      res.status(resultado.criado ? 201 : 200).json(resultado);
+    }));
   }
 
   // Agregados do Painel, remessas (T-05) e vínculos do próprio usuário: leitura de qualquer usuário autenticado, no escopo dele (RN22).

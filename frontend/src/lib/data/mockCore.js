@@ -8,8 +8,11 @@ import {
   dadosAncoraveis, gerarRotulos, exigirAprovadorDistinto, lacresConferem, TIPOS_DE_DESTINACAO, MOTIVOS_DE_RECUSA,
   TIPO_DE_DESTINACAO_QUE_EXIGE_OBSERVACAO, ROTULO_DO_MOTIVO_DE_RECUSA, LIMITE_DO_DETALHAMENTO_DA_RECUSA,
 } from '../domain/vestigio.js';
-import { sha256DeObjeto, sha256Hex } from '../crypto/hash.js';
-import { pode, podeUsuario, sujeitoAVinculo, decisaoDeDestinacao, decisaoDeRevogacao, perfisDeDestinoDe, CARGOS } from '../policy.js';
+import { sha256DeObjeto, sha256Hex, jsonCanonico } from '../crypto/hash.js';
+import {
+  pode, podeUsuario, sujeitoAVinculo, decisaoDeDestinacao, decisaoDeRevogacao, perfisDeDestinoDe, CARGOS, TIPOS_DE_PROCEDIMENTO, ROTULO_PROCEDIMENTO,
+} from '../policy.js';
+import { interpretarNumeroDoProcedimento, normalizarNomeDaOperacao, LIMITE_DO_NOME_DA_OPERACAO } from '../domain/procedimento.js';
 import { errosDaSaida, saidaNormalizada, errosDaChegada, chegadaNormalizada } from '../domain/transporte.js';
 import { normalizarAtributos, camposDoTipo } from '../domain/atributos.js';
 
@@ -181,6 +184,71 @@ export async function criarVestigio(base, entrada, ator, em) {
   vestigio.estado = transitar(ESTADOS.RECONHECIDO, ESTADOS.COLETADO);
   await anexarEvento(base, vestigio, { tipo: 'cadastro', de: ESTADOS.RECONHECIDO, para: ESTADOS.COLETADO, ator, em, detalhes: { hashVestigio: hashCalculado } });
   return vestigio;
+}
+
+// R-08: procedimento pelo número (mesma semântica de POST /api/processos). O mock não grava a trilha (CONSULTA_EXTERNA, PROCEDIMENTO_CRIADO).
+
+const SITUACAO_ATIVA = 'ATIVO';
+const erroComCodigo = (mensagem, codigo) => Object.assign(new Error(mensagem), { codigo });
+const tipoNaFrase = (tipo) => (tipo === TIPOS_DE_PROCEDIMENTO.PIC ? 'PIC' : (ROTULO_PROCEDIMENTO[tipo] ?? tipo).toLowerCase());
+const paraProcedimentoDaResposta = ({ id, numero, tipo, nomeOperacao }) => ({ id, numero, tipo, nomeOperacao: nomeOperacao ?? null });
+
+function pedidoDeProcedimentoValido({ numero, tipo, nomeOperacao } = {}) {
+  exigir(Object.values(TIPOS_DE_PROCEDIMENTO).includes(tipo), 'Selecione o tipo do procedimento.');
+  const nome = normalizarNomeDaOperacao(nomeOperacao);
+  exigir(nome !== undefined && (!nome || nome.length <= LIMITE_DO_NOME_DA_OPERACAO), `O nome da operação deve ter até ${LIMITE_DO_NOME_DA_OPERACAO} caracteres.`);
+  const interpretacao = interpretarNumeroDoProcedimento(numero);
+  exigir(interpretacao.chavesDeBusca.length > 0, 'Informe o número do procedimento.');
+  return { ...interpretacao, tipo, nomeOperacao: nome };
+}
+
+const procedimentoPeloNumero = (base, chaves) => {
+  const procurados = chaves.map((chave) => chave.toUpperCase());
+  return base.db.processos.find((p) => procurados.includes(p.numero.toUpperCase())) ?? null;
+};
+
+function reaproveitarProcedimento(base, existente, pedido, ator, em) {
+  if (sujeitoAVinculo(ator) && !temVinculoVigente(base, ator.id, existente.id, em)) {
+    throw erroComCodigo('Este número já está registrado e você não tem vínculo com ele. Peça o vínculo ao administrador.', 'PROCEDIMENTO_SEM_VINCULO');
+  }
+  if ((existente.situacao ?? SITUACAO_ATIVA) !== SITUACAO_ATIVA) {
+    throw erroComCodigo(`O procedimento ${existente.numero} não está ativo e não recebe novos vestígios.`, 'PROCEDIMENTO_INATIVO');
+  }
+  if (existente.tipo !== pedido.tipo) {
+    throw erroComCodigo(`O número ${existente.numero} já está registrado como ${tipoNaFrase(existente.tipo)}.`, 'PROCEDIMENTO_TIPO_DIVERGENTE');
+  }
+  return { processo: paraProcedimentoDaResposta(existente), criado: false, avisos: pedido.avisos };
+}
+
+/** D2 do R-08: o termo de registro (JSON canônico) justifica o vínculo de criação; o mock guarda só nome, tamanho e hash, como a API. */
+async function vinculoDeCriacao(base, processo, ator, em) {
+  const termo = jsonCanonico({
+    documento: 'TERMO_DE_REGISTRO_DE_PROCEDIMENTO', versao: 1, processoId: processo.id, numero: processo.numero, tipo: processo.tipo, intervenienteId: ator.id, registradoEm: em,
+  });
+  const vinculos = (base.db.vinculos ??= []);
+  vinculos.push({
+    id: `vn-${vinculos.length + 1}`, usuarioId: ator.id, processoId: processo.id, validaAte: null, concedidoPorId: ator.id, concedidoEm: em, revogadoEm: null,
+    documento: { tipo: 'OUTRO', numero: null, nome: `termo-registro-procedimento-${processo.id}.json`, tamanho: new TextEncoder().encode(termo).length, sha256: await sha256Hex(termo) },
+  });
+}
+
+function proximoIdDeProcedimento(base) {
+  let sequencial = base.db.processos.length + 1;
+  while (base.db.processos.some((p) => p.id === `proc-${sequencial}`)) sequencial += 1;
+  return `proc-${sequencial}`;
+}
+
+/** Cria ou reaproveita o procedimento pelo número. -> { processo: { id, numero, tipo, nomeOperacao }, criado, avisos } */
+export async function garantirProcedimento(base, entrada, ator, em) {
+  exigirAcao(ator, 'cadastrar');
+  const pedido = pedidoDeProcedimentoValido(entrada);
+  const existente = procedimentoPeloNumero(base, pedido.chavesDeBusca);
+  if (existente) return reaproveitarProcedimento(base, existente, pedido, ator, em);
+  exigir(pedido.formatoValido, 'Número do procedimento inválido: use letras, dígitos, espaço, ponto, barra ou hífen (de 3 a 40 caracteres, com ao menos um dígito).');
+  const processo = { id: proximoIdDeProcedimento(base), numero: pedido.numero, tipo: pedido.tipo, nomeOperacao: pedido.nomeOperacao, situacao: SITUACAO_ATIVA };
+  base.db.processos.push(processo);
+  if (sujeitoAVinculo(ator)) await vinculoDeCriacao(base, processo, ator, em);
+  return { processo: paraProcedimentoDaResposta(processo), criado: true, avisos: pedido.avisos };
 }
 
 const comandos = {

@@ -23,6 +23,11 @@ const { calcularHashDoVestigio } = require('../src/domain/hashVestigio');
 const adulteracao = require('../scripts/adulteracao');
 const { criarEncerramentoDeSinteticos } = require('../src/application/encerramentoDeSinteticos');
 const { criarRepositorioDeProcedimentosSinteticos } = require('../src/infra/repositorioDeProcedimentosSinteticos');
+const os = require('node:os');
+const path = require('node:path');
+const fs = require('node:fs/promises');
+const { criarArmazemDeAnexos } = require('../src/infra/armazemDeAnexos');
+const { criarCasosDeProcessos } = require('../src/application/processos');
 
 const habilitado = process.env.CCTCC_TEST_DB === '1';
 const BANCO_TESTE = process.env.MYSQL_TEST_DATABASE ?? 'custodychain_test';
@@ -478,6 +483,50 @@ describe('banco MySQL (RN03, esquema, auditoria)', { skip: !habilitado && 'defin
     definirContratoDeCustodia({ test, criarAmbiente: async () => ({ unidade: unidade() }) });
     definirContratoDeVinculos({ test, criarAmbiente: async () => ({ unidade: unidade() }) });
     definirContratoDeConsultas({ test, criarAmbiente: async () => ({ unidade: unidade() }) });
+
+    // R-08: a corrida real pelo mesmo número novo (UNIQUE uq_processo_numero + ER_DUP_ENTRY tratado como existente) e o trigger intacto.
+    test('R-08 corrida no MySQL: Agente e Central dão o mesmo id (um cria, o outro reaproveita); dois Delegados dão um vínculo e um 403', async () => {
+      const banco = unidade();
+      const diretorio = await fs.mkdtemp(path.join(os.tmpdir(), 'cctcc-r08-'));
+      try {
+        const casos = criarCasosDeProcessos({ unidade: banco, armazem: criarArmazemDeAnexos({ diretorio }) });
+        const ator = async (perfilCodigo, cargo = null) => {
+          const sufixo = crypto.randomUUID().replaceAll('-', '');
+          const id = await banco.intervenientes.criarGerado({ perfilCodigo, login: `r08-${sufixo.slice(0, 12)}`, nome: 'R08', did: `did:legal:delegate:${sufixo}`, senhaHash: 'h', cargo });
+          return { id: String(id), perfilCodigo, cargo };
+        };
+        const corrida = (atores, numero) => Promise.allSettled(atores.map((a) => casos.garantir({ ator: a, entrada: { numero, tipo: 'INQUERITO' } })));
+
+        for (let rodada = 0; rodada < 5; rodada += 1) {
+          const numero = `IPL ${crypto.randomUUID().slice(0, 8).toUpperCase()}/2027`;
+          const resultados = await corrida([await ator('COLETOR'), await ator('CUSTODIA')], numero);
+          assert.deepEqual(resultados.map((r) => r.status), ['fulfilled', 'fulfilled'], JSON.stringify(resultados.map((r) => r.reason?.message)));
+          assert.deepEqual(resultados.map((r) => r.value.criado).sort(), [false, true]);
+          assert.equal(resultados[0].value.processo.id, resultados[1].value.processo.id);
+          const [[{ total }]] = await app.query('SELECT COUNT(*) AS total FROM processo WHERE numero = ?', [numero]);
+          assert.equal(Number(total), 1);
+        }
+
+        const numero = `IPL ${crypto.randomUUID().slice(0, 8).toUpperCase()}/2027`;
+        const delegados = [await ator('COLETOR', 'DELEGADO'), await ator('COLETOR', 'DELEGADO')];
+        const resultados = await corrida(delegados, numero);
+        const criou = resultados.findIndex((r) => r.status === 'fulfilled');
+        assert.notEqual(criou, -1);
+        const perdedor = resultados[1 - criou];
+        assert.deepEqual([perdedor.status, perdedor.reason?.codigo], ['rejected', 'PROCEDIMENTO_SEM_VINCULO']);
+        const processoId = resultados[criou].value.processo.id;
+        const [vinculos] = await app.query('SELECT interveniente_id AS titular, concedido_por_id AS concedente, documento_tipo AS tipo, documento_sha256 AS sha FROM vinculo_processo WHERE processo_id = ?', [processoId]);
+        assert.deepEqual(vinculos.map((v) => [String(v.titular), String(v.concedente), v.tipo]), [[delegados[criou].id, delegados[criou].id, 'OUTRO']]);
+        assert.ok(await criarArmazemDeAnexos({ diretorio }).existe(vinculos[0].sha), 'o termo foi gravado no armazém');
+        const [trilha] = await app.query("SELECT acao FROM log_auditoria WHERE interveniente_id = ? AND acao IN ('PROCEDIMENTO_CRIADO','VINCULO_CONCEDIDO') ORDER BY id", [delegados[criou].id]);
+        assert.deepEqual(trilha.map((t) => t.acao), ['PROCEDIMENTO_CRIADO', 'VINCULO_CONCEDIDO']);
+
+        await assert.rejects(app.query('UPDATE processo SET numero = ? WHERE id = ?', ['mudou', processoId]), rejeitadoCom(ERRNO_SIGNAL), 'trg_processo_bu intacto');
+        await assert.rejects(app.query("UPDATE processo SET tipo = 'PROCESSO' WHERE id = ?", [processoId]), rejeitadoCom(ERRNO_SIGNAL));
+      } finally {
+        await fs.rm(diretorio, { recursive: true, force: true });
+      }
+    });
 
     const prepararColetor = async (banco) => {
       const sufixo = crypto.randomUUID().replaceAll('-', '');

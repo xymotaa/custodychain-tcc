@@ -243,7 +243,7 @@ async function iniciarApi(opcoes = {}) {
     casosDeUsoDeAnexos: criarCasosDeUsoDeAnexos({ armazem }),
     casosDoVerificador: criarCasosDoVerificador({ unidade: banco.unidade, gateway, armazem, agora }),
     casosDeUsoDeVinculos: criarCasosDeVinculos({ unidade: banco.unidade, armazem, agora }),
-    casosDeProcessos: criarCasosDeProcessos({ unidade: banco.unidade, agora }),
+    casosDeProcessos: criarCasosDeProcessos({ unidade: banco.unidade, armazem, agora }),
     casosDoPainel: criarCasosDoPainel({ unidade: banco.unidade, agora }),
     casosDeMovimentacoes: criarCasosDeMovimentacoes({ unidade: banco.unidade, agora }),
     casosDeMeusVinculos: criarCasosDeMeusVinculos({ unidade: banco.unidade, agora }),

@@ -1,10 +1,11 @@
 <!-- Autoria: Lucas Barros Mota (2026) -->
 <script>
+  import { untrack } from 'svelte';
   import PageHeader from '../lib/ui/PageHeader.svelte';
   import Card from '../lib/ui/Card.svelte';
   import Input from '../lib/ui/Input.svelte';
   import Select from '../lib/ui/Select.svelte';
-  import SeletorDeProcedimento from '../lib/ui/SeletorDeProcedimento.svelte';
+  import CampoDeProcedimento from '../lib/ui/CampoDeProcedimento.svelte';
   import Textarea from '../lib/ui/Textarea.svelte';
   import FileInput from '../lib/ui/FileInput.svelte';
   import Button from '../lib/ui/Button.svelte';
@@ -15,18 +16,27 @@
   import Timeline from '../lib/ui/Timeline.svelte';
   import AtributosDoVestigio from '../lib/ui/AtributosDoVestigio.svelte';
   import { avisar } from '../lib/ui/toast.js';
-  import { cadastrarVestigio, linhaDoTempo, ehSimulado } from '../lib/data/index.js';
+  import { cadastrarVestigio, garantirProcedimento, linhaDoTempo, ehSimulado } from '../lib/data/index.js';
   import { dadosAncoraveis } from '../lib/domain/vestigio.js';
   import { TIPOS_DE_VESTIGIO, camposDoTipo, validarEntradasDoFormulario } from '../lib/domain/atributos.js';
   import { sha256DeObjeto, sha256DeArquivo } from '../lib/crypto/hash.js';
-  import { formatarTamanho, instanteLocalAgora, paraIsoUtc } from '../lib/format.js';
+  import { formatarTamanho, instanteLocalAgora, paraIsoUtc, rotuloDoProcedimento } from '../lib/format.js';
+  import { interpretarNumeroDoProcedimento, TAMANHO_DO_NUMERO } from '../lib/domain/procedimento.js';
+  import { sujeitoAVinculo } from '../lib/policy.js';
+  import { sessao } from '../lib/stores/session.js';
 
   const TIPOS = TIPOS_DE_VESTIGIO.map(({ descricao }) => ({ valor: descricao, rotulo: descricao }));
   const OPCOES_SIM_NAO = [{ valor: 'sim', rotulo: 'Sim' }, { valor: 'nao', rotulo: 'Não' }];
 
   const dataHoraColetaUtc = $derived(paraIsoUtc(dataHoraColeta));
 
-  let processoId = $state('');
+  // R-08: o procedimento é informado pelo número. `procedimento` é o existente (sugestão ou número igual a um visível) ou o que acabou
+  // de ser criado no envio; sem ele, o número é de um procedimento novo, criado por garantirProcedimento antes do cadastro do vestígio.
+  let numeroDoProcedimento = $state('');
+  let procedimento = $state(null); // { id, numero, tipo, nomeOperacao }
+  let tipoDoProcedimento = $state('');
+  let nomeDaOperacao = $state('');
+  let conferindoProcedimento = $state(false);
   let tipo = $state('');
   let descricao = $state('');
   let lacre = $state('');
@@ -44,7 +54,12 @@
   let registrado = $state(null); // { vestigio, eventos }
 
   const camposDoTipoEscolhido = $derived(camposDoTipo(tipo));
-  const camposPreenchidos = $derived(processoId && tipo && descricao.trim() && lacre.trim() && localColeta.trim() && dataHoraColetaUtc);
+  const processoId = $derived(procedimento?.id ?? '');
+  const procedimentoNovo = $derived(!procedimento && Boolean(interpretarNumeroDoProcedimento(numeroDoProcedimento).numero));
+  const dadosDoVestigioPreenchidos = $derived(Boolean(tipo && descricao.trim() && lacre.trim() && localColeta.trim() && dataHoraColetaUtc));
+  const camposPreenchidos = $derived(processoId && dadosDoVestigioPreenchidos);
+  // Procedimento novo: o hash depende do id, que só existe depois de criado; o envio é liberado com os demais dados preenchidos.
+  const podeEnviar = $derived((hashVestigio || (procedimentoNovo && dadosDoVestigioPreenchidos)) && !calculandoAnexo && !conferindoProcedimento);
 
   // Recalcula o hash real do vestígio sempre que os dados mudam (descarta resultados atrasados).
   let versaoCalculo = 0;
@@ -57,6 +72,15 @@
     }
     sha256DeObjeto(dadosAncoraveis(dados)).then((hash) => {
       if (versao === versaoCalculo) hashVestigio = hash;
+    });
+  });
+
+  // O erro do procedimento (formato, número sem vínculo, outro tipo) vale para o número e o tipo informados: muda o número ou o tipo, ele sai.
+  $effect(() => {
+    numeroDoProcedimento;
+    tipoDoProcedimento;
+    untrack(() => {
+      if (erros.procedimento || erros.tipoDoProcedimento) erros = { ...erros, procedimento: undefined, tipoDoProcedimento: undefined };
     });
   });
 
@@ -99,7 +123,14 @@
 
   function validar() {
     const novos = {};
-    if (!processoId) novos.processoId = 'Selecione o procedimento.';
+    if (!procedimento) {
+      const { numero, formatoValido } = interpretarNumeroDoProcedimento(numeroDoProcedimento);
+      if (!numero) novos.procedimento = 'Informe o número do processo/procedimento.';
+      else if (!formatoValido) {
+        novos.procedimento = `Número inválido: use letras, dígitos, espaço, ponto, barra ou hífen (de ${TAMANHO_DO_NUMERO.minimo} a ${TAMANHO_DO_NUMERO.maximo} caracteres, com ao menos um dígito).`;
+      }
+      if (numero && !tipoDoProcedimento) novos.tipoDoProcedimento = 'Selecione o tipo do procedimento.';
+    }
     if (!tipo) novos.tipo = 'Selecione o tipo do vestígio.';
     if (!descricao.trim()) novos.descricao = 'Descreva o vestígio.';
     if (!lacre.trim()) novos.lacre = 'Informe o número do lacre.';
@@ -112,17 +143,39 @@
     return Object.keys(novos).length === 0 && Object.keys(errosDosAtributos).length === 0;
   }
 
+  /** Cria ou reaproveita o procedimento pelo número e guarda o id: se o vestígio falhar depois, a nova tentativa não recria nada. */
+  async function resolverProcedimento() {
+    const { processo, criado } = await garantirProcedimento({ numero: numeroDoProcedimento, tipo: tipoDoProcedimento, nomeOperacao: nomeDaOperacao });
+    procedimento = processo;
+    numeroDoProcedimento = processo.numero;
+    return criado ? processo : null;
+  }
+
   async function registrar(evento) {
     evento.preventDefault();
-    if (!validar() || !hashVestigio) return;
+    if (!validar() || !podeEnviar) return;
     enviando = true;
+    let procedimentoCriado = null;
+    try {
+      if (!procedimento) procedimentoCriado = await resolverProcedimento();
+    } catch (e) {
+      erros = { ...erros, procedimento: e.message };
+      avisar('erro', e.message);
+      enviando = false;
+      return;
+    }
+    if (procedimentoCriado) avisar('info', `Procedimento ${rotuloDoProcedimento(procedimentoCriado)} registrado.`);
     try {
       const { atributos } = validarEntradasDoFormulario(tipo, atributosDigitados);
-      const vestigio = await cadastrarVestigio({ processoId, tipo, descricao, lacre, localColeta, dataHoraColeta: dataHoraColetaUtc, anexo, arquivoAnexo, hashVestigio, atributos });
-      registrado = { vestigio, eventos: await linhaDoTempo(vestigio.id), hashVestigio };
+      const dados = { processoId: procedimento.id, tipo, descricao, lacre, localColeta, dataHoraColeta: dataHoraColetaUtc, anexo };
+      const hashDoCadastro = await sha256DeObjeto(dadosAncoraveis(dados));
+      const vestigio = await cadastrarVestigio({ ...dados, arquivoAnexo, hashVestigio: hashDoCadastro, atributos });
+      registrado = { vestigio, eventos: await linhaDoTempo(vestigio.id), hashVestigio: hashDoCadastro };
       avisar('sucesso', `Vestígio ${vestigio.rotuloRE} registrado.`);
     } catch (e) {
-      avisar('erro', e.message);
+      avisar('erro', procedimentoCriado
+        ? `Procedimento ${rotuloDoProcedimento(procedimentoCriado)} registrado; o vestígio não foi registrado: ${e.message}`
+        : e.message);
       if (/lacre/i.test(e.message)) erros = { ...erros, lacre: e.message };
     } finally {
       enviando = false;
@@ -130,7 +183,8 @@
   }
 
   function cadastrarOutro() {
-    processoId = tipo = descricao = lacre = localColeta = '';
+    numeroDoProcedimento = tipoDoProcedimento = nomeDaOperacao = tipo = descricao = lacre = localColeta = '';
+    procedimento = null;
     dataHoraColeta = instanteLocalAgora();
     anexo = null;
     arquivoAnexo = null;
@@ -166,7 +220,10 @@
     <div class="space-y-4">
     <Card titulo="Dados do vestígio">
       <div class="space-y-4">
-        <SeletorDeProcedimento bind:value={processoId} erro={erros.processoId} obrigatorio />
+        <CampoDeProcedimento
+          bind:texto={numeroDoProcedimento} bind:procedimento bind:tipo={tipoDoProcedimento} bind:nomeOperacao={nomeDaOperacao}
+          bind:conferindo={conferindoProcedimento} erro={erros.procedimento} erroDoTipo={erros.tipoDoProcedimento} sujeitoAVinculo={sujeitoAVinculo($sessao)}
+        />
         <Select rotulo="Tipo de vestígio" opcoes={TIPOS} bind:value={tipo} onchange={(evento) => reiniciarAtributos(evento.currentTarget.value)} erro={erros.tipo} obrigatorio />
         <Textarea rotulo="Descrição" bind:value={descricao} erro={erros.descricao} obrigatorio />
         <Input rotulo="Número do lacre" maiusculas bind:value={lacre} erro={erros.lacre} autocomplete="off" obrigatorio />
@@ -200,6 +257,7 @@
         <div>
           <p class="mb-1.5 text-sm font-medium text-text">Hash do vestígio</p>
           {#if hashVestigio}<HashDisplay hash={hashVestigio} completo />
+          {:else if procedimentoNovo}<p class="text-sm text-muted">O hash é calculado ao registrar, depois de criado o procedimento.</p>
           {:else}<p class="text-sm text-muted">Preencha procedimento, tipo, descrição, lacre, local e data da coleta para calcular.</p>{/if}
         </div>
         <div>
@@ -217,7 +275,7 @@
             {:else}<p class="text-sm text-muted">Preencha os campos obrigatórios do tipo para calcular.</p>{/if}
           </div>
         {/if}
-        <Button tipo="submit" carregando={enviando} desabilitado={!hashVestigio || calculandoAnexo} classe="w-full" icone="lock">
+        <Button tipo="submit" carregando={enviando} desabilitado={!podeEnviar} classe="w-full" icone="lock">
           {ehSimulado ? 'Registrar (gravação simulada)' : 'Registrar vestígio'}
         </Button>
       </div>

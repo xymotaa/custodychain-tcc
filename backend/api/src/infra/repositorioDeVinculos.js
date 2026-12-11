@@ -23,7 +23,7 @@ const COLUNAS = `
   vp.id, vp.interveniente_id AS intervenienteId, vp.processo_id AS processoId, pr.numero AS procedimentoNumero, pr.nome_operacao AS procedimentoNome, pr.tipo AS procedimentoTipo,
   vp.documento_tipo AS documentoTipo, vp.documento_numero AS documentoNumero, vp.documento_nome AS documentoNome,
   vp.documento_sha256 AS documentoSha256, vp.documento_tamanho AS documentoTamanho, vp.valida_ate AS validaAte,
-  vp.concedido_em AS concedidoEm, cp.nome AS concedidoPorNome, vp.vigente, vp.revogado_em AS revogadoEm`;
+  vp.concedido_em AS concedidoEm, vp.concedido_por_id AS concedidoPorId, cp.nome AS concedidoPorNome, vp.vigente, vp.revogado_em AS revogadoEm`;
 const BASE = `SELECT ${COLUNAS}
     FROM vinculo_processo vp
     JOIN processo pr ON pr.id = vp.processo_id
@@ -42,6 +42,7 @@ const paraVinculo = (linha) => (linha ? {
   },
   validaAte: linha.validaAte ? lerInstante(linha.validaAte) : null,
   concedidoEm: lerInstante(linha.concedidoEm),
+  concedidoPorId: String(linha.concedidoPorId),
   concedidoPorNome: linha.concedidoPorNome,
   revogado: linha.vigente === null || linha.vigente === undefined,
 } : null);

@@ -154,6 +154,36 @@ function definirContratoDeVinculos({ test, criarAmbiente }) {
     assert.deepEqual(ids(await pesquisarVestigios(unidade, { escopo: { intervenienteId: c.coletor, agora: AGORA } })), [], 'outro usuário não herda o vínculo');
   }));
 
+  test('R-08 procedimento pelo número: grava ATIVO, acha por qualquer das chaves (sem diferenciar maiúsculas) e o número repetido é ER_DUP_ENTRY', () => comAmbiente(async (unidade) => {
+    const numero = `IPL ${unico().toUpperCase()}/2027`;
+    assert.equal(await unidade.vestigios.buscarProcessoPorNumeros([numero]), null);
+    assert.equal(await unidade.vestigios.buscarProcessoPorNumeros([]), null, 'sem chave não há busca');
+    const id = await unidade.vestigios.inserirProcesso({ numero, tipo: 'PIC', nomeOperacao: 'Caso Cedro' });
+    const esperado = { id, numero, tipo: 'PIC', nomeOperacao: 'Caso Cedro', situacao: 'ATIVO' };
+    assert.deepEqual(await unidade.vestigios.buscarProcessoPorNumeros(['outra-chave', numero.toLowerCase()]), esperado);
+    assert.deepEqual(await unidade.vestigios.buscarProcessoPorId(id), { id });
+    assert.deepEqual((await listarProcessosPorId(unidade, { texto: numero })).map((p) => [p.id, p.tipo, p.nomeOperacao]), [[id, 'PIC', 'Caso Cedro']]);
+    await assert.rejects(unidade.vestigios.inserirProcesso({ numero: numero.toLowerCase(), tipo: 'PIC' }),
+      (erro) => erro.code === 'ER_DUP_ENTRY' && /uq_processo_numero/.test(erro.message));
+    const semNome = await unidade.vestigios.inserirProcesso({ numero: `${numero}-B`, tipo: 'INQUERITO' });
+    assert.equal((await unidade.vestigios.buscarProcessoPorNumeros([`${numero}-B`])).nomeOperacao, null);
+    assert.ok(semNome);
+  }));
+
+  test('R-08 vínculo de criação: quem concedeu é o próprio titular e a leitura devolve concedidoPorId', () => comAmbiente(async (unidade) => {
+    const c = await cenario(unidade);
+    const delegado = await criarUsuario(unidade, 'COLETOR', 'DELEGADO');
+    const processoId = await unidade.vestigios.inserirProcesso({ numero: `IPL ${unico().toUpperCase()}/2027`, tipo: 'INQUERITO' });
+    const id = await unidade.vinculos.inserir({
+      intervenienteId: delegado, processoId, documento: { ...DOCUMENTO, tipo: 'OUTRO', numero: null, nome: `termo-registro-procedimento-${processoId}.json` },
+      concedidoPorId: delegado, concedidoEm: AGORA,
+    });
+    const [vinculo] = await unidade.vinculos.listarNaoRevogadosDoUsuario(delegado);
+    assert.deepEqual([vinculo.id, vinculo.intervenienteId, vinculo.concedidoPorId, vinculo.documento.tipo], [id, delegado, delegado, 'OUTRO']);
+    assert.equal(await unidade.vinculos.possuiVinculoVigente({ intervenienteId: delegado, processoId, agora: AGORA }), true);
+    assert.equal((await unidade.vinculos.buscarPorId(await vincular(unidade, c))).concedidoPorId, c.admin, 'o vínculo concedido pelo admin');
+  }));
+
   test('usuário: cargo, instituição e matrícula ficam gravados e voltam na leitura', () => comAmbiente(async (unidade) => {
     const sufixo = unico();
     const id = await unidade.intervenientes.criarGerado({

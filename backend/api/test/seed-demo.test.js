@@ -40,7 +40,7 @@ const procedimentosEmMemoria = (api) => ({
     const existente = lista.find((p) => p.numero === numero);
     if (existente) return { id: existente.id, criado: false };
     const id = String(lista.length + 1);
-    lista.push({ id, nomeOperacao, numero, tipo });
+    lista.push({ id, nomeOperacao, numero, tipo, situacao: 'ATIVO' }); // o INSERT do script grava ATIVO
     return { id, criado: true };
   },
 });
