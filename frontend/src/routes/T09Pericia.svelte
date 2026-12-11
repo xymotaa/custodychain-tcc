@@ -46,7 +46,7 @@
   const colunas = [
     { chave: 'rotuloRE', rotulo: 'Rótulo (RE)', ordenavel: true, ordenarPor: 'rotulo' },
     { chave: 'tipo', rotulo: 'Tipo', ordenavel: true },
-    { chave: 'procedimento', rotulo: 'Processo/Procedimento', ordenavel: true },
+    { chave: 'procedimento', rotulo: 'Procedimento', ordenavel: true },
     { chave: 'estado', rotulo: 'Estado', ordenavel: true },
     { chave: 'abrir', rotulo: 'Perícia', largura: LARGURA_ACAO },
   ];
@@ -196,13 +196,13 @@
 
 {#if !params.id}
   <PageHeader titulo="Perícia" />
-  <Card titulo="Meus vestígios" semPadding>
+  <Card titulo="Meus vestígios" contagem={lista.totalCarregado} semPadding>
     {#if lista.status === 'erro'}
-      <div class="p-3"><ErrorState mensagem={lista.erro} ontentar={lista.recarregar} /></div>
+      <div class="p-4"><ErrorState mensagem={lista.erro} ontentar={lista.recarregar} /></div>
     {:else if lista.resposta === null}
-      <div class="p-3"><Skeleton linhas={4} /></div>
+      <div class="p-4"><Skeleton linhas={4} /></div>
     {:else if lista.total === 0}
-      <div class="p-3"><EmptyState icone="flask" titulo="Nenhum vestígio para periciar" descricao="Os vestígios que a Central transferir e você receber aparecerão aqui." /></div>
+      <div class="p-4"><EmptyState icone="flask" titulo="Nenhum vestígio para periciar" descricao="Os vestígios que a Central transferir e você receber aparecerão aqui." /></div>
     {:else}
       <DataTable
         {colunas} linhas={lista.itens} rotuloTabela="Vestígios sob custódia do perito" moldura={false}
@@ -237,20 +237,20 @@
       <Card titulo="Características do vestígio"><AtributosDoVestigio tipo={vestigio.tipo} atributos={vestigio.atributos} /></Card>
     {/if}
     <Card titulo="Andamento da perícia">
-      <ol class="divide-y divide-border border border-border text-sm" aria-label="Etapas da perícia">
+      <ol class="divide-y divide-border-row overflow-hidden rounded-lg border border-border bg-surface text-sm" aria-label="Etapas da perícia">
         {#each ETAPAS as etapa, i (etapa.titulo)}
           {@const situacao = i < etapaAtual ? 'feita' : i === etapaAtual ? 'atual' : 'pendente'}
-          <li class={['flex items-start gap-3 p-3', situacao === 'atual' ? 'border-l-4 border-l-primary bg-surface-2' : 'border-l-4 border-l-transparent']}
+          <li class={['flex items-start gap-3 p-3', situacao === 'atual' ? 'border-l-4 border-l-primary bg-primary-soft' : 'border-l-4 border-l-transparent']}
               aria-current={situacao === 'atual' ? 'step' : undefined}>
             <span class={['grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold',
-              situacao === 'feita' ? 'bg-success text-white' : situacao === 'atual' ? 'bg-primary text-primary-fg' : 'border border-border text-muted']}>
+              situacao === 'feita' ? 'bg-success-bg text-success' : situacao === 'atual' ? 'bg-primary text-primary-fg' : 'border border-border-strong text-muted']}>
               {#if situacao === 'feita'}<Icon nome="check" tamanho={14} />{:else}{i + 1}{/if}
             </span>
             <span class="min-w-0 flex-1">
               <span class={['block font-medium', situacao === 'pendente' ? 'text-muted' : 'text-text']}>{etapa.titulo}</span>
               <span class="block text-xs text-muted">{etapa.texto}</span>
             </span>
-            <span class={['shrink-0 text-xs font-semibold', situacao === 'feita' ? 'text-success' : situacao === 'atual' ? 'text-primary' : 'text-muted']}>
+            <span class={['shrink-0 text-xs font-semibold', situacao === 'feita' ? 'text-success' : situacao === 'atual' ? 'text-link' : 'text-muted']}>
               {situacao === 'feita' ? 'Concluída' : situacao === 'atual' ? 'Próxima ação' : 'Aguardando'}
             </span>
           </li>
@@ -307,11 +307,11 @@
     <form id="form-pericia" onsubmit={confirmar} class="space-y-4" novalidate>
       {#if acaoAberta === 'iniciarPericia'}
         {#if vestigio.estado === 'CustodiaComprometida'}
-          <p role="note" class="border border-l-4 border-border border-l-rose bg-surface p-3 text-sm text-text">A não conformidade de lacre continua registrada após a perícia.</p>
+          <p role="note" class="rounded-md border border-l-4 border-border border-l-rose bg-surface p-3 text-sm text-text">A não conformidade de lacre continua registrada após a perícia.</p>
         {/if}
         <Textarea rotulo="Justificativa do rompimento do lacre" bind:value={texto} obrigatorio erro={erroForm} />
       {:else if acaoAberta === 'resselar'}
-        <Input rotulo="Número do novo lacre" maiusculas bind:value={texto} obrigatorio erro={erroForm} autocomplete="off" placeholder="Ex.: LAC-3001" />
+        <Input rotulo="Número do novo lacre" maiusculas bind:value={texto} obrigatorio erro={erroForm} autocomplete="off" />
       {:else if acaoAberta === 'emitirLaudo'}
         <FileInput rotulo="Laudo (PDF)" accept="application/pdf" erro={erroForm} onselecionar={escolherLaudo} />
         {#if calculando}<p class="text-xs text-muted">Calculando o hash…</p>

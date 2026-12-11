@@ -6,6 +6,7 @@
   import Input from '../lib/ui/Input.svelte';
   import Button from '../lib/ui/Button.svelte';
   import SeletorDeVestigio from '../lib/ui/SeletorDeVestigio.svelte';
+  import BarraDeLista from '../lib/ui/BarraDeLista.svelte';
   import RotuloDoVestigio from '../lib/ui/RotuloDoVestigio.svelte';
   import Skeleton from '../lib/ui/Skeleton.svelte';
   import ErrorState from '../lib/ui/ErrorState.svelte';
@@ -54,10 +55,7 @@
     (destinatarios.dados ?? []).map((u) => ({ valor: u.id, rotulo: `${u.nome} (${ROTULO_PERFIL[u.perfil]})` })),
   );
 
-  const buscarMovimentacoes = (evento) => {
-    evento.preventDefault();
-    historico.aplicarFiltros({ rotulo: rotuloBuscado });
-  };
+  const buscarMovimentacoes = () => historico.aplicarFiltros({ rotulo: rotuloBuscado });
 
   function limparBusca() {
     rotuloBuscado = '';
@@ -115,7 +113,7 @@
           <legend class="text-sm font-semibold text-text">Dados do transporte</legend>
           <Input rotulo="Data e hora de saída" type="datetime-local" bind:value={saidaEm} max={instanteLocalAgora()} erro={erros.saidaEm} obrigatorio />
           <Input rotulo="Responsável pelo transporte (motorista)" bind:value={motorista} erro={erros.motorista} autocomplete="off" obrigatorio />
-          <Input rotulo="Placa do veículo" bind:value={placa} erro={erros.placa} placeholder="ABC1D23" maxlength={8} maiusculas autocomplete="off" obrigatorio />
+          <Input rotulo="Placa do veículo" bind:value={placa} erro={erros.placa} maxlength={8} maiusculas autocomplete="off" obrigatorio />
           <Input rotulo="Código de rastreamento" bind:value={codigoRastreamento} erro={erros.codigoRastreamento} autocomplete="off" maiusculas obrigatorio />
         </fieldset>
         <div class="md:col-span-3"><Button tipo="submit" carregando={enviando} icone="transfer">Registrar transferência</Button></div>
@@ -123,23 +121,14 @@
     {/if}
   </Card>
 
-  <Card titulo="Buscar movimentações">
-    <form onsubmit={buscarMovimentacoes} class="grid grid-cols-1 gap-4 md:grid-cols-3" novalidate>
-      <Input rotulo="Rótulo (RE ou RC)" bind:value={rotuloBuscado} autocomplete="off" />
-      <div class="flex flex-wrap items-end gap-2">
-        <Button tipo="submit" icone="search">Buscar</Button>
-        <Button variante="secundaria" onclick={limparBusca}>Limpar filtros</Button>
-      </div>
-    </form>
-  </Card>
-
-  <Card titulo="Histórico de movimentações" semPadding>
+  <Card titulo="Histórico de movimentações" contagem={historico.totalCarregado} semPadding>
+    <BarraDeLista rotuloDaBusca="Rótulo (RE ou RC)" bind:busca={rotuloBuscado} onbuscar={buscarMovimentacoes} onlimpar={limparBusca} />
     {#if historico.status === 'erro'}
-      <div class="p-3"><ErrorState mensagem={historico.erro} ontentar={historico.recarregar} /></div>
+      <div class="p-4"><ErrorState mensagem={historico.erro} ontentar={historico.recarregar} /></div>
     {:else if historico.resposta === null}
-      <div class="p-3"><Skeleton linhas={5} /></div>
+      <div class="p-4"><Skeleton linhas={5} /></div>
     {:else if historico.total === 0}
-      <div class="p-3"><EmptyState icone="transfer" titulo="Nenhuma movimentação encontrada" descricao="As transferências, recebimentos e recusas aparecerão aqui." /></div>
+      <div class="p-4"><EmptyState icone="transfer" titulo="Nenhuma movimentação encontrada" descricao="As transferências, recebimentos e recusas aparecerão aqui." /></div>
     {:else}
       <DataTable
         {colunas} linhas={historico.itens} rotuloTabela="Histórico de movimentações" moldura={false}

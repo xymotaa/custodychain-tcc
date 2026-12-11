@@ -1,9 +1,12 @@
 <!-- Autoria: Lucas Barros Mota (2026) -->
+<!-- `icone` (opcional): ícone decorativo à esquerda, dentro do campo (ex.: "search" nas barras de busca).
+     `rotuloOculto` (opcional): o rótulo fica só para leitores de tela (ver Field). -->
 <script>
   import Field from './Field.svelte';
-  import { CLASSE_CONTROLE } from './controle.js';
+  import Icon from './Icon.svelte';
+  import { CLASSE_CONTROLE, ALTURA_CONTROLE } from './controle.js';
 
-  let { rotulo, ajuda = '', erro = '', obrigatorio = false, value = $bindable(''), maiusculas = false, ...resto } = $props();
+  let { rotulo, ajuda = '', erro = '', obrigatorio = false, value = $bindable(''), maiusculas = false, icone, rotuloOculto = false, ...resto } = $props();
   const id = $props.id();
 
   // Em maiúsculas de verdade (não só na aparência): o valor guardado e o enviado já saem em maiúsculas, mantendo o cursor.
@@ -16,15 +19,18 @@
   }
 </script>
 
-<Field {id} {rotulo} {ajuda} {erro} {obrigatorio}>
-  <input
-    {id}
-    class={maiusculas ? `${CLASSE_CONTROLE} uppercase` : CLASSE_CONTROLE}
-    bind:value
-    required={obrigatorio}
-    aria-invalid={erro ? 'true' : undefined}
-    aria-describedby={erro ? `${id}-erro` : ajuda ? `${id}-ajuda` : undefined}
-    oninput={maiusculas ? emMaiusculas : undefined}
-    {...resto}
-  />
+<Field {id} {rotulo} {ajuda} {erro} {obrigatorio} {rotuloOculto}>
+  <div class={icone ? 'relative' : 'contents'}>
+    {#if icone}<span class="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-muted"><Icon nome={icone} tamanho={16} /></span>{/if}
+    <input
+      {id}
+      class={[CLASSE_CONTROLE, ALTURA_CONTROLE, maiusculas && 'uppercase', icone && 'pl-8']}
+      bind:value
+      required={obrigatorio}
+      aria-invalid={erro ? 'true' : undefined}
+      aria-describedby={erro ? `${id}-erro` : ajuda ? `${id}-ajuda` : undefined}
+      oninput={maiusculas ? emMaiusculas : undefined}
+      {...resto}
+    />
+  </div>
 </Field>

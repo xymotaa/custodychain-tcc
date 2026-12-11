@@ -1,7 +1,7 @@
 // Autoria: Lucas Barros Mota (2026)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rotuloDoProcedimento, nomeSecundarioDoProcedimento, procedimentoDoVestigio } from './format.js';
+import { rotuloDoProcedimento, nomeSecundarioDoProcedimento, procedimentoDoVestigio, iniciais } from './format.js';
 
 test('R-02: o procedimento se identifica por "número · tipo", com o tipo por extenso', () => {
   assert.equal(rotuloDoProcedimento({ numero: '9000001-30.2026.8.14.0001', tipo: 'PROCESSO' }), '9000001-30.2026.8.14.0001 · Processo');
@@ -30,4 +30,12 @@ test('o procedimento embutido no vestígio alimenta os dois formatadores', () =>
   assert.deepEqual(procedimento, { numero: 'N-1', tipo: 'INQUERITO', nomeOperacao: 'Caso Aroeira' });
   assert.equal(rotuloDoProcedimento(procedimento), 'N-1 · Inquérito');
   assert.equal(nomeSecundarioDoProcedimento(procedimento), 'Caso Aroeira');
+});
+
+test('iniciais do avatar: primeiro e último nome, em maiúsculas; "?" quando não há nome', () => {
+  assert.equal(iniciais('Lucas Barros Mota'), 'LM');
+  assert.equal(iniciais('  ana  '), 'A');
+  assert.equal(iniciais('élida de souza'), 'ÉS');
+  assert.equal(iniciais(''), '?');
+  assert.equal(iniciais(undefined), '?');
 });

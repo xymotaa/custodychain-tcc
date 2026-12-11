@@ -157,7 +157,7 @@
   {#if resultado}
     {@const comprometida = resultado.estado === ESTADOS.CUSTODIA_COMPROMETIDA}
     {@const recusado = resultado.modo === 'recusar'}
-    <div role={comprometida ? 'alert' : 'status'} class={['flex items-start gap-2 border border-l-4 border-border bg-surface p-3', comprometida ? 'border-l-danger' : 'border-l-success']}>
+    <div role={comprometida ? 'alert' : 'status'} class={['flex items-start gap-2 rounded-md border border-l-4 border-border bg-surface p-3', comprometida ? 'border-l-danger' : 'border-l-success']}>
       <span class={comprometida ? 'text-danger' : 'text-success'}><Icon nome={comprometida ? 'shield-alert' : 'check'} tamanho={18} /></span>
       <div class="min-w-0 text-sm">
         <p class="font-semibold text-text">
@@ -173,13 +173,13 @@
     </div>
   {/if}
 
-  <Card titulo="Itens em trânsito para você" semPadding>
+  <Card titulo="Itens em trânsito para você" contagem={consulta.totalCarregado} semPadding>
     {#if consulta.status === 'erro'}
-      <div class="p-3"><ErrorState mensagem={consulta.erro} ontentar={consulta.recarregar} /></div>
+      <div class="p-4"><ErrorState mensagem={consulta.erro} ontentar={consulta.recarregar} /></div>
     {:else if consulta.resposta === null}
-      <div class="p-3"><Skeleton linhas={4} /></div>
+      <div class="p-4"><Skeleton linhas={4} /></div>
     {:else if consulta.total === 0}
-      <div class="p-3"><EmptyState icone="inbox" titulo="Nenhum item em trânsito para você" descricao="Quando alguém transferir um vestígio a você, ele aparecerá aqui." /></div>
+      <div class="p-4"><EmptyState icone="inbox" titulo="Nenhum item em trânsito para você" descricao="Quando alguém transferir um vestígio a você, ele aparecerá aqui." /></div>
     {:else}
       <DataTable
         {colunas} linhas={consulta.itens} rotuloTabela="Itens em trânsito" moldura={false}
@@ -203,12 +203,12 @@
 <Modal bind:aberto titulo={dialogo?.modo === 'recusar' ? 'Recusar recebimento' : etapa === 'divergencia' || etapa === 'recusaObrigatoria' ? 'Lacre não confere' : 'Conferir lacre e aceitar'}>
   {#if dialogo}
     {#if etapa === 'recusaObrigatoria'}
-      <div role="alert" class="flex items-start gap-2 border border-l-4 border-border border-l-danger bg-surface p-3">
+      <div role="alert" class="flex items-start gap-2 rounded-md border border-l-4 border-border border-l-danger bg-surface p-3">
         <span class="text-danger"><Icon nome="shield-alert" tamanho={18} /></span>
         <p class="text-sm text-text">O lacre informado não confere com o registrado. Na chegada inicial do vestígio o recebimento não pode prosseguir: recuse a remessa, que volta ao responsável de origem. Se foi erro de digitação, corrija o número.</p>
       </div>
     {:else if etapa === 'divergencia'}
-      <div role="alert" class="flex items-start gap-2 border border-l-4 border-border border-l-rose bg-surface p-3">
+      <div role="alert" class="flex items-start gap-2 rounded-md border border-l-4 border-border border-l-rose bg-surface p-3">
         <span class="text-rose"><Icon nome="shield-alert" tamanho={18} /></span>
         <p class="text-sm text-text">O lacre informado não confere com o registrado. Corrija se foi erro de digitação. Prosseguir mesmo assim torna a custódia comprometida.</p>
       </div>
@@ -223,8 +223,8 @@
             <legend class="text-sm font-semibold text-text">Dados da chegada (transporte)</legend>
             <Input rotulo="Data e hora de chegada" type="datetime-local" bind:value={chegadaEm} max={instanteLocalAgora()} erro={errosDoTransporte.chegadaEm} obrigatorio />
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Select rotulo="Condições adequadas?" opcoes={OPCOES_SIM_NAO} bind:value={condicoesAdequadas} placeholder="Selecione" />
-              <Select rotulo="Houve intercorrência?" opcoes={OPCOES_SIM_NAO} bind:value={houveIntercorrencia} placeholder="Selecione" />
+              <Select rotulo="Condições adequadas?" opcoes={OPCOES_SIM_NAO} bind:value={condicoesAdequadas} />
+              <Select rotulo="Houve intercorrência?" opcoes={OPCOES_SIM_NAO} bind:value={houveIntercorrencia} />
             </div>
             {#if houveIntercorrencia === 'sim'}
               <Textarea rotulo="Descrição da intercorrência (opcional)" bind:value={descricaoIntercorrencia} linhas={2} maxlength={LIMITE_INTERCORRENCIA} erro={errosDoTransporte.descricaoIntercorrencia} />

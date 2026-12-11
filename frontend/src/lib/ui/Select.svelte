@@ -5,11 +5,12 @@
 <script>
   import Field from './Field.svelte';
   import Icon from './Icon.svelte';
-  import { CLASSE_CONTROLE } from './controle.js';
+  import { CLASSE_CONTROLE, ALTURA_CONTROLE, CLASSE_LISTA, CLASSE_OPCAO } from './controle.js';
   import { posicaoDaLista, estiloDaLista } from './posicaoDaLista.js';
 
   /** opcoes: [{ valor, rotulo }] */
-  let { rotulo, opcoes, placeholder = 'Selecione…', ajuda = '', erro = '', obrigatorio = false, value = $bindable(''), onchange, disabled = false, ...resto } = $props();
+  let { rotulo, opcoes, placeholder = '', ajuda = '', erro = '', obrigatorio = false, rotuloOculto = false, value = $bindable(''), onchange, disabled = false, compacto = false, ...resto } = $props();
+  // compacto: versão baixa (32px) e sem borda, para cabeçalhos como o do calendário.
   const id = $props.id();
 
   let aberto = $state(false);
@@ -73,7 +74,7 @@
 
 <svelte:window onpointerdown={aoPressionarFora} onresize={fechar} onscrollcapture={aoRolar} />
 
-<Field {id} {rotulo} {ajuda} {erro} {obrigatorio}>
+<Field {id} {rotulo} {ajuda} {erro} {obrigatorio} {rotuloOculto}>
   <button
     {id}
     type="button"
@@ -87,13 +88,13 @@
     aria-describedby={erro ? `${id}-erro` : ajuda ? `${id}-ajuda` : undefined}
     {disabled}
     bind:this={botao}
-    class={[CLASSE_CONTROLE, 'flex items-center justify-between gap-2 text-left', !value && value !== 0 && 'text-muted', aberto && 'border-primary']}
+    class={[CLASSE_CONTROLE, compacto ? 'h-8 !border-transparent !px-2 !py-0 font-semibold hover:bg-surface-2' : ALTURA_CONTROLE, 'flex items-center justify-between gap-1 text-left', !value && value !== 0 && 'text-muted', aberto && 'border-primary ring-2 ring-primary/20']}
     onclick={() => (aberto ? fechar() : abrir())}
     onkeydown={aoTeclar}
     {...resto}
   >
     <span class="min-w-0 truncate">{atual?.rotulo}</span>
-    <Icon nome="chevron-down" tamanho={16} />
+    <span class="shrink-0 text-muted"><Icon nome="chevron-down" tamanho={compacto ? 14 : 16} /></span>
   </button>
 
   {#if aberto}
@@ -101,7 +102,7 @@
       id="{id}-lista"
       role="listbox"
       bind:this={lista}
-      class="fixed z-[60] overflow-y-auto rounded border border-border-strong bg-surface py-0.5 text-sm"
+      class={CLASSE_LISTA}
       style={estiloDaLista(posicao)}
     >
       {#each todas as opcao, i (i)}
@@ -110,11 +111,11 @@
           data-i={i}
           role="option"
           aria-selected={i === indiceAtual}
-          class={['cursor-pointer px-3 py-2 text-text', i === ativo && 'bg-surface-2', i === indiceAtual && 'font-semibold']}
+          class={[CLASSE_OPCAO, i === ativo && 'bg-surface-2', i === indiceAtual && 'font-semibold']}
           onpointerenter={() => (ativo = i)}
           onclick={() => escolher(opcao)}
         >
-          {opcao.rotulo}
+          {opcao.rotulo || '—'}
         </li>
       {/each}
     </ul>

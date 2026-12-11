@@ -18,4 +18,4 @@
   }
 </script>
 
-<Combobox {rotulo} {buscar} rotuloDaBusca="Rótulo RE ou RC" bind:value {...resto} />
+<Combobox {rotulo} {buscar} bind:value {...resto} />

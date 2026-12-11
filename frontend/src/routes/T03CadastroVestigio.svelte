@@ -99,7 +99,7 @@
 
   function validar() {
     const novos = {};
-    if (!processoId) novos.processoId = 'Selecione o processo/procedimento.';
+    if (!processoId) novos.processoId = 'Selecione o procedimento.';
     if (!tipo) novos.tipo = 'Selecione o tipo do vestígio.';
     if (!descricao.trim()) novos.descricao = 'Descreva o vestígio.';
     if (!lacre.trim()) novos.lacre = 'Informe o número do lacre.';
@@ -169,8 +169,8 @@
         <SeletorDeProcedimento bind:value={processoId} erro={erros.processoId} obrigatorio />
         <Select rotulo="Tipo de vestígio" opcoes={TIPOS} bind:value={tipo} onchange={(evento) => reiniciarAtributos(evento.currentTarget.value)} erro={erros.tipo} obrigatorio />
         <Textarea rotulo="Descrição" bind:value={descricao} erro={erros.descricao} obrigatorio />
-        <Input rotulo="Número do lacre" maiusculas bind:value={lacre} erro={erros.lacre} placeholder="Ex.: LAC-2001" autocomplete="off" obrigatorio />
-        <Input rotulo="Local da coleta" bind:value={localColeta} erro={erros.localColeta} maxlength="200" placeholder="Ex.: Sala 3, Delegacia Central" autocomplete="off" obrigatorio />
+        <Input rotulo="Número do lacre" maiusculas bind:value={lacre} erro={erros.lacre} autocomplete="off" obrigatorio />
+        <Input rotulo="Local da coleta" bind:value={localColeta} erro={erros.localColeta} maxlength="200" autocomplete="off" obrigatorio />
         <Input rotulo="Data e hora da coleta" type="datetime-local" bind:value={dataHoraColeta} max={instanteLocalAgora()} erro={erros.dataHoraColeta} obrigatorio />
         <FileInput rotulo="Anexo (opcional)" onselecionar={selecionarAnexo} />
       </div>
@@ -200,7 +200,7 @@
         <div>
           <p class="mb-1.5 text-sm font-medium text-text">Hash do vestígio</p>
           {#if hashVestigio}<HashDisplay hash={hashVestigio} completo />
-          {:else}<p class="text-sm text-muted">Preencha processo/procedimento, tipo, descrição, lacre, local e data da coleta para calcular.</p>{/if}
+          {:else}<p class="text-sm text-muted">Preencha procedimento, tipo, descrição, lacre, local e data da coleta para calcular.</p>{/if}
         </div>
         <div>
           <p class="mb-1.5 text-sm font-medium text-text">Hash do anexo</p>

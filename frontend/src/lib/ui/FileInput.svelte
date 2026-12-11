@@ -20,7 +20,7 @@
     <input {id} type="file" class="peer sr-only" aria-describedby={erro ? `${id}-erro` : ajuda ? `${id}-ajuda` : undefined} onchange={aoEscolher} {...resto} />
     <label
       for={id}
-      class="inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-2 rounded border border-border bg-surface px-4 text-sm font-medium text-text hover:bg-surface-2 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary"
+      class="inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-sm font-medium text-text shadow-xs hover:bg-surface-2 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary"
     >
       <Icon nome="file" tamanho={16} />Escolher arquivo
     </label>

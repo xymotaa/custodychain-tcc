@@ -14,7 +14,7 @@
   let erro = $state('');
   let carregando = $state(false);
   let mostrarSenha = $state(false);
-  const CAMPO = 'h-11 w-full rounded-[8px] border border-border bg-surface-2 px-3 text-sm text-text outline-none transition-colors focus:border-primary focus:bg-surface focus:ring-2 focus:ring-primary/20';
+  const CAMPO = 'h-11 w-full rounded-md border border-border-strong bg-surface-2 px-3 text-sm text-text outline-none transition-colors focus:border-primary focus:bg-surface focus:ring-2 focus:ring-primary/20';
 
   async function entrar(evento) {
     evento.preventDefault();
@@ -42,7 +42,7 @@
 
   <main class="flex flex-1 items-center justify-center px-5 pb-10">
     <div class="flex w-full max-w-md flex-col gap-5">
-      <section class="relative rounded-[16px] border border-border bg-surface px-8 py-10 shadow-[0_12px_40px_-12px_rgb(var(--text)/0.18)]">
+      <section class="relative rounded-2xl border border-border bg-surface px-8 py-10 shadow-lg">
         <div class="absolute right-3 top-3"><ThemeToggle /></div>
         <header class="mb-8 text-center">
           <h2 class="text-2xl font-semibold text-text">Entrar</h2>
@@ -64,9 +64,9 @@
             </div>
           </div>
           {#if erro}
-            <p role="alert" class="flex items-center gap-2 rounded-[8px] bg-danger/10 px-3 py-2 text-sm font-medium text-danger"><Icon nome="alert" tamanho={16} />{erro}</p>
+            <p role="alert" class="flex items-center gap-2 rounded-md bg-danger-bg px-3 py-2 text-sm font-medium text-danger"><Icon nome="alert" tamanho={16} />{erro}</p>
           {/if}
-          <button type="submit" disabled={carregando} class="mt-2 flex h-11 w-full items-center justify-center rounded-[8px] bg-primary text-sm font-semibold text-primary-fg transition-colors hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60">
+          <button type="submit" disabled={carregando} class="mt-2 flex h-11 w-full items-center justify-center rounded-md bg-primary text-sm font-semibold text-primary-fg transition-colors hover:bg-primary-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60">
             {carregando ? 'Entrando…' : 'Entrar'}
           </button>
         </form>
@@ -78,12 +78,12 @@
         <ul class="space-y-2">
           {#each USUARIOS_SEED as conta (conta.id)}
             <li>
-              <button type="button" onclick={() => preencher(conta)} class="flex w-full items-center justify-between gap-3 border border-border px-2 py-1.5 text-left hover:bg-surface-2">
+              <button type="button" onclick={() => preencher(conta)} class="flex w-full items-center justify-between gap-3 rounded-md border border-border bg-surface px-3 py-2 text-left hover:bg-surface-2">
                 <span class="min-w-0">
                   <span class="block truncate text-sm font-medium text-text">{ROTULO_PERFIL[conta.perfil]}</span>
                   <span class="block font-mono text-xs text-muted">{conta.login}</span>
                 </span>
-                <span class="text-xs font-medium text-primary">Usar</span>
+                <span class="text-xs font-medium text-link">Usar</span>
               </button>
             </li>
           {/each}

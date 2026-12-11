@@ -39,7 +39,7 @@
 
 {#if aberto}
   <div class="fixed inset-0 z-50 grid place-items-center p-4">
-    <div class="absolute inset-0 bg-text/50" role="presentation" onmousedown={fechar}></div>
+    <div class="absolute inset-0 bg-text/40" role="presentation" onmousedown={fechar}></div>
     <div
       bind:this={caixa}
       role="dialog"
@@ -47,16 +47,16 @@
       aria-labelledby={idTitulo}
       tabindex="-1"
       onkeydown={aoTeclar}
-      class="relative flex max-h-[90vh] w-full max-w-4xl flex-col rounded border border-border bg-surface"
+      class="relative flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-lg"
     >
-      <header class="flex items-center justify-between gap-3 border-b border-border bg-surface px-4 py-2">
-        <h2 id={idTitulo} class="text-sm font-semibold text-text">{titulo}</h2>
-        <button type="button" class="grid h-8 w-8 place-items-center rounded text-muted hover:bg-surface-2 hover:text-text" onclick={fechar} aria-label="Fechar">
+      <header class="flex items-center justify-between gap-3 border-b border-border bg-surface px-5 py-3">
+        <h2 id={idTitulo} class="text-secao font-semibold text-text">{titulo}</h2>
+        <button type="button" class="grid size-8 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-text" onclick={fechar} aria-label="Fechar">
           <Icon nome="x" tamanho={18} />
         </button>
       </header>
-      <div class="overflow-y-auto px-4 py-3">{@render children()}</div>
-      {#if rodape}<footer class="flex flex-wrap justify-end gap-2 border-t border-border px-4 py-2">{@render rodape()}</footer>{/if}
+      <div class="overflow-y-auto px-5 py-4">{@render children()}</div>
+      {#if rodape}<footer class="flex flex-wrap justify-end gap-2 border-t border-border bg-surface-2 px-5 py-3">{@render rodape()}</footer>{/if}
     </div>
   </div>
 {/if}

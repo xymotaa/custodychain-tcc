@@ -4,6 +4,7 @@
   import PageHeader from '../lib/ui/PageHeader.svelte';
   import Card from '../lib/ui/Card.svelte';
   import Button from '../lib/ui/Button.svelte';
+  import BarraDeLista from '../lib/ui/BarraDeLista.svelte';
   import ConfirmDialog from '../lib/ui/ConfirmDialog.svelte';
   import Skeleton from '../lib/ui/Skeleton.svelte';
   import ErrorState from '../lib/ui/ErrorState.svelte';
@@ -15,7 +16,6 @@
   import ProcedimentoNaCelula from '../lib/ui/ProcedimentoNaCelula.svelte';
   import RotuloDoVestigio from '../lib/ui/RotuloDoVestigio.svelte';
   import DataTable from '../lib/ui/DataTable.svelte';
-  import { LARGURA_ACAO } from '../lib/ui/tabela.js';
   import StatusBadge from '../lib/ui/StatusBadge.svelte';
   import SimuladoBadge from '../lib/ui/SimuladoBadge.svelte';
   import AtributosDoVestigio from '../lib/ui/AtributosDoVestigio.svelte';
@@ -36,13 +36,13 @@
   let { params = {} } = $props();
 
   // A rota é recriada a cada caminho: no detalhe a lista não existe (nem consulta o servidor à toa).
-  const lista = untrack(() => params.id) ? null : criarConsultaPaginada({ buscar: pesquisarVestigios, chave: 'vestigios' });
+  const lista = untrack(() => params.id) ? null : criarConsultaPaginada({ buscar: pesquisarVestigios, chave: 'vestigios', limite: 6 }); // 6 por página, altura fixa
   const colunas = [
     { chave: 'rotuloRE', rotulo: 'Rótulo (RE)', ordenavel: true, ordenarPor: 'rotulo' },
     { chave: 'tipo', rotulo: 'Tipo', ordenavel: true },
-    { chave: 'procedimento', rotulo: 'Processo/Procedimento', ordenavel: true },
+    { chave: 'procedimento', rotulo: 'Procedimento', ordenavel: true },
     { chave: 'estado', rotulo: 'Estado', ordenavel: true },
-    { chave: 'verificar', rotulo: 'Verificação', largura: LARGURA_ACAO },
+    { chave: 'verificar', rotulo: 'Ações', largura: '7.5rem' },
   ];
   const opcoesEstado = Object.values(ESTADOS).map((valor) => ({ valor, rotulo: ROTULO_ESTADO[valor] }));
 
@@ -53,8 +53,7 @@
   const filtrado = $derived(Object.keys(lista?.filtros ?? {}).length > 0);
   const primeiraCarga = $derived(lista?.status === 'carregando' && lista.resposta === null);
 
-  function buscar(evento) {
-    evento.preventDefault();
+  function buscar() {
     const digitados = { rotulo, procedimento, estado, hash };
     lista.aplicarFiltros(Object.fromEntries(Object.entries(digitados).filter(([, valor]) => valor.trim() !== '')));
   }
@@ -146,36 +145,30 @@
 {#if !params.id}
   <PageHeader titulo="Verificador" />
   <div class="space-y-4">
-    <Card titulo="Buscar vestígios">
-      <form onsubmit={buscar} class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4" novalidate>
-        <Input rotulo="Rótulo (RE)" bind:value={rotulo} placeholder="RE-2026-0016 ou 0016" autocomplete="off" />
-        <Input rotulo="Processo/Procedimento" bind:value={procedimento} autocomplete="off" />
-        <Select rotulo="Estado" opcoes={opcoesEstado} bind:value={estado} placeholder="Todos" />
-        <Input rotulo="Hash (SHA-256)" bind:value={hash} maxlength={64} placeholder="64 caracteres hexadecimais" autocomplete="off" />
-        <div class="flex flex-wrap gap-2 md:col-span-2 xl:col-span-4">
-          <Button tipo="submit" icone="search">Buscar</Button>
-          <Button variante="secundaria" onclick={limpar}>Limpar filtros</Button>
-        </div>
-      </form>
-    </Card>
-
-    <Card titulo="Vestígios" semPadding>
+    <Card titulo="Vestígios" contagem={lista.totalCarregado} semPadding>
+      <BarraDeLista rotuloDaBusca="Rótulo (RE)" bind:busca={rotulo} onbuscar={buscar} onlimpar={limpar}>
+        {#snippet filtros()}
+          <Input rotulo="Procedimento" bind:value={procedimento} autocomplete="off" />
+          <Select rotulo="Estado" opcoes={opcoesEstado} bind:value={estado} placeholder="Todos" />
+          <Input rotulo="Hash (SHA-256)" bind:value={hash} maxlength={64} autocomplete="off" />
+        {/snippet}
+      </BarraDeLista>
       {#if primeiraCarga}
-        <div class="p-3"><Skeleton linhas={5} /></div>
+        <div class="p-4"><Skeleton linhas={5} /></div>
       {:else if lista.status === 'erro'}
-        <div class="p-3"><ErrorState mensagem={lista.erro} ontentar={lista.recarregar} /></div>
+        <div class="p-4"><ErrorState mensagem={lista.erro} ontentar={lista.recarregar} /></div>
       {:else if lista.itens.length === 0}
-        <div class="p-3"><ListaVaziaComVinculo titulo="Nenhum vestígio encontrado" descricao={filtrado ? 'Ajuste os filtros ou limpe a busca.' : 'Cadastre um vestígio para poder verificá-lo.'} {filtrado} /></div>
+        <div class="p-4"><ListaVaziaComVinculo titulo="Nenhum vestígio encontrado" descricao={filtrado ? 'Ajuste os filtros ou limpe a busca.' : 'Cadastre um vestígio para poder verificá-lo.'} {filtrado} /></div>
       {:else}
         <DataTable
           {colunas} linhas={lista.itens} total={lista.total} pagina={lista.pagina} porPagina={lista.limite}
-          aoMudarPagina={lista.irParaPagina} ordenacao={lista.ordenacao} aoOrdenar={lista.ordenar}
-          rotuloTabela="Vestígios para verificação" moldura={false}
+          aoMudarPagina={lista.irParaPagina}
+          rotuloTabela="Vestígios para verificação" moldura={false} alturaDaJanela={false}
         >
           {#snippet celula(v, coluna)}
             {#if coluna.chave === 'estado'}<StatusBadge estado={v.estado} /><span class="block"><MarcaNaoConformidade vestigio={v} /></span>
             {:else if coluna.chave === 'procedimento'}<ProcedimentoNaCelula procedimento={procedimentoDoVestigio(v)} />
-            {:else if coluna.chave === 'verificar'}<Button icone="shield-check" classe="w-full" href={`#/verificador/${v.id}`}>Verificar</Button>
+            {:else if coluna.chave === 'verificar'}<Button classe="w-full" href={`#/verificador/${v.id}`} aria-label="Verificar {v.rotuloRE}">Verificar</Button>
             {:else if coluna.chave === 'rotuloRE'}<RotuloDoVestigio id={v.id} rotulo={v.rotuloRE} simulado={v.simulado} />{#if !v.simulado && v.ancoragem && v.ancoragem !== 'ANCORADO'}<span class="ml-2 text-xs text-warning">{rotuloAncoragem(v.ancoragem)}</span>{/if}
             {:else}{v[coluna.chave]}{/if}
           {/snippet}
@@ -205,7 +198,7 @@
       {/snippet}
       {#if integridade.situacao === 'PENDENTE' || integridade.situacao === 'FALHA'}
         {@const falhou = integridade.situacao === 'FALHA'}
-        <div role="status" class={['flex items-center gap-3 border border-l-4 border-border bg-surface p-3', falhou ? 'border-l-danger' : 'border-l-warning']}>
+        <div role="status" class={['flex items-center gap-3 rounded-md border border-l-4 border-border bg-surface p-3', falhou ? 'border-l-danger' : 'border-l-warning']}>
           <span class={falhou ? 'text-danger' : 'text-warning'}><Icon nome={falhou ? 'alert' : 'clock'} tamanho={24} /></span>
           <div>
             <p class={['text-base font-semibold', falhou ? 'text-danger' : 'text-warning']}>{rotuloAncoragem(integridade.situacao)}</p>
@@ -217,7 +210,7 @@
           </div>
         </div>
       {:else}
-        <div role="status" class={['flex items-center gap-3 border border-l-4 border-border bg-surface p-3', integridade.integro ? 'border-l-success' : 'border-l-danger']}>
+        <div role="status" class={['flex items-center gap-3 rounded-md border border-l-4 border-border bg-surface p-3', integridade.integro ? 'border-l-success' : 'border-l-danger']}>
           <span class={integridade.integro ? 'text-success' : 'text-danger'}><Icon nome={integridade.integro ? 'shield-check' : 'shield-alert'} tamanho={24} /></span>
           <div>
             <p class={['text-base font-semibold', integridade.integro ? 'text-success' : 'text-danger']}>{integridade.integro ? 'Íntegro' : 'Divergente'}</p>
@@ -263,7 +256,7 @@
       {#if conferindo}<div class="mt-3"><Skeleton linhas={1} /></div>{/if}
       {#if conferencia}
         {@const confere = conferencia.situacao === 'CONFERE'}
-        <div role="status" class={['mt-3 flex items-start gap-3 border border-l-4 border-border bg-surface p-3', confere ? 'border-l-success' : 'border-l-danger']}>
+        <div role="status" class={['mt-3 flex items-start gap-3 rounded-md border border-l-4 border-border bg-surface p-3', confere ? 'border-l-success' : 'border-l-danger']}>
           <span class={confere ? 'text-success' : 'text-danger'}><Icon nome={confere ? 'shield-check' : 'shield-alert'} tamanho={20} /></span>
           <div class="min-w-0">
             <p class={['text-sm font-semibold', confere ? 'text-success' : 'text-danger']}>

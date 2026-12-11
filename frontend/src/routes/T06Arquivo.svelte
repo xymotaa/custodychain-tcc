@@ -1,40 +1,44 @@
 <!-- Autoria: Lucas Barros Mota (2026) -->
-<!-- T-06 Arquivo (RF26 a RF28, R-01): inventário do que está Armazenado, com busca por rótulo (RE completo ou trecho), processo/procedimento
+<!-- T-06 Arquivo (RF26 a RF28, R-01): inventário do que está Armazenado, com busca por rótulo (RE completo ou trecho), procedimento
      (número ou nome), hash (do vestígio ou do anexo), responsável, categoria, lacre (número exato) e período da coleta. Filtros, ordenação
      e página no servidor; a busca roda ao confirmar. Somente leitura. O alerta de prazo de guarda é evolução (fora do escopo). -->
 <script>
   import PageHeader from '../lib/ui/PageHeader.svelte';
   import Card from '../lib/ui/Card.svelte';
   import Input from '../lib/ui/Input.svelte';
+  import CampoData from '../lib/ui/CampoData.svelte';
   import Select from '../lib/ui/Select.svelte';
   import Button from '../lib/ui/Button.svelte';
+  import BarraDeLista from '../lib/ui/BarraDeLista.svelte';
   import Skeleton from '../lib/ui/Skeleton.svelte';
   import ErrorState from '../lib/ui/ErrorState.svelte';
   import ListaVaziaComVinculo from '../lib/ui/ListaVaziaComVinculo.svelte';
   import DataTable from '../lib/ui/DataTable.svelte';
-  import ProcedimentoNaCelula from '../lib/ui/ProcedimentoNaCelula.svelte';
   import RotuloDoVestigio from '../lib/ui/RotuloDoVestigio.svelte';
   import { listarAtributos } from '../lib/domain/atributos.js';
-  import { LARGURA_ACAO } from '../lib/ui/tabela.js';
   import HashDisplay from '../lib/ui/HashDisplay.svelte';
   import { criarConsultaPaginada } from '../lib/ui/consultaPaginada.svelte.js';
   import { consultarArquivo } from '../lib/data/index.js';
-  import { procedimentoDoVestigio, paraIsoUtc } from '../lib/format.js';
-  import { navegar } from '../lib/router.js';
+  import { paraIsoUtc } from '../lib/format.js';
+  import { ROTULO_PROCEDIMENTO } from '../lib/policy.js';
 
   // Na listagem só o tipo específico (o primeiro campo do catálogo: tipo de arma, de mídia, de aparelho...); o conjunto completo
   // das características fica no Verificador e nos comprovantes.
   const tipoEspecifico = (v) => listarAtributos(v.tipo, v.atributos)[0] ?? null;
 
+  // Mesmo fluxo do Painel: uma informação por coluna, em uma linha. Abaixo de 1280px, Característica e Responsável se escondem; abaixo de 1536px, Tipo e Caso (e o Anexo abaixo de 1800px) para a tabela
+  // caber sem rolar para o lado (continuam no Verificador e pesquisáveis nos filtros).
   const colunas = [
-    { chave: 'rotuloRE', rotulo: 'Rótulo (RE)', ordenavel: true, ordenarPor: 'rotulo' },
-    { chave: 'tipo', rotulo: 'Tipo', ordenavel: true },
-    { chave: 'atributos', rotulo: 'Características' },
-    { chave: 'procedimento', rotulo: 'Processo/Procedimento', ordenavel: true },
-    { chave: 'responsavelNome', rotulo: 'Responsável' },
+    { chave: 'rotuloRE', rotulo: 'Rótulo (RE)' },
+    { chave: 'tipo', rotulo: 'Vestígio' },
+    { chave: 'atributos', rotulo: 'Característica', classe: 'hidden xl:table-cell' },
+    { chave: 'procedimentoNumero', rotulo: 'Procedimento' },
+    { chave: 'procedimentoTipo', rotulo: 'Tipo', classe: 'hidden 2xl:table-cell' },
+    { chave: 'procedimentoNome', rotulo: 'Caso', classe: 'hidden 2xl:table-cell' },
+    { chave: 'responsavelNome', rotulo: 'Responsável', classe: 'hidden xl:table-cell' },
     { chave: 'hashVestigio', rotulo: 'Hash do vestígio' },
-    { chave: 'anexo', rotulo: 'Anexo' },
-    { chave: 'verificar', rotulo: 'Verificação', largura: LARGURA_ACAO },
+    { chave: 'anexo', rotulo: 'Anexo', classe: 'hidden min-[1800px]:table-cell' },
+    { chave: 'verificar', rotulo: 'Ações', largura: '7.5rem' },
   ];
 
   let rotulo = $state('');
@@ -47,7 +51,7 @@
   let coletaAte = $state('');
 
   // O Arquivo lista do mais recente para o mais antigo (padrão do contrato).
-  const consulta = criarConsultaPaginada({ buscar: consultarArquivo, chave: 'itens', ordenacao: { ordenarPor: 'cadastro', direcao: 'desc' } });
+  const consulta = criarConsultaPaginada({ buscar: consultarArquivo, chave: 'itens', ordenacao: { ordenarPor: 'cadastro', direcao: 'desc' }, limite: 6 }); // 6 por página, altura fixa
 
   const opcoesCategoria = $derived((consulta.resposta?.categorias ?? []).map((c) => ({ valor: c.codigo, rotulo: c.rotulo })));
   const filtrado = $derived(Object.keys(consulta.filtros).length > 0);
@@ -62,10 +66,7 @@
     return Object.fromEntries(Object.entries(digitados).filter(([, valor]) => String(valor).trim() !== ''));
   }
 
-  function buscar(evento) {
-    evento.preventDefault();
-    consulta.aplicarFiltros(filtrosDigitados());
-  }
+  const buscar = () => consulta.aplicarFiltros(filtrosDigitados());
 
   function limpar() {
     rotulo = procedimento = hash = responsavel = categoria = lacre = coletaDe = coletaAte = '';
@@ -76,47 +77,59 @@
 <PageHeader titulo="Arquivo" />
 
 <div class="space-y-4">
-  <Card titulo="Buscar no arquivo">
-    <form onsubmit={buscar} class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4" novalidate>
-      <Input rotulo="Rótulo (RE)" bind:value={rotulo} placeholder="RE-2026-0016 ou 0016" autocomplete="off" />
-      <Input rotulo="Processo/Procedimento" bind:value={procedimento} autocomplete="off" />
-      <Input rotulo="Hash (SHA-256)" bind:value={hash} maxlength={64} placeholder="64 caracteres hexadecimais" autocomplete="off" />
-      <Input rotulo="Responsável" bind:value={responsavel} autocomplete="off" />
-      <Select rotulo="Categoria" opcoes={opcoesCategoria} bind:value={categoria} placeholder="Todas" />
-      <Input rotulo="Lacre (número exato)" bind:value={lacre} autocomplete="off" />
-      <Input rotulo="Coleta de" type="date" bind:value={coletaDe} />
-      <Input rotulo="Coleta até" type="date" bind:value={coletaAte} />
-      <div class="flex flex-wrap gap-2 md:col-span-2 xl:col-span-4">
-        <Button tipo="submit" icone="search">Buscar</Button>
-        <Button variante="secundaria" onclick={limpar}>Limpar filtros</Button>
-      </div>
-    </form>
-  </Card>
-
-  <Card titulo="Inventário armazenado" semPadding>
+  <Card titulo="Inventário armazenado" contagem={consulta.totalCarregado} semPadding>
+    <!-- Filtros em duas linhas sem espaço vazio (grade de 12 colunas + botões):
+         1ª (de 12): Rótulo (4) · Procedimento (3) · Responsável (3) · Categoria (2) · Limpar/Buscar
+         2ª: Hash (7, embaixo de Rótulo + Processo) · Lacre alinhado ao Responsável · Período da coleta compacto (calendário próprio) -->
+    <BarraDeLista rotuloDaBusca="Rótulo (RE)" bind:busca={rotulo} onbuscar={buscar} onlimpar={limpar} classeDaBusca="xl:col-span-4">
+      {#snippet filtros()}
+        <div class="min-w-0 xl:col-span-3"><Input rotulo="Procedimento" bind:value={procedimento} autocomplete="off" /></div>
+        <div class="min-w-0 xl:col-span-3"><Input rotulo="Responsável" bind:value={responsavel} autocomplete="off" /></div>
+        <div class="min-w-0 xl:col-span-2"><Select rotulo="Categoria" opcoes={opcoesCategoria} bind:value={categoria} placeholder="Todas" /></div>
+      {/snippet}
+      {#snippet segundaLinha()}
+        <!-- 2ª linha: Hash embaixo de Rótulo + Processo; a partir da coluna do Responsável, Lacre (alinhado a ele) e o Período da
+             coleta com as duas datas em largura fixa (só cabe "dd/mm/aaaa"). -->
+        <div class="min-w-0 sm:col-span-2 xl:col-span-7"><Input rotulo="Hash (SHA-256)" bind:value={hash} maxlength={64} autocomplete="off" /></div>
+        <div class="flex min-w-0 flex-wrap items-end gap-3 sm:col-span-2 xl:col-[8/-1]">
+          <div class="min-w-[9rem] flex-1"><Input rotulo="Lacre (número exato)" bind:value={lacre} autocomplete="off" /></div>
+          <fieldset class="flex shrink-0 flex-col gap-1">
+            <legend class="mb-1 block text-apoio font-medium text-text">Período da coleta</legend>
+            <div class="flex items-center gap-2">
+              <div class="w-[9.5rem]"><CampoData rotulo="Coleta de" rotuloOculto bind:value={coletaDe} max={coletaAte} /></div>
+              <span class="text-apoio text-muted">até</span>
+              <div class="w-[9.5rem]"><CampoData rotulo="Coleta até" rotuloOculto bind:value={coletaAte} min={coletaDe} /></div>
+            </div>
+          </fieldset>
+        </div>
+      {/snippet}
+    </BarraDeLista>
     {#if primeiraCarga}
-      <div class="p-3"><Skeleton linhas={5} /></div>
+      <div class="p-4"><Skeleton linhas={5} /></div>
     {:else if consulta.status === 'erro'}
-      <div class="p-3"><ErrorState mensagem={consulta.erro} ontentar={consulta.recarregar} /></div>
+      <div class="p-4"><ErrorState mensagem={consulta.erro} ontentar={consulta.recarregar} /></div>
     {:else if consulta.itens.length === 0}
-      <div class="p-3">
+      <div class="p-4">
         <ListaVaziaComVinculo icone="archive" titulo="Nenhum vestígio armazenado encontrado" descricao="Ajuste os filtros ou limpe a busca." objeto="vestígios armazenados" {filtrado} />
       </div>
     {:else}
       <DataTable
         {colunas} linhas={consulta.itens} total={consulta.total} pagina={consulta.pagina} porPagina={consulta.limite}
-        aoMudarPagina={consulta.irParaPagina} ordenacao={consulta.ordenacao} aoOrdenar={consulta.ordenar}
-        rotuloTabela="Vestígios armazenados" moldura={false}
+        aoMudarPagina={consulta.irParaPagina}
+        rotuloTabela="Vestígios armazenados" moldura={false} alturaDaJanela={false}
       >
         {#snippet celula(v, coluna)}
           {#if coluna.chave === 'rotuloRE'}<RotuloDoVestigio id={v.id} rotulo={v.rotuloRE} simulado={v.simulado} />
           {:else if coluna.chave === 'atributos'}
-            {#if tipoEspecifico(v)}<span class="text-muted">{tipoEspecifico(v).rotulo}:</span> <span class="font-medium">{tipoEspecifico(v).valor}</span>{:else}<span class="text-muted">Nenhuma</span>{/if}
-          {:else if coluna.chave === 'procedimento'}<ProcedimentoNaCelula procedimento={procedimentoDoVestigio(v)} />
-          {:else if coluna.chave === 'verificar'}<Button icone="shield-check" classe="w-full whitespace-nowrap" onclick={() => navegar(`/verificador/${v.id}`)}>Verificar</Button>
-          {:else if coluna.chave === 'hashVestigio'}<HashDisplay hash={v.hashVestigio} />
+            {#if tipoEspecifico(v)}<span class="whitespace-nowrap" title={tipoEspecifico(v).rotulo}>{tipoEspecifico(v).valor}</span>{:else}<span class="text-muted">—</span>{/if}
+          {:else if coluna.chave === 'procedimentoNumero'}<span class="whitespace-nowrap">{v.procedimentoNumero || '—'}</span>
+          {:else if coluna.chave === 'procedimentoTipo'}{ROTULO_PROCEDIMENTO[v.procedimentoTipo] ?? v.procedimentoTipo ?? '—'}
+          {:else if coluna.chave === 'procedimentoNome'}<span class="whitespace-nowrap text-muted">{v.procedimentoNome || '—'}</span>
+          {:else if coluna.chave === 'responsavelNome' || coluna.chave === 'tipo'}<span class="whitespace-nowrap">{v[coluna.chave]}</span>
+          {:else if coluna.chave === 'verificar'}<Button classe="w-full" href={`#/verificador/${v.id}`} aria-label="Verificar {v.rotuloRE}">Verificar</Button>
+          {:else if coluna.chave === 'hashVestigio'}<HashDisplay largo hash={v.hashVestigio} />
           {:else if coluna.chave === 'anexo'}
-            {#if v.anexo}<span class="inline-flex max-w-full items-center gap-2 align-middle"><HashDisplay hash={v.anexo.sha256} /><span class="max-w-40 truncate text-xs text-muted" title={v.anexo.nome}>{v.anexo.nome}</span></span>{:else}<span class="text-muted">Sem anexo</span>{/if}
+            {#if v.anexo}<span title={v.anexo.nome}><HashDisplay largo hash={v.anexo.sha256} /></span>{:else}<span class="text-muted">—</span>{/if}
           {:else}{v[coluna.chave]}{/if}
         {/snippet}
       </DataTable>

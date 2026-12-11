@@ -172,3 +172,17 @@ Este item tem **duas partes**. A segunda é um **requisito geral** que muda a fo
 **Para investigar (quando formos fazer):** reproduzir o fluxo completo num teste da API, olhar os vínculos do usuário no banco da demonstração (situação, validade, procedimento) e a trilha de consultas (`CONSULTA_EXTERNA` e `CONSULTA_EXTERNA_NEGADA`), que mostra exatamente o que o sistema negou. **Perguntas ao Rodrigo:** qual usuário (`demo.defesa-dpe` ou uma conta nova), quais vínculos concedeu e com que validade, e o que ele via (lista vazia, 404 ou erro).
 
 **Situação:** investigado e implementado em 09/12/2026. O teste do fluxo completo da Defensoria (`backend/api/test/defensoria-fluxo.test.js`, só rotas HTTP) **não achou defeito**: com vínculo vigente a DPE vê o mesmo que a OAB. A UX ganhou o cartão "Seus vínculos" no Painel e mensagens específicas nos estados vazios (T-06, T-08, T-11), que explicam a lista vazia (sem vínculo, vínculo vencido ou procedimento sem vestígios). Falta a conferência manual, a implantação e a resposta do Rodrigo (qual usuário, quais vínculos e o que ele via).
+
+## R-08. Cadastro do vestígio preso a procedimentos pré-existentes (prioridade)
+
+**Origem:** áudios do Rodrigo no WhatsApp, 11/12/2026 (23:28 e 23:29; transcrição enviada pelo Lucas).
+
+**O que ele disse (resumo fiel):** "é só aquele negócio do número de processo mesmo"; "no sistema lá tu tá por seleção de processo"; "as operações aí seria só desvincular ele de uma lista suspensa e botar o número do processo"; "aquele número do processo fica vinculado: o mesmo processo pode ter vários vestígios"; "a forma como tá, com aquela lista suspensa, ela fica amarrada"; "você vai cadastrar qualquer vestígio, está amarrado a processos existentes; eu não consigo cadastrar um novo vestígio em um novo processo"; "e ainda fica vinculado com o codinome" (os nomes sintéticos como "Caso Ipê"); "não sei se foi no planejamento da demonstração ou em alguma regra que acabou ficando vinculado àqueles pré-existentes". Disse que **é a maior prioridade**; o resto (estética, escala de milhares de vestígios) é para depois da defesa, e ele mesmo vai ajustando.
+
+**Fato no código:** a T-03 escolhe o procedimento numa lista (`SeletorDeProcedimento`, busca no servidor) entre os que já existem na tabela `processo`. Não existe cadastro de procedimento (ficou fora da etapa 1: "cadastro de procedimento" foi listado como fora de escopo); os procedimentos vêm das migrations (`SINTETICO-*`, com nome de operação "Caso …") e do `seed-demo`.
+
+**Pedido:** no cadastro do vestígio, digitar o **número do processo/procedimento** (com o tipo); se ele ainda não existe, é criado; se já existe, o vestígio entra nele. Um procedimento tem vários vestígios. Sem codinome obrigatório.
+
+**Pontos a decidir no SPEC:** quem pode criar procedimento ao cadastrar (Agente coletor, Delegado, MP); o tipo (inquérito, processo, PIC, notícia de fato; o BO como tipo segue em aberto, P-10); validação/normalização do número (CNJ e IPL têm formatos diferentes); o vínculo (RN22): Delegado e MP são sujeitos a vínculo e, ao criar um procedimento novo, ficariam sem enxergar o próprio cadastro, então a criação precisa dar o vínculo a quem criou (ou o admin vincular depois); a trilha de auditoria registra a criação; nada muda no ledger se o procedimento não entra no `hashVestigio` (a conferir).
+
+**Situação:** registrado em 11/12/2026; SPEC em preparação.

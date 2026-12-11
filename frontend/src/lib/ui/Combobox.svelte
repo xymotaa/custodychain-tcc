@@ -5,15 +5,15 @@
 <script>
   import Field from './Field.svelte';
   import Icon from './Icon.svelte';
-  import { CLASSE_CONTROLE } from './controle.js';
+  import { CLASSE_CONTROLE, ALTURA_CONTROLE, CLASSE_LISTA, CLASSE_OPCAO } from './controle.js';
   import { posicaoDaLista, estiloDaLista } from './posicaoDaLista.js';
 
   const ATRASO_DA_BUSCA_MS = 250;
 
   /** buscar: (texto: string) => Promise<{ valor: string, rotulo: string, secundario?: string }[]> */
   let {
-    rotulo, buscar, placeholder = 'Selecione…', ajuda = '', erro = '', obrigatorio = false, value = $bindable(''), onchange, disabled = false,
-    rotuloDaBusca = 'Digite para buscar', ...resto
+    rotulo, buscar, placeholder = '', ajuda = '', erro = '', obrigatorio = false, value = $bindable(''), onchange, disabled = false,
+    rotuloDaBusca = '', ...resto
   } = $props();
   const id = $props.id();
 
@@ -140,7 +140,7 @@
       {disabled}
       placeholder={aberto ? rotuloDaBusca : placeholder}
       bind:this={campo}
-      class={[CLASSE_CONTROLE, 'pr-8', !value && !aberto && 'text-muted', aberto && 'border-primary']}
+      class={[CLASSE_CONTROLE, ALTURA_CONTROLE, 'pr-8', !value && !aberto && 'text-muted', aberto && 'border-primary ring-2 ring-primary/20']}
       value={textoDoCampo}
       oninput={aoDigitar}
       onfocus={abrir}
@@ -158,7 +158,7 @@
       aria-label={rotulo}
       aria-busy={carregando}
       bind:this={lista}
-      class="fixed z-[60] overflow-y-auto rounded border border-border-strong bg-surface py-0.5 text-sm"
+      class={CLASSE_LISTA}
       style={estiloDaLista(posicao)}
       onmousedown={(evento) => evento.preventDefault()}
     >
@@ -170,19 +170,19 @@
           data-i={i}
           role="option"
           aria-selected={opcao.valor ? opcao.valor === value : !value}
-          class={['cursor-pointer px-3 py-2 text-text', i === ativo && 'bg-surface-2', opcao.valor && opcao.valor === value && 'font-semibold', !opcao.valor && 'text-muted']}
+          class={[CLASSE_OPCAO, i === ativo && 'bg-surface-2', opcao.valor && opcao.valor === value && 'font-semibold', !opcao.valor && 'text-muted']}
           onpointerenter={() => (ativo = i)}
           onclick={() => escolher(opcao)}
         >
-          {opcao.rotulo}{#if opcao.secundario}<span class="ml-2 text-xs font-normal text-muted">{opcao.secundario}</span>{/if}
+          {opcao.rotulo || '—'}{#if opcao.secundario}<span class="ml-2 text-xs font-normal text-muted">{opcao.secundario}</span>{/if}
         </li>
       {/each}
       {#if carregando}
-        <li role="presentation" class="px-3 py-2 text-xs text-muted">Buscando…</li>
+        <li role="presentation" class="px-2.5 py-1.5 text-xs text-muted">Buscando…</li>
       {:else if falhou}
-        <li role="presentation" class="px-3 py-2 text-xs text-danger">Não foi possível buscar. Tente de novo.</li>
+        <li role="presentation" class="px-2.5 py-1.5 text-xs text-danger">Não foi possível buscar. Tente de novo.</li>
       {:else if opcoes.length === 0}
-        <li role="presentation" class="px-3 py-2 text-xs text-muted">Nenhum resultado.</li>
+        <li role="presentation" class="px-2.5 py-1.5 text-xs text-muted">Nenhum resultado.</li>
       {/if}
     </ul>
   {/if}

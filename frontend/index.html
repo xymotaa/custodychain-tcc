@@ -6,15 +6,36 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Cadeia de Custódia de Vestígios</title>
     <script>
-      // Aplica o tema salvo antes da primeira pintura (evita flash de tema errado).
+      // Antes da primeira pintura: aplica o tema salvo (evita flash de tema errado) e decide se mostra a moldura provisória.
+      // O armazenamento grava em JSON (lib/data/armazenamento.js): '"escuro"', 'true' etc.
       try {
-        var salvo = localStorage.getItem('cc.tema');
+        var ler = function (chave) { try { return JSON.parse(localStorage.getItem(chave)); } catch (e) { return null; } };
+        var salvo = ler('cc.tema');
         var escuro = salvo ? salvo === 'escuro' : matchMedia('(prefers-color-scheme: dark)').matches;
         document.documentElement.classList.toggle('dark', escuro);
+        var logado = !!ler('cc.sessao') && !/^#\/login/.test(location.hash);
+        document.documentElement.classList.toggle('com-casca', logado);
+        document.documentElement.classList.toggle('casca-recolhida', ler('cc.sidebar') === true);
       } catch (e) {}
     </script>
+    <!-- CSS antes do JavaScript: a moldura provisória abaixo já usa as classes e os tokens do sistema. -->
+    <link rel="stylesheet" href="/src/app.css" />
   </head>
   <body>
+    <!-- Moldura provisória enquanto o JavaScript carrega (a tela não fica branca ao recarregar): a sidebar é a última versão
+         desenhada pelo próprio app (guardada pelo Sidebar.svelte em 'cc.casca'), mais o painel branco vazio. Some quando o app monta. -->
+    <div id="casca" aria-hidden="true" inert></div>
+    <script>
+      (function () {
+        var casca = document.getElementById('casca');
+        if (!document.documentElement.classList.contains('com-casca')) { casca.remove(); return; }
+        var barra = '';
+        try { barra = JSON.parse(localStorage.getItem('cc.casca')) || ''; } catch (e) {}
+        var recolhida = document.documentElement.classList.contains('casca-recolhida');
+        casca.innerHTML = barra + '<main class="min-h-screen md:h-[100dvh] md:bg-sidebar md:py-2 md:pr-2 ' + (recolhida ? 'md:pl-16' : 'md:pl-60') +
+          '"><div class="md:h-[calc(100dvh-1rem)] md:rounded-xl md:bg-surface md:shadow-sm"></div></main>';
+      })();
+    </script>
     <div id="app"></div>
     <script type="module" src="/src/main.js"></script>
   </body>

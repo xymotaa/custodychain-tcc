@@ -55,7 +55,7 @@
   const colunasParaDeterminar = [
     { chave: 'rotuloRE', rotulo: 'Rótulo (RE)' },
     { chave: 'tipo', rotulo: 'Tipo' },
-    { chave: 'processo', rotulo: 'Processo/Procedimento' },
+    { chave: 'processo', rotulo: 'Procedimento' },
     { chave: 'estado', rotulo: 'Estado' },
   ];
   const colunasAutorizadas = [
@@ -177,13 +177,13 @@
 <div class="space-y-4">
 
   {#if consultaParaDeterminar}
-    <Card titulo="Determinar destinação" semPadding>
+    <Card titulo="Determinar destinação" contagem={consultaParaDeterminar.totalCarregado} semPadding>
       {#if primeiraCarga(consultaParaDeterminar)}
-        <div class="p-3"><Skeleton linhas={5} /></div>
+        <div class="p-4"><Skeleton linhas={5} /></div>
       {:else if consultaParaDeterminar.status === 'erro'}
-        <div class="p-3"><ErrorState mensagem={consultaParaDeterminar.erro} ontentar={consultaParaDeterminar.recarregar} /></div>
+        <div class="p-4"><ErrorState mensagem={consultaParaDeterminar.erro} ontentar={consultaParaDeterminar.recarregar} /></div>
       {:else if consultaParaDeterminar.itens.length === 0}
-        <div class="p-3"><EmptyState icone="archive" titulo="Nenhum vestígio para destinar" descricao="Os vestígios dos procedimentos vinculados a você, sem destinação em andamento, aparecem aqui." /></div>
+        <div class="p-4"><EmptyState icone="archive" titulo="Nenhum vestígio para destinar" descricao="Os vestígios dos procedimentos vinculados a você, sem destinação em andamento, aparecem aqui." /></div>
       {:else}
         <DataTable
           colunas={colunasParaDeterminar} linhas={consultaParaDeterminar.itens} total={consultaParaDeterminar.total} pagina={consultaParaDeterminar.pagina}
@@ -207,13 +207,13 @@
     </Card>
   {/if}
 
-  <Card titulo="Autorizadas aguardando execução" semPadding>
+  <Card titulo="Autorizadas aguardando execução" contagem={consultaAutorizadas.totalCarregado} semPadding>
     {#if primeiraCarga(consultaAutorizadas)}
-      <div class="p-3"><Skeleton linhas={5} /></div>
+      <div class="p-4"><Skeleton linhas={5} /></div>
     {:else if consultaAutorizadas.status === 'erro'}
-      <div class="p-3"><ErrorState mensagem={consultaAutorizadas.erro} ontentar={consultaAutorizadas.recarregar} /></div>
+      <div class="p-4"><ErrorState mensagem={consultaAutorizadas.erro} ontentar={consultaAutorizadas.recarregar} /></div>
     {:else if consultaAutorizadas.itens.length === 0}
-      <div class="p-3"><EmptyState icone="clipboard-check" titulo="Nenhuma destinação aguardando execução" descricao="Quando a autoridade determinar uma destinação, ela aparecerá aqui até a Central executá-la." /></div>
+      <div class="p-4"><EmptyState icone="clipboard-check" titulo="Nenhuma destinação aguardando execução" descricao="Quando a autoridade determinar uma destinação, ela aparecerá aqui até a Central executá-la." /></div>
     {:else}
       <DataTable
         colunas={colunasAutorizadas} linhas={consultaAutorizadas.itens} total={consultaAutorizadas.total} pagina={consultaAutorizadas.pagina}
@@ -250,13 +250,13 @@
     {/if}
   </Card>
 
-  <Card titulo="Destinações concluídas" semPadding>
+  <Card titulo="Destinações concluídas" contagem={consultaConcluidas.totalCarregado} semPadding>
     {#if primeiraCarga(consultaConcluidas)}
-      <div class="p-3"><Skeleton linhas={5} /></div>
+      <div class="p-4"><Skeleton linhas={5} /></div>
     {:else if consultaConcluidas.status === 'erro'}
-      <div class="p-3"><ErrorState mensagem={consultaConcluidas.erro} ontentar={consultaConcluidas.recarregar} /></div>
+      <div class="p-4"><ErrorState mensagem={consultaConcluidas.erro} ontentar={consultaConcluidas.recarregar} /></div>
     {:else if consultaConcluidas.itens.length === 0}
-      <div class="p-3"><EmptyState icone="ban" titulo="Nenhuma destinação concluída" /></div>
+      <div class="p-4"><EmptyState icone="ban" titulo="Nenhuma destinação concluída" /></div>
     {:else}
       <DataTable
         colunas={colunasConcluidas} linhas={consultaConcluidas.itens} total={consultaConcluidas.total} pagina={consultaConcluidas.pagina}

@@ -55,6 +55,8 @@
   async function sair() {
     await logout();
     limparSessao();
+    // Tira a cópia da barra lateral usada na moldura provisória (index.html): não deixa o nome do último usuário no navegador.
+    try { localStorage.removeItem('cc.casca'); } catch {}
     navegar(CAMINHO_LOGIN);
   }
 </script>

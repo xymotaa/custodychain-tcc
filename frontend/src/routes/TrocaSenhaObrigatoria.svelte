@@ -62,7 +62,7 @@
         <Input rotulo="Nova senha" type="password" bind:value={novaSenha} autocomplete="new-password" ajuda={`Mínimo de ${TAMANHO_MINIMO} caracteres.`} obrigatorio />
         <Input rotulo="Confirmar nova senha" type="password" bind:value={confirmacao} autocomplete="new-password" obrigatorio />
         {#if erro}
-          <p role="alert" class="flex items-center gap-2 border-l-4 border-danger bg-surface-2 px-3 py-2 text-sm font-medium text-danger"><Icon nome="alert" tamanho={16} />{erro}</p>
+          <p role="alert" class="flex items-center gap-2 rounded-md bg-danger-bg px-3 py-2 text-sm font-medium text-danger"><Icon nome="alert" tamanho={16} />{erro}</p>
         {/if}
         <div class="flex flex-wrap items-center gap-2">
           <Button tipo="submit" carregando={enviando}>Salvar nova senha</Button>

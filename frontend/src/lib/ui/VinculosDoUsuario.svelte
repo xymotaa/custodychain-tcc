@@ -157,7 +157,7 @@
     {#if status === 'pronto'}
       <form id="form-vinculo" onsubmit={conceder} class="space-y-3 border-t border-border pt-3" novalidate>
         <h3 class="text-sm font-semibold text-text">Conceder vínculo</h3>
-        <SeletorDeProcedimento rotulo="Processo/Procedimento" bind:value={processoId} obrigatorio />
+        <SeletorDeProcedimento rotulo="Procedimento" bind:value={processoId} obrigatorio />
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Select rotulo="Tipo do documento" opcoes={opcoesDocumento} bind:value={tipoDocumento} obrigatorio />
           <Input rotulo="Número do documento (opcional)" bind:value={numeroDocumento} maxlength={60} autocomplete="off" />

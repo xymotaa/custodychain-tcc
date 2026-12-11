@@ -38,7 +38,7 @@
     onclick={() => (invertida = !invertida)}
     aria-pressed={invertida}
     title="Inverter a ordem da linha do tempo"
-    class="inline-flex items-center gap-1.5 border border-border bg-surface px-2.5 py-1 text-xs text-text hover:bg-surface-2"
+    class="inline-flex min-h-8 items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 text-xs font-medium text-text shadow-xs hover:bg-surface-2"
   >
     <Icon nome="transfer" tamanho={14} />
     Ordem: {invertida ? 'mais recentes primeiro' : 'mais antigos primeiro'}
@@ -59,7 +59,7 @@
           <Icon nome={falha ? 'alert' : (VISUAL_ESTADO[evento.para]?.icone ?? 'check')} tamanho={14} />
         </span>
       </div>
-      <div class={['min-w-0 rounded border bg-surface px-3 py-2', falha ? 'border-danger/60' : 'border-border']}>
+      <div class={['min-w-0 rounded-lg border bg-surface px-4 py-3', falha ? 'border-danger/60' : 'border-border']}>
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h3 class="text-sm font-semibold text-text">#{evento.seq} {rotuloEvento(evento.tipo)}</h3>
           <time class="text-xs text-muted sm:hidden" datetime={evento.em}>{formatarDataHora(evento.em)}</time>

@@ -1,11 +1,14 @@
 <!-- Autoria: Lucas Barros Mota (2026) -->
-<!-- R-02: o procedimento numa célula ou linha de texto: "número · tipo" e, em cinza logo abaixo, o nome da operação.
+<!-- R-02: o procedimento numa célula, numa linha só: o número em destaque e o tipo em cinza ("9000001-51… · Processo").
+     O nome da operação (secundário) fica no `title`, ao passar o mouse, para a lista não ganhar uma segunda linha.
      Recebe `{ numero, tipo, nomeOperacao }` (o procedimento, ou `procedimentoDoVestigio(vestigio)`). -->
 <script>
-  import { rotuloDoProcedimento, nomeSecundarioDoProcedimento } from '../format.js';
+  import { nomeSecundarioDoProcedimento } from '../format.js';
+  import { ROTULO_PROCEDIMENTO } from '../policy.js';
 
   let { procedimento } = $props();
   const nome = $derived(nomeSecundarioDoProcedimento(procedimento));
+  const tipo = $derived(ROTULO_PROCEDIMENTO[procedimento?.tipo] ?? procedimento?.tipo ?? '');
 </script>
 
-<span>{rotuloDoProcedimento(procedimento) || '—'}</span>{#if nome}<span class="block text-xs text-muted">{nome}</span>{/if}
+<span class="whitespace-nowrap" title={nome || undefined}>{procedimento?.numero || '—'}{#if tipo}<span class="text-muted"> · {tipo}</span>{/if}</span>

@@ -1,62 +1,121 @@
 /* Autoria: Lucas Barros Mota (2026) */
+/* Fontes empacotadas localmente (a demonstração funciona sem internet). Ficam aqui, e não no main.js, porque este CSS é carregado
+   pelo <link> do index.html antes do JavaScript: a moldura provisória já sai com a fonte e as cores certas. */
+@import '@fontsource/plus-jakarta-sans/latin-400.css';
+@import '@fontsource/plus-jakarta-sans/latin-500.css';
+@import '@fontsource/plus-jakarta-sans/latin-600.css';
+@import '@fontsource/plus-jakarta-sans/latin-700.css';
+@import '@fontsource/ibm-plex-mono/latin-400.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* Padrão visual "registro de custódia": interface de documento, clara e sóbria.
-   Neutros frios, um único destaque azul-petróleo, semântica discreta.
-   Tokens em canais RGB. Contraste verificado: texto >= 4.5:1, bordas de campo >= 3:1. */
+/* Redesenho visual de 11/12/2026 (docs/spec-redesenho-visual-11-12-2026.md): paleta do Sistema CRIE (azul #0B78C9, sidebar azul,
+   Plus Jakarta Sans) sobre painel branco arredondado, tabelas só com linhas horizontais e estados em pílula.
+   Tokens em canais RGB (permitem bg-primary/10). Cores só por token: nada de hex/rgb nos .svelte.
+
+   Contraste WCAG 2.x medido por `node scripts/contraste-tokens.mjs` (o teste scripts/contraste-tokens.test.mjs falha abaixo do AA).
+   Texto >= 4.5:1; borda de campo e foco >= 3:1. Valores de 11/12/2026:
+   | Par                                              | Claro  | Escuro |
+   |--------------------------------------------------|--------|--------|
+   | text sobre surface                               | 17.89  | 16.56  |
+   | text-muted sobre surface                         |  5.95  |  7.87  |
+   | text-muted sobre surface-2 (cartão, cabeçalho)   |  5.47  |  7.43  |
+   | text-muted sobre bg                              |  5.46  |  8.42  |
+   | link sobre surface / surface-2                   |  5.49 / 5.05 | 8.87 / 8.37 |
+   | primary sobre surface (foco, borda ativa; >= 3)  |  4.62  |  3.98  |
+   | primary-fg sobre primary (botão)                 |  4.62  |  4.62  |
+   | primary-fg sobre primary-strong (hover)          |  6.37  |  6.37  |
+   | link sobre primary-soft (página ativa, avatar)   |  4.94  |  7.84  |
+   | sidebar-fg sobre sidebar                         |  6.37  | 17.71  |
+   | sidebar-fg/80 sobre sidebar (MENU, CONTA)        |  4.70  | 11.39  |
+   | sidebar-ativo-fg sobre sidebar-ativo             |  4.62  |  7.84  |
+   | border-strong sobre surface (borda de campo; >=3)|  3.03  |  3.04  |
+   | success sobre success-bg                         |  4.99  |  9.00  |
+   | warning sobre warning-bg                         |  5.62  |  9.60  |
+   | danger sobre danger-bg / surface                 |  5.44 / 6.03 | 8.10 / 9.21 |
+   | danger-fg sobre danger (botão Recusar)           |  6.03  |  9.21  |
+   | info sobre info/10 (pílula)                      |  7.13  |  7.12  |
+   | violet sobre violet/10                           |  7.09  |  8.04  |
+   | archive sobre archive/10                         |  7.51  |  7.22  |
+   | rose sobre rose/10                               |  6.01  |  7.43  |
+   | teal sobre teal/10 (Recebido)                    |  5.31  |  8.70  |
+   | simulated sobre simulated/10                     |  6.04  |  8.28  |
+   No escuro, `primary` (#0B78C9) sobre a surface dá 3.98: serve para foco e borda, nunca para texto; todo texto azul usa `link`.
+   Desvios do SPEC, o mínimo para o AA:
+   - border-strong: claro #A3A3B1 -> #9393A1 e escuro #33333A -> #626269 (os valores do SPEC davam 2.49:1 e 1.47:1).
+   - página ativa da paginação e "Próxima ação" da T-09 em `link`, não `primary` (primary sobre primary-soft dava 4.16:1).
+   - rótulos de grupo da sidebar com opacidade 80% (com 70% davam 3.97:1).
+   - sidebar no escuro: fundo no tom de `bg` (#0B0B0D, igual à moldura), item ativo em `primary-soft` com texto `link`; o painel
+     (`surface`) se destaca da moldura. O azul do claro ao lado do painel escuro brilhava demais. */
 :root {
-  --bg: 244 245 246;
+  --bg: 245 245 246;
   --surface: 255 255 255;
-  --surface-2: 235 237 239;
-  --border: 213 217 221; /* divisórias e painéis */
-  --border-strong: 138 146 155; /* bordas de campos de formulário */
-  --text: 27 31 35;
-  --text-muted: 86 94 103;
-  /* destaque: azul-petróleo, só em botão primário, link e item ativo */
-  --primary: 14 100 112;
+  --surface-2: 245 245 248;
+  --border: 186 186 197; /* molduras e divisórias */
+  --border-row: 203 203 212; /* linhas das tabelas */
+  --border-strong: 147 147 161; /* bordas de campos de formulário */
+  --text: 23 23 26;
+  --text-muted: 99 99 107;
+  --primary: 11 120 201;
+  --primary-strong: 9 99 159;
+  --primary-soft: 232 245 253;
   --primary-fg: 255 255 255;
-  /* barra superior: mesma superfície do conteúdo, separada por linha fina */
-  --chrome: 255 255 255;
-  --chrome-fg: 27 31 35;
-  /* semântica discreta */
-  --success: 21 98 50;
-  --warning: 138 75 11;
-  --danger: 161 38 34;
+  --link: 10 108 181;
+  --sidebar: 9 99 159;
+  --sidebar-fg: 255 255 255;
+  --sidebar-ativo: 255 255 255;
+  --sidebar-ativo-fg: 11 120 201;
+  --success: 21 122 67;
+  --success-bg: 234 250 240;
+  --warning: 138 87 16;
+  --warning-bg: 255 245 224;
+  --danger: 192 33 34;
+  --danger-bg: 255 240 238;
   --danger-fg: 255 255 255;
+  /* identificação dos estados (texto >= 4.5:1 sobre o próprio tom a 10%) */
   --info: 29 78 137;
   --simulated: 109 40 217;
-  /* identificação dos estados: tons distintos entre si (texto >= 4.5:1 sobre a superfície) */
   --violet: 94 56 156;
   --archive: 52 74 118;
   --rose: 163 36 92;
+  --teal: 13 110 100;
   --shadow: 0 0 0;
-  --header-h: 3.5rem; /* altura da barra superior */
+  --header-h: 3rem; /* altura da barra móvel */
   color-scheme: light;
 }
 
 .dark {
-  --bg: 18 21 23;
-  --surface: 26 30 33;
-  --surface-2: 34 39 43;
-  --border: 52 59 65;
-  --border-strong: 107 117 127;
-  --text: 230 233 236;
-  --text-muted: 155 164 173;
-  --primary: 92 192 206;
-  --primary-fg: 8 24 28;
-  --chrome: 26 30 33;
-  --chrome-fg: 230 233 236;
-  --success: 74 200 120;
-  --warning: 240 180 60;
-  --danger: 250 138 138;
-  --danger-fg: 15 20 30;
+  --bg: 11 11 13;
+  --surface: 20 20 23;
+  --surface-2: 26 26 30;
+  --border: 39 39 45;
+  --border-row: 32 32 37;
+  --border-strong: 98 98 105;
+  --text: 242 243 245;
+  --text-muted: 169 169 176;
+  --primary: 11 120 201;
+  --primary-strong: 9 99 159;
+  --primary-soft: 16 34 47;
+  --primary-fg: 255 255 255;
+  --link: 99 189 245;
+  --sidebar: 11 11 13; /* no escuro, a moldura e a barra lateral ficam no tom do fundo e o painel se destaca */
+  --sidebar-fg: 242 243 245;
+  --sidebar-ativo: 16 34 47;
+  --sidebar-ativo-fg: 99 189 245;
+  --success: 130 216 164;
+  --success-bg: 15 42 27;
+  --warning: 240 196 121;
+  --warning-bg: 44 34 13;
+  --danger: 255 157 151;
+  --danger-bg: 52 25 25;
+  --danger-fg: 20 20 23;
   --info: 120 180 240;
   --simulated: 196 181 253;
   --violet: 200 176 250;
   --archive: 150 178 226;
   --rose: 247 150 188;
+  --teal: 94 214 196;
   --shadow: 0 0 0;
   color-scheme: dark;
 }
@@ -69,9 +128,12 @@
     text-rendering: optimizeLegibility;
     /* Reserva sempre o espaço da barra de rolagem: trocar entre tela curta e longa não desloca o conteúdo. */
     scrollbar-gutter: stable;
+    /* Sem o "elástico" do touchpad/trackpad no topo e no fim da página (mostrava o fundo cinza fora da moldura azul). */
+    overscroll-behavior: none;
   }
   body {
-    @apply bg-bg text-text min-w-[320px] overflow-x-hidden;
+    overscroll-behavior: none;
+    @apply bg-bg text-corpo text-text min-w-[320px] overflow-x-hidden;
   }
   h1, h2, h3 {
     @apply font-semibold;
@@ -80,7 +142,7 @@
     font-variant-numeric: tabular-nums;
   }
   a {
-    @apply text-primary underline-offset-2 hover:underline;
+    @apply text-link underline-offset-2 hover:underline;
   }
   :focus-visible {
     outline: 2px solid rgb(var(--primary));
@@ -110,16 +172,46 @@
 }
 
 /* T-08: o PDF é a impressão do navegador. Fora do documento (menu, barra superior, botões, avisos) nada é impresso, e o
-   papel sai sempre no tema claro, qualquer que seja o tema escolhido na tela. */
+   papel sai sempre no tema claro, qualquer que seja o tema escolhido na tela. O painel arredondado vira folha lisa. */
+/* Barra de rolagem discreta (painel, tabelas e listas): trilho transparente e alça arredondada no tom das bordas, que escurece ao
+   passar o mouse. No Chrome/Edge valem os `::-webkit-scrollbar` (o Chrome ignora esses se `scrollbar-color` estiver definido, por
+   isso o padrão vai só no Firefox, via @supports). O trilho tem margem em cima e embaixo para a alça não invadir os cantos
+   arredondados do painel. */
+.rolagem-fina::-webkit-scrollbar { width: 14px; height: 14px; }
+.rolagem-fina::-webkit-scrollbar-track { background: transparent; margin-block: 22px; }
+.rolagem-fina::-webkit-scrollbar-thumb {
+  background: rgb(var(--border-strong) / 0.75);
+  border-radius: 9999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+  min-height: 40px;
+}
+.rolagem-fina::-webkit-scrollbar-thumb:hover { background-color: rgb(var(--text-muted)); }
+.rolagem-fina::-webkit-scrollbar-corner { background: transparent; }
+@supports (-moz-appearance: none) {
+  .rolagem-fina { scrollbar-width: auto; scrollbar-color: rgb(var(--border-strong)) transparent; }
+}
+
+/* Desktop: quem rola é o painel (#painel-rolagem), não a página; sem calha de rolagem vazia na borda da janela. */
+@media (min-width: 768px) {
+  html:has(#painel-rolagem), html.com-casca { scrollbar-gutter: auto; }
+}
+
+/* Só no papel (ex.: cabeçalho do comprovante impresso). */
+.so-impressao { display: none; }
+
 @media print {
+  .so-impressao { display: block; }
   :root, .dark {
-    --bg: 255 255 255; --surface: 255 255 255; --surface-2: 245 245 245; --border: 190 190 190; --border-strong: 120 120 120;
-    --text: 0 0 0; --text-muted: 70 70 70; --primary: 14 100 112; --success: 21 98 50; --warning: 138 75 11; --danger: 161 38 34;
-    --info: 29 78 137; --simulated: 109 40 217; color-scheme: light;
+    --bg: 255 255 255; --surface: 255 255 255; --surface-2: 245 245 245; --border: 190 190 190; --border-row: 210 210 210;
+    --border-strong: 120 120 120; --text: 0 0 0; --text-muted: 70 70 70; --primary: 11 120 201; --link: 0 0 0;
+    --success: 21 122 67; --success-bg: 255 255 255; --warning: 138 87 16; --warning-bg: 255 255 255; --danger: 192 33 34;
+    --danger-bg: 255 255 255; --info: 29 78 137; --simulated: 109 40 217; --violet: 94 56 156; --archive: 52 74 118;
+    --rose: 163 36 92; --teal: 13 110 100; color-scheme: light;
   }
   header.fixed, #barra-lateral, .nao-imprimir, [aria-live] { display: none !important; }
-  #conteudo { padding: 0 !important; min-height: 0 !important; }
-  #conteudo > div { padding: 0 !important; }
+  #conteudo { padding: 0 !important; min-height: 0 !important; height: auto !important; overflow: visible !important; background: none !important; }
+  #conteudo > div { margin: 0 !important; padding: 0 !important; min-height: 0 !important; height: auto !important; overflow: visible !important; border-radius: 0 !important; box-shadow: none !important; }
   .documento { break-inside: auto; }
   .documento section, .documento tr { break-inside: avoid; }
   a { color: inherit; text-decoration: none; }

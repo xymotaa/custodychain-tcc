@@ -58,6 +58,8 @@ export function criarConsultaPaginada({ buscar, chave, filtros: filtrosIniciais 
     get erro() { return erro; },
     get itens() { return resposta?.[chave] ?? []; },
     get total() { return resposta?.total ?? 0; },
+    /** Total para a contagem no título do Card: indefinido até a primeira resposta (o Card então não mostra a pílula). */
+    get totalCarregado() { return resposta?.total; },
     /** Resposta completa da última consulta (por exemplo, `categorias` do Arquivo). */
     get resposta() { return resposta; },
     /** Busca ao confirmar: troca os filtros (os fixos da tela são mantidos) e volta à primeira página. */

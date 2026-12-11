@@ -1,5 +1,5 @@
 <!-- Autoria: Lucas Barros Mota (2026) -->
-<!-- Escolha de Processo/Procedimento com busca no servidor, por número ou por nome da operação (R-02). O valor é o id do procedimento.
+<!-- Escolha de Procedimento com busca no servidor, por número ou por nome da operação (R-02). O valor é o id do procedimento.
      A lista já vem restrita ao que o usuário enxerga (vínculo). -->
 <script>
   import Combobox from './Combobox.svelte';
@@ -8,7 +8,7 @@
 
   const OPCOES_POR_BUSCA = 20;
 
-  let { rotulo = 'Processo/Procedimento', value = $bindable(''), tipo, ...resto } = $props();
+  let { rotulo = 'Procedimento', value = $bindable(''), tipo, ...resto } = $props();
 
   async function buscar(texto) {
     const { processos } = await pesquisarProcessos({ texto, ...(tipo ? { tipo } : {}), limite: OPCOES_POR_BUSCA });
@@ -16,4 +16,4 @@
   }
 </script>
 
-<Combobox {rotulo} {buscar} rotuloDaBusca="Número ou nome da operação" bind:value {...resto} />
+<Combobox {rotulo} {buscar} bind:value {...resto} />
